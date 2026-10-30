@@ -1,0 +1,114 @@
+import React from "react"
+import { useTable } from "@tanstack/react-table"
+
+import { createContactsColumns, features } from "./contacts-columns"
+import type {Contact} from "./contacts-data";
+
+export type ContactsTableInstance = any
+
+export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: Contact) => void) {
+  const [data, setData] = React.useState<Contact[]>(initialContacts)
+
+  React.useEffect(() => {
+    setData(initialContacts)
+  }, [initialContacts])
+
+  const [dialogOpen, setDialogOpen] = React.useState(false)
+  const [deleteTargets, setDeleteTargets] = React.useState<Contact[]>([])
+
+  const [search, setSearch] = React.useState("")
+  const [statusFilter, setStatusFilter] = React.useState("all")
+
+  const requestDelete = React.useCallback((contact: Contact) => {
+    setDeleteTargets([contact])
+    setDialogOpen(true)
+  }, [])
+
+  const columns = React.useMemo(
+    () => createContactsColumns(requestDelete, onEdit),
+    [requestDelete, onEdit],
+  )
+
+  const table: any = useTable({
+    features: features,
+    columns,
+    data,
+    getRowId: (row: any) => row.id,
+    autoResetPageIndex: false,
+    globalFilterFn: (row: any, _columnId: string, filterValue: any) => {
+      const query = String(filterValue).toLowerCase().trim()
+      const contact = row.original
+      return [
+        contact.name,
+        contact.company,
+        contact.email,
+        contact.phone,
+        contact.status,
+      ].some((value: any) => String(value).toLowerCase().includes(query))
+    },
+    initialState: {
+      pagination: {
+        pageIndex: 0,
+        pageSize: 10,
+      },
+    },
+  })
+
+  const handleSearch = (value: string) => {
+    setSearch(value)
+    table.setGlobalFilter(value)
+    table.setPageIndex(0)
+  }
+
+  const statusOptions = React.useMemo(
+    () => ['all', 'Prospects', 'Actifs', 'Inactifs'] as string[],
+    [],
+  )
+
+  const handleStatusChange = (value: string) => {
+    setStatusFilter(value)
+    table.getColumn("status")?.setFilterValue(value === "all" ? undefined : value)
+    table.setPageIndex(0)
+  }
+
+  const selectedRows = table.getSelectedRowModel().rows
+
+  const requestBulkDelete = () => {
+    setDeleteTargets(selectedRows.map((row: any) => row.original))
+    setDialogOpen(true)
+  }
+
+  const confirmDelete = () => {
+    setDialogOpen(false)
+    setDeleteTargets([])
+  }
+
+  React.useEffect(() => {
+    const state: any = table.getState?.() || table.state
+    const { pageIndex } = state.pagination || {}
+    const lastPage = Math.max(table.getPageCount() - 1, 0)
+    if (pageIndex !== undefined && pageIndex > lastPage) {
+      table.setPageIndex(lastPage)
+    }
+  }, [data.length, table])
+
+  return {
+    table,
+    totalCount: data.length,
+    selectedCount: selectedRows.length,
+    requestBulkDelete,
+    search,
+    handleSearch,
+    status: {
+      value: statusFilter,
+      options: statusOptions,
+      onChange: handleStatusChange,
+    },
+    dialog: {
+      open: dialogOpen,
+      onOpenChange: setDialogOpen,
+      targets: deleteTargets,
+      onConfirm: confirmDelete,
+    },
+  }
+}

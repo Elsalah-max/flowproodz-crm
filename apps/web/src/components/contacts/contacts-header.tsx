@@ -1,0 +1,91 @@
+import { Button } from "@workspace/ui/components/button"
+import { PlusIcon } from "lucide-react"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@workspace/ui/components/sheet"
+import { Input } from "@workspace/ui/components/input"
+import { Label } from "@workspace/ui/components/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@workspace/ui/components/select"
+import { useEffect, useState  } from "react"
+import type {FormEvent} from "react";
+import { getCompanies } from "@/server/companies"
+
+export function ContactsHeader({ onAddContact }: { onAddContact?: (c:any)=>void } = {}) {
+  const [open, setOpen] = useState(false)
+  const [form, setForm] = useState({ name: '', email: '', phone: '', companyId: null as string | null, status: 'prospect' })
+  const [companies, setCompanies] = useState<any[]>([])
+
+  useEffect(() => {
+    getCompanies({}).then((res:any[]) => setCompanies(res)).catch(() => setCompanies([]))
+  }, [])
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (onAddContact) onAddContact(form)
+    setForm({ name: '', email: '', phone: '', companyId: null, status: 'prospect' })
+    setOpen(false)
+  }
+
+  return (
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Contacts
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Gérez vos relations clients et vos contacts.
+        </p>
+      </div>
+
+      <Sheet open={open} onOpenChange={setOpen}>
+        <Button className="gap-2" onClick={() => setOpen(true)}>
+          <PlusIcon className="size-4" />
+          Nouveau contact
+        </Button>
+        <SheetContent side="right" className="w-full p-6 overflow-y-auto sm:max-w-lg">
+          <SheetHeader className="p-0">
+            <SheetTitle>Nouveau contact</SheetTitle>
+            <SheetDescription>Ajouter un nouveau contact</SheetDescription>
+          </SheetHeader>
+          <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-5">
+            <div className="space-y-2">
+              <Label htmlFor="contact-name">Nom complet *</Label>
+              <Input id="contact-name" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="contact-email">Email</Label>
+              <Input id="contact-email" type="email" value={form.email} onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="contact-phone">Téléphone</Label>
+              <Input id="contact-phone" type="tel" value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} />
+            </div>
+            <div className="space-y-2">
+              <Label>Entreprise</Label>
+              <Select value={form.companyId || 'none'} onValueChange={(value) => setForm((p) => ({ ...p, companyId: value === 'none' ? null : value }))}>
+                <SelectTrigger className="w-full"><SelectValue placeholder="Sélectionner une entreprise" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Aucune entreprise</SelectItem>
+                  {companies.map((c: any) => (<SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Statut</Label>
+              <Select value={form.status} onValueChange={(value) => setForm((p) => ({ ...p, status: value || 'prospect' }))}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="prospect">Prospect</SelectItem>
+                  <SelectItem value="actif">Actif</SelectItem>
+                  <SelectItem value="inactif">Inactif</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-2 border-t pt-4">
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annuler</Button>
+              <Button type="submit">Créer le contact</Button>
+            </div>
+          </form>
+        </SheetContent>
+      </Sheet>
+    </div>
+  )
+}
