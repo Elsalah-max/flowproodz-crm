@@ -247,3 +247,65 @@ export const invoicePayment = pgTable("invoice_payment", {
   reference: text("reference"),
   createdAt: createdAt(),
 })
+
+// --- Intégrations ---
+export const integrationEmail = pgTable("integration_email", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  host: text("host").notNull(),
+  port: integer("port").notNull().default(587),
+  secure: boolean("secure").notNull().default(false),
+  username: text("username"),
+  passwordEnc: text("password_enc"),
+  fromName: text("from_name"),
+  fromEmail: text("from_email").notNull(),
+  updatedAt: updatedAt(),
+})
+
+export const integrationCalendar = pgTable("integration_calendar", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  createdAt: createdAt(),
+})
+
+export const integrationWebhook = pgTable("integration_webhook", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  secret: text("secret").notNull(),
+  events: text("events").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+})
+
+export const integrationWebhookDelivery = pgTable("integration_webhook_delivery", {
+  id: text("id").primaryKey(),
+  webhookId: text("webhook_id")
+    .notNull()
+    .references(() => integrationWebhook.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  event: text("event").notNull(),
+  statusCode: integer("status_code"),
+  ok: boolean("ok").notNull().default(false),
+  error: text("error"),
+  createdAt: createdAt(),
+})
+
+export const integrationApiKey = pgTable("integration_api_key", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  keyHash: text("key_hash").notNull().unique(),
+  prefix: text("prefix").notNull(),
+  lastUsedAt: timestamp("last_used_at"),
+  createdAt: createdAt(),
+})

@@ -93,8 +93,13 @@ export function NavMain({
 
   const isExactUrlActive = (url: string) => pathname === url
 
-  const isSectionActive = (url: string) =>
-    pathname === url || pathname.startsWith(`${url}/`)
+  // Un seul élément est actif : celui dont l'adresse correspond le plus précisément à la page
+  // (ainsi « Factures » n'est pas actif quand on est sur « Revenus »).
+  const matches = (url: string) => pathname === url || pathname.startsWith(`${url}/`)
+  const allUrls = groups.flatMap((g) => g.items.flatMap((i) => [i.url, ...((i.items ?? []).map((s) => s.url))]))
+  const best = allUrls.filter(matches).sort((a, b) => b.length - a.length)[0]
+
+  const isSectionActive = (url: string) => matches(url) && url === best
 
   return (
     <>
@@ -139,7 +144,7 @@ export function NavMain({
               // ------------------------------------------------------------
               // Collapsible menu item
               // ------------------------------------------------------------
-              const groupActive = isSectionActive(item.url)
+              const groupActive = isSectionActive(item.url) || (item.items ?? []).some((sub) => sub.url === best)
 
               return (
                 <Collapsible
