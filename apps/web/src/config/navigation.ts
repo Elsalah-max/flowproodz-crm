@@ -1,5 +1,9 @@
 import {
   Activity,
+  FileText,
+  Landmark,
+  Plug,
+  ReceiptText,
   BarChart3,
   Building2,
   CalendarDays,
@@ -58,12 +62,20 @@ export const navigation = [
     ],
   },
   {
-    label: "nav.workspace",
-    items: [{ title: "nav.team", url: "/team", icon: UsersRound }],
+    label: "nav.billing",
+    items: [
+      { title: "nav.invoices", url: "/billing", icon: FileText },
+      { title: "nav.revenue", url: "/billing/revenue", icon: Landmark },
+      { title: "nav.billingSettings", url: "/billing/settings", icon: ReceiptText },
+    ],
   },
   {
-    label: "nav.settings",
-    items: [{ title: "nav.settings", url: "/settings", icon: Settings }],
+    label: "nav.workspace",
+    items: [
+      { title: "nav.team", url: "/team", icon: UsersRound },
+      { title: "nav.integrations", url: "/integrations", icon: Plug },
+      { title: "nav.settings", url: "/settings", icon: Settings },
+    ],
   },
 ] as const
 

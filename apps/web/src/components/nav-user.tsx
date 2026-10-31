@@ -76,7 +76,7 @@ export function NavUser({ user }: { user: { name: string; email: string; role: s
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <ThemeToggle />
+            <ThemeToggle labels={{ theme: t("theme.label"), light: t("theme.light"), dark: t("theme.dark"), system: t("theme.system") }} />
             <DropdownMenuItem render={<Link to="/settings" />}>
               <SettingsIcon />
               {t("user.settings")}

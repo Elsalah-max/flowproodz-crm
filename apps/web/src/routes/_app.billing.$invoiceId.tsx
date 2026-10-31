@@ -1,0 +1,274 @@
+import { useState } from "react"
+import type { FormEvent } from "react"
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
+import { ArrowLeftIcon, BanIcon, CheckIcon, LinkIcon, PencilIcon, PrinterIcon, SendIcon, Trash2Icon } from "lucide-react"
+import { Button } from "@workspace/ui/components/button"
+import { Input } from "@workspace/ui/components/input"
+import { ConfirmDialog, EmptyState, Field, SelectNative, useAction } from "@/components/crm/kit"
+import { InvoiceDocument } from "@/components/billing/invoice-document"
+import { StatusPill, TemplatePicker } from "@/components/billing/billing-ui"
+import { toast } from "@/components/toast"
+import { useT } from "@/i18n"
+import type { TKey } from "@/i18n"
+import { formatDate, formatMoneyExact } from "@/lib/format"
+import { PAYMENT_METHODS, localToday } from "@/lib/invoice-math"
+import type { InvoiceTemplate, PaymentMethod } from "@/lib/invoice-math"
+import { addPayment, deleteInvoice, getInvoice, removePayment, saveInvoice, setInvoiceStatus } from "@/server/billing"
+
+export const Route = createFileRoute("/_app/billing/$invoiceId")({
+  loader: ({ params }) => getInvoice({ data: { id: params.invoiceId, today: localToday() } }),
+  errorComponent: ({ error }) => (
+    <EmptyState
+      title={error.message}
+      action={
+        <Button variant="outline" nativeButton={false} render={<Link to="/billing" />}>
+          <ArrowLeftIcon /> Factures
+        </Button>
+      }
+    />
+  ),
+  component: InvoiceDetail,
+})
+
+function InvoiceDetail() {
+  const { invoice: inv, items, payments, issuer } = Route.useLoaderData()
+  const t = useT()
+  const navigate = useNavigate()
+  const { run, busy } = useAction()
+  const [confirm, setConfirm] = useState<"send" | "void" | "delete" | null>(null)
+  const [template, setTemplate] = useState<string>(inv.template)
+  const cur = inv.currency
+  const m = (v: number) => formatMoneyExact(v, cur)
+  const canPay = inv.storedStatus === "sent" && inv.balance > 0
+
+  const publicUrl = `${window.location.origin}/i/${inv.shareToken ?? ""}`
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(publicUrl)
+      toast.ok(t("bill.link.copied"))
+    } catch {
+      toast.error(publicUrl)
+    }
+  }
+
+  const changeTemplate = async (tpl: InvoiceTemplate) => {
+    setTemplate(tpl)
+    if (inv.storedStatus === "draft") return
+    // Un modèle n'est qu'un habillage : il peut changer après l'envoi sans toucher aux montants.
+  }
+
+  return (
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/billing" />}>
+          <ArrowLeftIcon /> {t("bill.action.back")}
+        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusPill status={inv.status} />
+          {inv.storedStatus === "draft" && (
+            <>
+              <Button variant="outline" nativeButton={false} render={<Link to="/billing/edit/$invoiceId" params={{ invoiceId: inv.id }} />}>
+                <PencilIcon /> {t("bill.action.edit")}
+              </Button>
+              <Button onClick={() => setConfirm("send")}>
+                <SendIcon /> {t("bill.action.markSent")}
+              </Button>
+              <Button variant="outline" onClick={() => setConfirm("delete")}>
+                <Trash2Icon /> {t("bill.action.delete")}
+              </Button>
+            </>
+          )}
+          {inv.storedStatus === "sent" && (
+            <Button variant="outline" onClick={() => setConfirm("void")}>
+              <BanIcon /> {t("bill.action.void")}
+            </Button>
+          )}
+          {inv.storedStatus !== "draft" && (
+            <Button variant="outline" onClick={() => void copyLink()}>
+              <LinkIcon /> {t("bill.link.copy")}
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => window.print()}>
+            <PrinterIcon /> {t("bill.action.print")}
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid gap-4">
+          <InvoiceDocument invoice={inv} items={items} issuer={issuer} template={template} />
+          <section className="grid gap-3 rounded-xl border bg-card p-4 print:hidden">
+            <h2 className="text-sm font-medium">{t("bill.form.template")}</h2>
+            <TemplatePicker value={template} onChange={(tpl) => void changeTemplate(tpl)} />
+            {template !== inv.template && inv.storedStatus !== "draft" && (
+              <p className="text-xs text-muted-foreground">{t("bill.tpl.previewOnly")}</p>
+            )}
+          </section>
+        </div>
+
+        <aside className="grid content-start gap-4 print:hidden">
+          <section className="grid gap-2 rounded-xl border bg-card p-4">
+            <Line label={t("bill.col.total")} value={m(inv.total)} />
+            <Line label={t("bill.col.paid")} value={m(inv.paid)} />
+            <div className="flex items-center justify-between border-t pt-2 text-base font-semibold">
+              <span>{t("bill.col.balance")}</span>
+              <span className="tabular-nums" data-testid="detail-balance">
+                {m(inv.storedStatus === "draft" || inv.storedStatus === "void" ? 0 : inv.balance)}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t("bill.col.due")} : {formatDate(inv.dueDate)}
+            </p>
+          </section>
+
+          <section className="grid gap-3 rounded-xl border bg-card p-4">
+            <h2 className="text-sm font-medium">{t("bill.pay.title")}</h2>
+            {payments.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("bill.pay.none")}</p>
+            ) : (
+              <ul className="divide-y">
+                {payments.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                    <div>
+                      <p className="font-medium tabular-nums">{m(p.amount)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDate(p.paidAt)} · {t(`bill.pay.method.${p.method}` as TKey)}
+                        {p.reference ? ` · ${p.reference}` : ""}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("bill.pay.remove")}
+                      disabled={busy}
+                      onClick={() => run(() => removePayment({ data: { id: p.id } }), t("bill.toast.paymentRemoved"))}
+                    >
+                      <Trash2Icon />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canPay ? (
+              <PaymentForm invoiceId={inv.id} balance={inv.balance} currency={cur} />
+            ) : (
+              inv.storedStatus === "draft" && <p className="text-xs text-muted-foreground">{t("bill.pay.sentFirst")}</p>
+            )}
+          </section>
+        </aside>
+      </div>
+
+      <ConfirmDialog
+        open={confirm === "send"}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={t("bill.confirm.sendTitle")}
+        description={t("bill.confirm.sendText", { number: inv.number })}
+        confirmLabel={t("bill.action.markSent")}
+        onConfirm={async () => {
+          await run(async () => {
+            if (template !== inv.template) await persistTemplate(inv.id, template)
+            await setInvoiceStatus({ data: { id: inv.id, status: "sent" } })
+          }, t("bill.toast.sent"))
+        }}
+      />
+      <ConfirmDialog
+        open={confirm === "void"}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={t("bill.confirm.voidTitle")}
+        description={t("bill.confirm.voidText", { number: inv.number })}
+        confirmLabel={t("bill.action.void")}
+        onConfirm={async () => {
+          await run(() => setInvoiceStatus({ data: { id: inv.id, status: "void" } }), t("bill.toast.voided"))
+        }}
+      />
+      <ConfirmDialog
+        open={confirm === "delete"}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={t("bill.confirm.deleteTitle")}
+        description={t("bill.confirm.deleteText", { number: inv.number })}
+        confirmLabel={t("bill.action.delete")}
+        onConfirm={async () => {
+          await deleteInvoice({ data: { id: inv.id } })
+          toast.ok(t("bill.toast.deleted"))
+          await navigate({ to: "/billing" })
+        }}
+      />
+    </div>
+  )
+}
+
+// Le modèle choisi avant l'envoi est enregistré avec le brouillon.
+async function persistTemplate(id: string, template: string) {
+  const detail = await getInvoice({ data: { id, today: localToday() } })
+  const inv = detail.invoice
+  await saveInvoice({
+    data: {
+      id,
+      companyId: inv.companyId,
+      contactId: inv.contactId,
+      clientName: inv.clientName,
+      clientAddress: inv.clientAddress,
+      clientTaxId: inv.clientTaxId,
+      issueDate: inv.issueDate,
+      dueDate: inv.dueDate,
+      template: template as InvoiceTemplate,
+      applyStamp: inv.stamp > 0,
+      notes: inv.notes,
+      items: detail.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice, taxRate: i.taxRate })),
+    },
+  })
+}
+
+function Line({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="tabular-nums">{value}</span>
+    </div>
+  )
+}
+
+function PaymentForm({ invoiceId, balance, currency }: { invoiceId: string; balance: number; currency: string }) {
+  const t = useT()
+  const { run, busy } = useAction()
+  const [f, setF] = useState({ amount: String(balance), paidAt: localToday(), method: "virement" as PaymentMethod, reference: "" })
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const ok = await run(
+      () =>
+        addPayment({
+          data: { invoiceId, amount: Number(f.amount.replace(",", ".")), paidAt: f.paidAt, method: f.method, reference: f.reference },
+        }),
+      t("bill.toast.paymentAdded"),
+    )
+    if (ok) setF((s) => ({ ...s, reference: "" }))
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-3 border-t pt-3">
+      <p className="text-xs text-muted-foreground">{t("bill.pay.balance", { amount: formatMoneyExact(balance, currency) })}</p>
+      <Field label={t("bill.pay.amount")} htmlFor="pay-amount">
+        <Input id="pay-amount" inputMode="decimal" required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
+      </Field>
+      <Field label={t("bill.pay.date")} htmlFor="pay-date">
+        <Input id="pay-date" type="date" required value={f.paidAt} onChange={(e) => setF({ ...f, paidAt: e.target.value })} />
+      </Field>
+      <Field label={t("bill.pay.method")} htmlFor="pay-method">
+        <SelectNative
+          id="pay-method"
+          value={f.method}
+          onChange={(v) => setF({ ...f, method: v as PaymentMethod })}
+          options={PAYMENT_METHODS.map((x) => ({ value: x, label: t(`bill.pay.method.${x}` as TKey) }))}
+        />
+      </Field>
+      <Field label={t("bill.pay.reference")} htmlFor="pay-ref">
+        <Input id="pay-ref" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} />
+      </Field>
+      <Button type="submit" disabled={busy}>
+        <CheckIcon /> {t("bill.pay.add")}
+      </Button>
+    </form>
+  )
+}

@@ -149,6 +149,11 @@ const core = {
   "dash.fullCalendar": "Voir le calendrier complet",
   "dash.exported": "Export téléchargé",
 
+  "theme.label": "Thème",
+  "theme.light": "Clair",
+  "theme.dark": "Sombre",
+  "theme.system": "Système",
+  "nav.integrations": "Intégrations",
   "settings.currency": "Monnaie",
 
   // Étapes et statuts

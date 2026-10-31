@@ -152,6 +152,11 @@ const core: Record<CoreKey, string> = {
   "dash.fullCalendar": "View full calendar",
   "dash.exported": "Export downloaded",
 
+  "theme.label": "Theme",
+  "theme.light": "Light",
+  "theme.dark": "Dark",
+  "theme.system": "System",
+  "nav.integrations": "Integrations",
   "settings.currency": "Currency",
 
   // Stages and statuses

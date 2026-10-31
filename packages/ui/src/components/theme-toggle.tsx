@@ -18,9 +18,11 @@ const themes = [
 
 interface ThemeToggleProps {
   compact?: boolean
+  /** Libellés traduits (par défaut en anglais). */
+  labels?: { theme: string; light: string; dark: string; system: string }
 }
 
-export function ThemeToggle({ compact = false }: ThemeToggleProps) {
+export function ThemeToggle({ compact = false, labels }: ThemeToggleProps) {
   const { theme, setTheme } = useTheme()
 
   const toggleTheme = () => {
@@ -47,7 +49,7 @@ export function ThemeToggle({ compact = false }: ThemeToggleProps) {
     <div className="flex items-center justify-between px-2 py-1.5">
       <div className="flex items-center gap-2 text-sm">
         <PaletteIcon className="size-4 text-muted-foreground" />
-        <span className="font-medium">Theme</span>
+        <span className="font-medium">{labels?.theme ?? "Theme"}</span>
       </div>
 
       <div className="relative flex items-center gap-0.5 rounded-full border bg-muted/50 p-0.5">
@@ -59,7 +61,7 @@ export function ThemeToggle({ compact = false }: ThemeToggleProps) {
               key={value}
               type="button"
               onClick={() => setTheme(value)}
-              aria-label={label}
+              aria-label={labels?.[value] ?? label}
               className={cn(
                 "relative flex size-6 items-center justify-center rounded-full transition-colors",
                 active

@@ -1,0 +1,303 @@
+import { useMemo, useState } from "react"
+import type { FormEvent } from "react"
+import { useNavigate } from "@tanstack/react-router"
+import { PlusIcon, Trash2Icon } from "lucide-react"
+import { Button } from "@workspace/ui/components/button"
+import { Input } from "@workspace/ui/components/input"
+import { Textarea } from "@workspace/ui/components/textarea"
+import { Field, SelectNative } from "@/components/crm/kit"
+import { toast } from "@/components/toast"
+import { TemplatePicker } from "@/components/billing/billing-ui"
+import { useT } from "@/i18n"
+import { errorMessage, formatMoneyExact } from "@/lib/format"
+import { addDays, computeTotals, currencyDecimals, lineNet, localToday } from "@/lib/invoice-math"
+import type { InvoiceTemplate } from "@/lib/invoice-math"
+import { saveInvoice, setInvoiceStatus } from "@/server/billing"
+import type { BillingSettingsData } from "@/server/billing"
+
+export type FormItem = { description: string; quantity: string; unitPrice: string; taxRate: string }
+
+export type InvoiceFormInitial = {
+  id?: string
+  number?: string
+  companyId: string
+  contactId: string
+  clientName: string
+  clientAddress: string
+  clientTaxId: string
+  issueDate: string
+  dueDate: string
+  template: InvoiceTemplate
+  applyStamp: boolean
+  notes: string
+  items: FormItem[]
+}
+
+export function emptyInvoice(settings: BillingSettingsData): InvoiceFormInitial {
+  const today = localToday()
+  return {
+    companyId: "",
+    contactId: "",
+    clientName: "",
+    clientAddress: "",
+    clientTaxId: "",
+    issueDate: today,
+    dueDate: addDays(today, settings.paymentTermsDays),
+    template: settings.defaultTemplate as InvoiceTemplate,
+    applyStamp: settings.stampAmount > 0,
+    notes: "",
+    items: [{ description: "", quantity: "1", unitPrice: "", taxRate: String(settings.defaultTaxRate) }],
+  }
+}
+
+type Props = {
+  initial: InvoiceFormInitial
+  settings: BillingSettingsData
+  currency: string
+  companies: { id: string; name: string; address: string | null }[]
+  contacts: { id: string; name: string }[]
+}
+
+const toNum = (v: string) => {
+  const n = Number(v.replace(",", "."))
+  return Number.isFinite(n) ? n : 0
+}
+
+export function InvoiceForm({ initial, settings, currency, companies, contacts }: Props) {
+  const t = useT()
+  const navigate = useNavigate()
+  const [f, setF] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const decimals = currencyDecimals(currency)
+
+  const totals = useMemo(
+    () =>
+      computeTotals(
+        f.items.map((i) => ({ quantity: toNum(i.quantity), unitPrice: toNum(i.unitPrice), taxRate: toNum(i.taxRate) })),
+        f.applyStamp ? settings.stampAmount : 0,
+        decimals,
+      ),
+    [f.items, f.applyStamp, settings.stampAmount, decimals],
+  )
+
+  const set = <K extends keyof InvoiceFormInitial>(key: K, value: InvoiceFormInitial[K]) => setF((s) => ({ ...s, [key]: value }))
+  const setItem = (idx: number, patch: Partial<FormItem>) =>
+    setF((s) => ({ ...s, items: s.items.map((it, i) => (i === idx ? { ...it, ...patch } : it)) }))
+
+  const pickCompany = (id: string) => {
+    const c = companies.find((x) => x.id === id)
+    setF((s) => ({
+      ...s,
+      companyId: id,
+      contactId: "",
+      clientName: c ? c.name : s.clientName,
+      clientAddress: c?.address ?? (c ? "" : s.clientAddress),
+    }))
+  }
+  const pickContact = (id: string) => {
+    const c = contacts.find((x) => x.id === id)
+    setF((s) => ({ ...s, contactId: id, companyId: "", clientName: c ? c.name : s.clientName }))
+  }
+
+  const submit = async (send: boolean) => {
+    setError("")
+    setBusy(true)
+    try {
+      const { id } = await saveInvoice({
+        data: {
+          id: f.id,
+          companyId: f.companyId || null,
+          contactId: f.contactId || null,
+          clientName: f.clientName,
+          clientAddress: f.clientAddress,
+          clientTaxId: f.clientTaxId,
+          issueDate: f.issueDate,
+          dueDate: f.dueDate,
+          template: f.template,
+          applyStamp: f.applyStamp,
+          notes: f.notes,
+          items: f.items.map((i) => ({
+            description: i.description,
+            quantity: toNum(i.quantity),
+            unitPrice: toNum(i.unitPrice),
+            taxRate: toNum(i.taxRate),
+          })),
+        },
+      })
+      if (send) await setInvoiceStatus({ data: { id, status: "sent" } })
+      toast.ok(t(send ? "bill.toast.sent" : f.id ? "bill.toast.saved" : "bill.toast.created"))
+      await navigate({ to: "/billing/$invoiceId", params: { invoiceId: id } })
+    } catch (e) {
+      const msg = errorMessage(e)
+      setError(msg)
+      toast.error(msg)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    void submit(false)
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="grid gap-6">
+      <section className="grid gap-4 rounded-xl border bg-card p-5">
+        <h2 className="font-medium">{t("bill.form.client")}</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t("bill.form.pickCompany")} htmlFor="inv-company">
+            <SelectNative
+              id="inv-company"
+              value={f.companyId}
+              onChange={pickCompany}
+              placeholder={t("bill.form.noneManual")}
+              options={companies.map((c) => ({ value: c.id, label: c.name }))}
+            />
+          </Field>
+          <Field label={t("bill.form.pickContact")} htmlFor="inv-contact">
+            <SelectNative
+              id="inv-contact"
+              value={f.contactId}
+              onChange={pickContact}
+              placeholder={t("bill.form.noneManual")}
+              options={contacts.map((c) => ({ value: c.id, label: c.name }))}
+            />
+          </Field>
+          <Field label={t("bill.form.clientName")} htmlFor="inv-name">
+            <Input id="inv-name" required value={f.clientName} onChange={(e) => set("clientName", e.target.value)} />
+          </Field>
+          <Field label={t("bill.form.clientTaxId")} htmlFor="inv-taxid">
+            <Input id="inv-taxid" value={f.clientTaxId} onChange={(e) => set("clientTaxId", e.target.value)} />
+          </Field>
+          <Field label={t("bill.form.clientAddress")} htmlFor="inv-addr" className="sm:col-span-2">
+            <Textarea id="inv-addr" rows={2} value={f.clientAddress} onChange={(e) => set("clientAddress", e.target.value)} />
+          </Field>
+          <Field label={t("bill.form.issueDate")} htmlFor="inv-issue">
+            <Input id="inv-issue" type="date" required value={f.issueDate} onChange={(e) => set("issueDate", e.target.value)} />
+          </Field>
+          <Field label={t("bill.form.dueDate")} htmlFor="inv-due">
+            <Input id="inv-due" type="date" required value={f.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
+          </Field>
+        </div>
+      </section>
+
+      <section className="grid gap-4 rounded-xl border bg-card p-5">
+        <h2 className="font-medium">{t("bill.form.items")}</h2>
+        <div className="hidden gap-2 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[1fr_80px_130px_80px_120px_36px]">
+          <span>{t("bill.form.description")}</span>
+          <span>{t("bill.form.quantity")}</span>
+          <span>{t("bill.form.unitPrice")}</span>
+          <span>{t("bill.form.tax")}</span>
+          <span className="text-right">{t("bill.form.lineTotal")}</span>
+          <span />
+        </div>
+        {f.items.map((it, idx) => (
+          <div key={idx} className="grid gap-2 md:grid-cols-[1fr_80px_130px_80px_120px_36px] md:items-center">
+            <Input
+              aria-label={`${t("bill.form.description")} ${idx + 1}`}
+              placeholder={t("bill.form.descPlaceholder")}
+              value={it.description}
+              onChange={(e) => setItem(idx, { description: e.target.value })}
+            />
+            <Input
+              aria-label={`${t("bill.form.quantity")} ${idx + 1}`}
+              inputMode="decimal"
+              value={it.quantity}
+              onChange={(e) => setItem(idx, { quantity: e.target.value })}
+            />
+            <Input
+              aria-label={`${t("bill.form.unitPrice")} ${idx + 1}`}
+              inputMode="decimal"
+              placeholder="0"
+              value={it.unitPrice}
+              onChange={(e) => setItem(idx, { unitPrice: e.target.value })}
+            />
+            <Input
+              aria-label={`${t("bill.form.tax")} ${idx + 1}`}
+              inputMode="decimal"
+              value={it.taxRate}
+              onChange={(e) => setItem(idx, { taxRate: e.target.value })}
+            />
+            <p className="text-right text-sm font-medium tabular-nums">
+              {formatMoneyExact(lineNet({ quantity: toNum(it.quantity), unitPrice: toNum(it.unitPrice), taxRate: 0 }, decimals), currency)}
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`${t("bill.form.removeLine")} ${idx + 1}`}
+              disabled={f.items.length === 1}
+              onClick={() => setF((s) => ({ ...s, items: s.items.filter((_, i) => i !== idx) }))}
+            >
+              <Trash2Icon />
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          className="w-fit"
+          onClick={() =>
+            setF((s) => ({ ...s, items: [...s.items, { description: "", quantity: "1", unitPrice: "", taxRate: String(settings.defaultTaxRate) }] }))
+          }
+        >
+          <PlusIcon /> {t("bill.form.addLine")}
+        </Button>
+
+        <div className="ml-auto grid w-full max-w-sm gap-1 text-sm">
+          <Row label={t("bill.form.subtotal")} value={formatMoneyExact(totals.subtotal, currency)} />
+          <Row label={t("bill.form.taxTotal")} value={formatMoneyExact(totals.taxTotal, currency)} />
+          {settings.stampAmount > 0 && (
+            <label className="flex items-center justify-between gap-3 py-1">
+              <span className="flex items-center gap-2">
+                <input type="checkbox" className="size-4 accent-[#FC5F00]" checked={f.applyStamp} onChange={(e) => set("applyStamp", e.target.checked)} />
+                {t("bill.form.applyStamp", { amount: formatMoneyExact(settings.stampAmount, currency) })}
+              </span>
+              <span className="tabular-nums">{formatMoneyExact(totals.stamp, currency)}</span>
+            </label>
+          )}
+          <div className="mt-1 flex items-center justify-between rounded-lg bg-primary px-3 py-2 text-base font-semibold text-primary-foreground">
+            <span>{t("bill.form.total")}</span>
+            <span className="tabular-nums" data-testid="form-total">
+              {formatMoneyExact(totals.total, currency)}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section className="grid gap-4 rounded-xl border bg-card p-5">
+        <h2 className="font-medium">{t("bill.form.template")}</h2>
+        <TemplatePicker value={f.template} onChange={(tpl) => set("template", tpl)} />
+        <Field label={t("bill.form.notes")} htmlFor="inv-notes">
+          <Textarea id="inv-notes" rows={3} value={f.notes} onChange={(e) => set("notes", e.target.value)} />
+        </Field>
+      </section>
+
+      {error && (
+        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="submit" variant="outline" disabled={busy}>
+          {t("bill.form.saveDraft")}
+        </Button>
+        <Button type="button" disabled={busy} onClick={() => void submit(true)}>
+          {t("bill.form.saveSend")}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-3 py-1">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="tabular-nums">{value}</span>
+    </div>
+  )
+}

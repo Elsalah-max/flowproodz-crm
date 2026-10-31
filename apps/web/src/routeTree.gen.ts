@@ -21,6 +21,12 @@ import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppReportsRouteImport } from './routes/_app.reports'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
+import { Route as ITokenRouteImport } from './routes/i.$token'
+import { Route as AppBillingIndexRouteImport } from './routes/_app.billing.index'
+import { Route as AppBillingInvoiceIdRouteImport } from './routes/_app.billing.$invoiceId'
+import { Route as AppBillingNewRouteImport } from './routes/_app.billing.new'
+import { Route as AppBillingRevenueRouteImport } from './routes/_app.billing.revenue'
+import { Route as AppBillingSettingsRouteImport } from './routes/_app.billing.settings'
 import { Route as AppCompaniesIndexRouteImport } from './routes/_app.companies.index'
 import { Route as AppCompaniesCompanyIdRouteImport } from './routes/_app.companies.$companyId'
 import { Route as AppContactsIndexRouteImport } from './routes/_app.contacts.index'
@@ -31,6 +37,7 @@ import { Route as AppLeadsIndexRouteImport } from './routes/_app.leads.index'
 import { Route as AppLeadsNewRouteImport } from './routes/_app.leads.new'
 import { Route as AppLeadsPipelineRouteImport } from './routes/_app.leads.pipeline'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
+import { Route as AppBillingEditInvoiceIdRouteImport } from './routes/_app.billing.edit.$invoiceId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -91,6 +98,36 @@ const AppTeamRoute = AppTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => AppRoute,
 } as any)
+const ITokenRoute = ITokenRouteImport.update({
+  id: '/i/$token',
+  path: '/i/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppBillingIndexRoute = AppBillingIndexRouteImport.update({
+  id: '/billing/',
+  path: '/billing/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingInvoiceIdRoute = AppBillingInvoiceIdRouteImport.update({
+  id: '/billing/$invoiceId',
+  path: '/billing/$invoiceId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingNewRoute = AppBillingNewRouteImport.update({
+  id: '/billing/new',
+  path: '/billing/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingRevenueRoute = AppBillingRevenueRouteImport.update({
+  id: '/billing/revenue',
+  path: '/billing/revenue',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingSettingsRoute = AppBillingSettingsRouteImport.update({
+  id: '/billing/settings',
+  path: '/billing/settings',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCompaniesIndexRoute = AppCompaniesIndexRouteImport.update({
   id: '/companies/',
   path: '/companies/',
@@ -141,6 +178,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppBillingEditInvoiceIdRoute = AppBillingEditInvoiceIdRouteImport.update({
+  id: '/billing/edit/$invoiceId',
+  path: '/billing/edit/$invoiceId',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -154,16 +196,23 @@ export interface FileRoutesByFullPath {
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
+  '/i/$token': typeof ITokenRoute
+  '/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
+  '/billing/new': typeof AppBillingNewRoute
+  '/billing/revenue': typeof AppBillingRevenueRoute
+  '/billing/settings': typeof AppBillingSettingsRoute
   '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/contacts/$contactId': typeof AppContactsContactIdRoute
   '/deals/pipeline': typeof AppDealsPipelineRoute
   '/leads/new': typeof AppLeadsNewRoute
   '/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/billing/': typeof AppBillingIndexRoute
   '/companies/': typeof AppCompaniesIndexRoute
   '/contacts/': typeof AppContactsIndexRoute
   '/deals/': typeof AppDealsIndexRoute
   '/leads/': typeof AppLeadsIndexRoute
+  '/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -177,16 +226,23 @@ export interface FileRoutesByTo {
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
+  '/i/$token': typeof ITokenRoute
+  '/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
+  '/billing/new': typeof AppBillingNewRoute
+  '/billing/revenue': typeof AppBillingRevenueRoute
+  '/billing/settings': typeof AppBillingSettingsRoute
   '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/contacts/$contactId': typeof AppContactsContactIdRoute
   '/deals/pipeline': typeof AppDealsPipelineRoute
   '/leads/new': typeof AppLeadsNewRoute
   '/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/billing': typeof AppBillingIndexRoute
   '/companies': typeof AppCompaniesIndexRoute
   '/contacts': typeof AppContactsIndexRoute
   '/deals': typeof AppDealsIndexRoute
   '/leads': typeof AppLeadsIndexRoute
+  '/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -202,16 +258,23 @@ export interface FileRoutesById {
   '/_app/reports': typeof AppReportsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
+  '/i/$token': typeof ITokenRoute
+  '/_app/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
+  '/_app/billing/new': typeof AppBillingNewRoute
+  '/_app/billing/revenue': typeof AppBillingRevenueRoute
+  '/_app/billing/settings': typeof AppBillingSettingsRoute
   '/_app/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/_app/contacts/$contactId': typeof AppContactsContactIdRoute
   '/_app/deals/pipeline': typeof AppDealsPipelineRoute
   '/_app/leads/new': typeof AppLeadsNewRoute
   '/_app/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/_app/billing/': typeof AppBillingIndexRoute
   '/_app/companies/': typeof AppCompaniesIndexRoute
   '/_app/contacts/': typeof AppContactsIndexRoute
   '/_app/deals/': typeof AppDealsIndexRoute
   '/_app/leads/': typeof AppLeadsIndexRoute
+  '/_app/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -227,16 +290,23 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/team'
+    | '/i/$token'
+    | '/billing/$invoiceId'
+    | '/billing/new'
+    | '/billing/revenue'
+    | '/billing/settings'
     | '/companies/$companyId'
     | '/contacts/$contactId'
     | '/deals/pipeline'
     | '/leads/new'
     | '/leads/pipeline'
     | '/api/auth/$'
+    | '/billing/'
     | '/companies/'
     | '/contacts/'
     | '/deals/'
     | '/leads/'
+    | '/billing/edit/$invoiceId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -250,16 +320,23 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/team'
+    | '/i/$token'
+    | '/billing/$invoiceId'
+    | '/billing/new'
+    | '/billing/revenue'
+    | '/billing/settings'
     | '/companies/$companyId'
     | '/contacts/$contactId'
     | '/deals/pipeline'
     | '/leads/new'
     | '/leads/pipeline'
     | '/api/auth/$'
+    | '/billing'
     | '/companies'
     | '/contacts'
     | '/deals'
     | '/leads'
+    | '/billing/edit/$invoiceId'
   id:
     | '__root__'
     | '/'
@@ -274,16 +351,23 @@ export interface FileRouteTypes {
     | '/_app/reports'
     | '/_app/settings'
     | '/_app/team'
+    | '/i/$token'
+    | '/_app/billing/$invoiceId'
+    | '/_app/billing/new'
+    | '/_app/billing/revenue'
+    | '/_app/billing/settings'
     | '/_app/companies/$companyId'
     | '/_app/contacts/$contactId'
     | '/_app/deals/pipeline'
     | '/_app/leads/new'
     | '/_app/leads/pipeline'
     | '/api/auth/$'
+    | '/_app/billing/'
     | '/_app/companies/'
     | '/_app/contacts/'
     | '/_app/deals/'
     | '/_app/leads/'
+    | '/_app/billing/edit/$invoiceId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -291,6 +375,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   HealthzRoute: typeof HealthzRoute
   LoginRoute: typeof LoginRoute
+  ITokenRoute: typeof ITokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -380,6 +465,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTeamRouteImport
       parentRoute: typeof AppRoute
     }
+    '/i/$token': {
+      id: '/i/$token'
+      path: '/i/$token'
+      fullPath: '/i/$token'
+      preLoaderRoute: typeof ITokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/billing/': {
+      id: '/_app/billing/'
+      path: '/billing'
+      fullPath: '/billing/'
+      preLoaderRoute: typeof AppBillingIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing/$invoiceId': {
+      id: '/_app/billing/$invoiceId'
+      path: '/billing/$invoiceId'
+      fullPath: '/billing/$invoiceId'
+      preLoaderRoute: typeof AppBillingInvoiceIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing/new': {
+      id: '/_app/billing/new'
+      path: '/billing/new'
+      fullPath: '/billing/new'
+      preLoaderRoute: typeof AppBillingNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing/revenue': {
+      id: '/_app/billing/revenue'
+      path: '/billing/revenue'
+      fullPath: '/billing/revenue'
+      preLoaderRoute: typeof AppBillingRevenueRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing/settings': {
+      id: '/_app/billing/settings'
+      path: '/billing/settings'
+      fullPath: '/billing/settings'
+      preLoaderRoute: typeof AppBillingSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/companies/': {
       id: '/_app/companies/'
       path: '/companies'
@@ -450,6 +577,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/billing/edit/$invoiceId': {
+      id: '/_app/billing/edit/$invoiceId'
+      path: '/billing/edit/$invoiceId'
+      fullPath: '/billing/edit/$invoiceId'
+      preLoaderRoute: typeof AppBillingEditInvoiceIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -462,15 +596,21 @@ interface AppRouteChildren {
   AppReportsRoute: typeof AppReportsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTeamRoute: typeof AppTeamRoute
+  AppBillingInvoiceIdRoute: typeof AppBillingInvoiceIdRoute
+  AppBillingNewRoute: typeof AppBillingNewRoute
+  AppBillingRevenueRoute: typeof AppBillingRevenueRoute
+  AppBillingSettingsRoute: typeof AppBillingSettingsRoute
   AppCompaniesCompanyIdRoute: typeof AppCompaniesCompanyIdRoute
   AppContactsContactIdRoute: typeof AppContactsContactIdRoute
   AppDealsPipelineRoute: typeof AppDealsPipelineRoute
   AppLeadsNewRoute: typeof AppLeadsNewRoute
   AppLeadsPipelineRoute: typeof AppLeadsPipelineRoute
+  AppBillingIndexRoute: typeof AppBillingIndexRoute
   AppCompaniesIndexRoute: typeof AppCompaniesIndexRoute
   AppContactsIndexRoute: typeof AppContactsIndexRoute
   AppDealsIndexRoute: typeof AppDealsIndexRoute
   AppLeadsIndexRoute: typeof AppLeadsIndexRoute
+  AppBillingEditInvoiceIdRoute: typeof AppBillingEditInvoiceIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -482,15 +622,21 @@ const AppRouteChildren: AppRouteChildren = {
   AppReportsRoute: AppReportsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTeamRoute: AppTeamRoute,
+  AppBillingInvoiceIdRoute: AppBillingInvoiceIdRoute,
+  AppBillingNewRoute: AppBillingNewRoute,
+  AppBillingRevenueRoute: AppBillingRevenueRoute,
+  AppBillingSettingsRoute: AppBillingSettingsRoute,
   AppCompaniesCompanyIdRoute: AppCompaniesCompanyIdRoute,
   AppContactsContactIdRoute: AppContactsContactIdRoute,
   AppDealsPipelineRoute: AppDealsPipelineRoute,
   AppLeadsNewRoute: AppLeadsNewRoute,
   AppLeadsPipelineRoute: AppLeadsPipelineRoute,
+  AppBillingIndexRoute: AppBillingIndexRoute,
   AppCompaniesIndexRoute: AppCompaniesIndexRoute,
   AppContactsIndexRoute: AppContactsIndexRoute,
   AppDealsIndexRoute: AppDealsIndexRoute,
   AppLeadsIndexRoute: AppLeadsIndexRoute,
+  AppBillingEditInvoiceIdRoute: AppBillingEditInvoiceIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -500,6 +646,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   HealthzRoute: HealthzRoute,
   LoginRoute: LoginRoute,
+  ITokenRoute: ITokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
