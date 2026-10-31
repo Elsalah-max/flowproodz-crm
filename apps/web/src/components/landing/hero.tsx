@@ -1,21 +1,19 @@
 import { useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { motion } from "motion/react"
-import { ArrowRight, CalendarCheck, Handshake, LayoutDashboard, Mail, Users } from "lucide-react"
+import { ArrowRight, LayoutDashboard, Mail, Users } from "lucide-react"
 import { buttonVariants } from "@workspace/ui/components/button"
 import { HeroBackground } from "./hero-background"
 import { pressable, step } from "./motion"
 
 const TABS = [
   { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-  { id: "pipeline", label: "Pipeline", icon: Handshake },
   { id: "contacts", label: "Contacts", icon: Users },
-  { id: "activities", label: "Activités", icon: CalendarCheck },
   { id: "inbox", label: "Inbox", icon: Mail },
 ]
 
 export function Hero() {
-  const [tab, setTab] = useState(TABS[0]!)
+  const [tab, setTab] = useState(TABS[0])
 
   return (
     <section id="accueil" className="relative isolate overflow-hidden">
@@ -26,16 +24,16 @@ export function Hero() {
             className="hero-in mb-5 inline-flex items-center gap-2 rounded-full border bg-card px-3.5 py-1 text-xs font-medium text-muted-foreground"
             style={step(0)}
           >
-            <span className="size-2 rounded-full bg-[#F6C945]" />
+            <span className="size-2 rounded-full bg-[#FC5F00]" />
             CRM pour les équipes commerciales
           </p>
           <h1
-            className="hero-in text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] text-[#101B3D] sm:text-5xl lg:text-6xl dark:text-white"
+            className="hero-in text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] text-[#17212B] sm:text-5xl lg:text-6xl dark:text-white"
             style={step(1)}
           >
-            Pilotez chaque conversation.
+            Simple. Fluide.
             <br />
-            <span className="text-primary">Ne ratez plus aucune opportunité.</span>
+            <span className="text-primary">Humaine.</span>
           </h1>
           <p
             className="hero-in mx-auto mt-6 max-w-2xl text-pretty text-base leading-7 text-muted-foreground sm:text-lg"
@@ -93,7 +91,7 @@ export function Hero() {
               })}
             </div>
           </div>
-          <div className="overflow-hidden rounded-2xl border bg-card shadow-2xl ring-1 ring-[#101B3D]/5">
+          <div className="overflow-hidden rounded-2xl border bg-card shadow-2xl ring-1 ring-[#17212B]/5">
             <motion.img
               key={tab.id}
               initial={{ opacity: 0, scale: 0.99 }}

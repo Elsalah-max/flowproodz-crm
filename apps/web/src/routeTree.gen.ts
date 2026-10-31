@@ -15,15 +15,21 @@ import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppActivitiesRouteImport } from './routes/_app.activities'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
+import { Route as AppCalendarRouteImport } from './routes/_app.calendar'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
-import { Route as AppDealsRouteImport } from './routes/_app.deals'
 import { Route as AppInboxRouteImport } from './routes/_app.inbox'
+import { Route as AppReportsRouteImport } from './routes/_app.reports'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
 import { Route as AppCompaniesIndexRouteImport } from './routes/_app.companies.index'
 import { Route as AppCompaniesCompanyIdRouteImport } from './routes/_app.companies.$companyId'
 import { Route as AppContactsIndexRouteImport } from './routes/_app.contacts.index'
 import { Route as AppContactsContactIdRouteImport } from './routes/_app.contacts.$contactId'
+import { Route as AppDealsIndexRouteImport } from './routes/_app.deals.index'
+import { Route as AppDealsPipelineRouteImport } from './routes/_app.deals.pipeline'
+import { Route as AppLeadsIndexRouteImport } from './routes/_app.leads.index'
+import { Route as AppLeadsNewRouteImport } from './routes/_app.leads.new'
+import { Route as AppLeadsPipelineRouteImport } from './routes/_app.leads.pipeline'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -55,19 +61,24 @@ const AppAdminRoute = AppAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCalendarRoute = AppCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDashboardRoute = AppDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
   getParentRoute: () => AppRoute,
 } as any)
-const AppDealsRoute = AppDealsRouteImport.update({
-  id: '/deals',
-  path: '/deals',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppInboxRoute = AppInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReportsRoute = AppReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -100,6 +111,31 @@ const AppContactsContactIdRoute = AppContactsContactIdRouteImport.update({
   path: '/contacts/$contactId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppDealsIndexRoute = AppDealsIndexRouteImport.update({
+  id: '/deals/',
+  path: '/deals/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDealsPipelineRoute = AppDealsPipelineRouteImport.update({
+  id: '/deals/pipeline',
+  path: '/deals/pipeline',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLeadsIndexRoute = AppLeadsIndexRouteImport.update({
+  id: '/leads/',
+  path: '/leads/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLeadsNewRoute = AppLeadsNewRouteImport.update({
+  id: '/leads/new',
+  path: '/leads/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLeadsPipelineRoute = AppLeadsPipelineRouteImport.update({
+  id: '/leads/pipeline',
+  path: '/leads/pipeline',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -112,16 +148,22 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
+  '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
-  '/deals': typeof AppDealsRoute
   '/inbox': typeof AppInboxRoute
+  '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
   '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/contacts/$contactId': typeof AppContactsContactIdRoute
+  '/deals/pipeline': typeof AppDealsPipelineRoute
+  '/leads/new': typeof AppLeadsNewRoute
+  '/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/companies/': typeof AppCompaniesIndexRoute
   '/contacts/': typeof AppContactsIndexRoute
+  '/deals/': typeof AppDealsIndexRoute
+  '/leads/': typeof AppLeadsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -129,16 +171,22 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
+  '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
-  '/deals': typeof AppDealsRoute
   '/inbox': typeof AppInboxRoute
+  '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
   '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/contacts/$contactId': typeof AppContactsContactIdRoute
+  '/deals/pipeline': typeof AppDealsPipelineRoute
+  '/leads/new': typeof AppLeadsNewRoute
+  '/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/companies': typeof AppCompaniesIndexRoute
   '/contacts': typeof AppContactsIndexRoute
+  '/deals': typeof AppDealsIndexRoute
+  '/leads': typeof AppLeadsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -148,16 +196,22 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/activities': typeof AppActivitiesRoute
   '/_app/admin': typeof AppAdminRoute
+  '/_app/calendar': typeof AppCalendarRoute
   '/_app/dashboard': typeof AppDashboardRoute
-  '/_app/deals': typeof AppDealsRoute
   '/_app/inbox': typeof AppInboxRoute
+  '/_app/reports': typeof AppReportsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
   '/_app/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/_app/contacts/$contactId': typeof AppContactsContactIdRoute
+  '/_app/deals/pipeline': typeof AppDealsPipelineRoute
+  '/_app/leads/new': typeof AppLeadsNewRoute
+  '/_app/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/_app/companies/': typeof AppCompaniesIndexRoute
   '/_app/contacts/': typeof AppContactsIndexRoute
+  '/_app/deals/': typeof AppDealsIndexRoute
+  '/_app/leads/': typeof AppLeadsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -167,16 +221,22 @@ export interface FileRouteTypes {
     | '/login'
     | '/activities'
     | '/admin'
+    | '/calendar'
     | '/dashboard'
-    | '/deals'
     | '/inbox'
+    | '/reports'
     | '/settings'
     | '/team'
     | '/companies/$companyId'
     | '/contacts/$contactId'
+    | '/deals/pipeline'
+    | '/leads/new'
+    | '/leads/pipeline'
     | '/api/auth/$'
     | '/companies/'
     | '/contacts/'
+    | '/deals/'
+    | '/leads/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -184,16 +244,22 @@ export interface FileRouteTypes {
     | '/login'
     | '/activities'
     | '/admin'
+    | '/calendar'
     | '/dashboard'
-    | '/deals'
     | '/inbox'
+    | '/reports'
     | '/settings'
     | '/team'
     | '/companies/$companyId'
     | '/contacts/$contactId'
+    | '/deals/pipeline'
+    | '/leads/new'
+    | '/leads/pipeline'
     | '/api/auth/$'
     | '/companies'
     | '/contacts'
+    | '/deals'
+    | '/leads'
   id:
     | '__root__'
     | '/'
@@ -202,16 +268,22 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/activities'
     | '/_app/admin'
+    | '/_app/calendar'
     | '/_app/dashboard'
-    | '/_app/deals'
     | '/_app/inbox'
+    | '/_app/reports'
     | '/_app/settings'
     | '/_app/team'
     | '/_app/companies/$companyId'
     | '/_app/contacts/$contactId'
+    | '/_app/deals/pipeline'
+    | '/_app/leads/new'
+    | '/_app/leads/pipeline'
     | '/api/auth/$'
     | '/_app/companies/'
     | '/_app/contacts/'
+    | '/_app/deals/'
+    | '/_app/leads/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -266,6 +338,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/calendar': {
+      id: '/_app/calendar'
+      path: '/calendar'
+      fullPath: '/calendar'
+      preLoaderRoute: typeof AppCalendarRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/dashboard': {
       id: '/_app/dashboard'
       path: '/dashboard'
@@ -273,18 +352,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDashboardRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/deals': {
-      id: '/_app/deals'
-      path: '/deals'
-      fullPath: '/deals'
-      preLoaderRoute: typeof AppDealsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/inbox': {
       id: '/_app/inbox'
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof AppInboxRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/reports': {
+      id: '/_app/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof AppReportsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -329,6 +408,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppContactsContactIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/deals/': {
+      id: '/_app/deals/'
+      path: '/deals'
+      fullPath: '/deals/'
+      preLoaderRoute: typeof AppDealsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/deals/pipeline': {
+      id: '/_app/deals/pipeline'
+      path: '/deals/pipeline'
+      fullPath: '/deals/pipeline'
+      preLoaderRoute: typeof AppDealsPipelineRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/leads/': {
+      id: '/_app/leads/'
+      path: '/leads'
+      fullPath: '/leads/'
+      preLoaderRoute: typeof AppLeadsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/leads/new': {
+      id: '/_app/leads/new'
+      path: '/leads/new'
+      fullPath: '/leads/new'
+      preLoaderRoute: typeof AppLeadsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/leads/pipeline': {
+      id: '/_app/leads/pipeline'
+      path: '/leads/pipeline'
+      fullPath: '/leads/pipeline'
+      preLoaderRoute: typeof AppLeadsPipelineRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -342,29 +456,41 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppActivitiesRoute: typeof AppActivitiesRoute
   AppAdminRoute: typeof AppAdminRoute
+  AppCalendarRoute: typeof AppCalendarRoute
   AppDashboardRoute: typeof AppDashboardRoute
-  AppDealsRoute: typeof AppDealsRoute
   AppInboxRoute: typeof AppInboxRoute
+  AppReportsRoute: typeof AppReportsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTeamRoute: typeof AppTeamRoute
   AppCompaniesCompanyIdRoute: typeof AppCompaniesCompanyIdRoute
   AppContactsContactIdRoute: typeof AppContactsContactIdRoute
+  AppDealsPipelineRoute: typeof AppDealsPipelineRoute
+  AppLeadsNewRoute: typeof AppLeadsNewRoute
+  AppLeadsPipelineRoute: typeof AppLeadsPipelineRoute
   AppCompaniesIndexRoute: typeof AppCompaniesIndexRoute
   AppContactsIndexRoute: typeof AppContactsIndexRoute
+  AppDealsIndexRoute: typeof AppDealsIndexRoute
+  AppLeadsIndexRoute: typeof AppLeadsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppActivitiesRoute: AppActivitiesRoute,
   AppAdminRoute: AppAdminRoute,
+  AppCalendarRoute: AppCalendarRoute,
   AppDashboardRoute: AppDashboardRoute,
-  AppDealsRoute: AppDealsRoute,
   AppInboxRoute: AppInboxRoute,
+  AppReportsRoute: AppReportsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTeamRoute: AppTeamRoute,
   AppCompaniesCompanyIdRoute: AppCompaniesCompanyIdRoute,
   AppContactsContactIdRoute: AppContactsContactIdRoute,
+  AppDealsPipelineRoute: AppDealsPipelineRoute,
+  AppLeadsNewRoute: AppLeadsNewRoute,
+  AppLeadsPipelineRoute: AppLeadsPipelineRoute,
   AppCompaniesIndexRoute: AppCompaniesIndexRoute,
   AppContactsIndexRoute: AppContactsIndexRoute,
+  AppDealsIndexRoute: AppDealsIndexRoute,
+  AppLeadsIndexRoute: AppLeadsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

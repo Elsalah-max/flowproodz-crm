@@ -5,7 +5,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { member, organization, user } from "@/db/schema"
 import { auth } from "./auth"
-import { newId, slugify } from "./util"
+import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
 
 export type SessionInfo = {
   userId: string
@@ -15,6 +15,7 @@ export type SessionInfo = {
   platformAdmin: boolean
   organizationId: string
   organizationName: string
+  currency: string
 }
 
 async function loadSession(): Promise<SessionInfo | null> {
@@ -26,6 +27,7 @@ async function loadSession(): Promise<SessionInfo | null> {
       platformAdmin: user.platformAdmin,
       organizationId: member.organizationId,
       organizationName: organization.name,
+      currency: organization.currency,
     })
     .from(member)
     .innerJoin(organization, eq(organization.id, member.organizationId))
@@ -41,6 +43,7 @@ async function loadSession(): Promise<SessionInfo | null> {
     platformAdmin: row.platformAdmin,
     organizationId: row.organizationId,
     organizationName: row.organizationName,
+    currency: row.currency,
   }
 }
 
@@ -124,6 +127,7 @@ const registerSchema = z.object({
   email: z.string().trim().toLowerCase().email("E-mail invalide"),
   password: z.string().min(8, "8 caractères minimum").max(128),
   organizationName: z.string().trim().min(1, "Nom de l'entreprise requis").max(100),
+  currency: z.enum(CURRENCIES).default(DEFAULT_CURRENCY),
 })
 
 export const register = createServerFn({ method: "POST" })
@@ -146,6 +150,7 @@ export const register = createServerFn({ method: "POST" })
         id: orgId,
         name: data.organizationName,
         slug: `${slugify(data.organizationName)}-${orgId.slice(0, 6)}`,
+        currency: data.currency,
       })
       await tx.insert(member).values({
         id: newId(),

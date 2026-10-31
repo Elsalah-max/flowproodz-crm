@@ -21,6 +21,8 @@ import {
   TableRow,
 } from "@workspace/ui/components/table"
 import { EmptyState, Field, PageHeader, useAction } from "@/components/crm/kit"
+import { PasswordInput } from "@/components/crm/password-input"
+import { CurrencySelect } from "@/components/crm/currency-select"
 import { formatDate, formatDateTime } from "@/lib/format"
 import { createClient, getAdminOverview, resetClientPassword } from "@/server/admin"
 import type { ClientRow } from "@/server/admin"
@@ -80,6 +82,7 @@ function AdminPage() {
                 <TableHead className="text-right">Utilisateurs</TableHead>
                 <TableHead className="text-right">Contacts</TableHead>
                 <TableHead className="text-right">Opportunités</TableHead>
+                <TableHead>Monnaie</TableHead>
                 <TableHead>Créé le</TableHead>
                 <TableHead>Dernière connexion</TableHead>
                 <TableHead className="w-12" />
@@ -96,6 +99,7 @@ function AdminPage() {
                   <TableCell className="text-right tabular-nums">{c.users}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.contacts}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.deals}</TableCell>
+                  <TableCell>{c.currency}</TableCell>
                   <TableCell>{formatDate(c.createdAt)}</TableCell>
                   <TableCell>{c.lastLogin ? formatDateTime(c.lastLogin) : "Jamais"}</TableCell>
                   <TableCell>
@@ -124,12 +128,12 @@ function AdminPage() {
 }
 
 function AddClientSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const blank = { organizationName: "", ownerName: "", ownerEmail: "", password: "" }
+  const blank = { organizationName: "", ownerName: "", ownerEmail: "", password: "", currency: "TND" }
   const [form, setForm] = useState(blank)
   const { run, busy } = useAction()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const ok = await run(() => createClient({ data: form }), "Client créé")
+    const ok = await run(() => createClient({ data: { ...form, currency: form.currency as "TND" } }), "Client créé")
     if (ok) {
       setForm(blank)
       onOpenChange(false)
@@ -156,8 +160,11 @@ function AddClientSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (
             <Field label="E-mail du responsable *" htmlFor="cl-email">
               <Input id="cl-email" type="email" required value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
             </Field>
+            <Field label="Monnaie" htmlFor="cl-currency">
+              <CurrencySelect id="cl-currency" value={form.currency} onChange={(v) => setForm({ ...form, currency: v })} />
+            </Field>
             <Field label="Mot de passe provisoire * (8 caractères min.)" htmlFor="cl-pass">
-              <Input id="cl-pass" type="password" required minLength={8} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              <PasswordInput id="cl-pass" required minLength={8} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </Field>
           </div>
           <SheetFooter>
@@ -194,7 +201,7 @@ function ResetSheet({ client, onClose }: { client: ClientRow | null; onClose: ()
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 px-4">
             <Field label="Nouveau mot de passe * (8 caractères min.)" htmlFor="rs-pass">
-              <Input id="rs-pass" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <PasswordInput id="rs-pass" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </Field>
           </div>
           <SheetFooter>

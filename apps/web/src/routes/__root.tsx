@@ -4,6 +4,7 @@ import appCss from "@workspace/ui/globals.css?url"
 
 import { ThemeProvider } from "@workspace/ui/components/theme-provider"
 import { Toaster } from "@/components/toast"
+import { I18nProvider } from "@/i18n"
 
 const themeInitScript = `
 (function() {
@@ -79,7 +80,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
 
       <body>
-        <ThemeProvider>{children}<Toaster /></ThemeProvider>
+        <I18nProvider>
+          <ThemeProvider>{children}<Toaster /></ThemeProvider>
+        </I18nProvider>
         <Scripts />
       </body>
     </html>

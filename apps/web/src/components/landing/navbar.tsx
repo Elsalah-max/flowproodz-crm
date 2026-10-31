@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { MenuIcon, XIcon } from "lucide-react"
 import { buttonVariants } from "@workspace/ui/components/button"
+import { LanguageSwitcher } from "@/components/crm/language-switcher"
 
 const LINKS = [
   { label: "Fonctionnalités", href: "#fonctionnalites" },
@@ -15,7 +16,7 @@ export function Navbar() {
     <header className="sticky top-0 z-50 border-b bg-background/85 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link to="/" aria-label="Flowproodz, accueil">
-          <img src="/brand/logo-blue.png" alt="Flowproodz" className="h-8 w-auto dark:hidden" />
+          <img src="/brand/logo-dark.png" alt="Flowproodz" className="h-8 w-auto dark:hidden" />
           <img src="/brand/logo-white.png" alt="" aria-hidden className="hidden h-8 w-auto dark:block" />
         </Link>
 
@@ -28,6 +29,7 @@ export function Navbar() {
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
+          <LanguageSwitcher />
           <Link to="/login" className={buttonVariants({ variant: "ghost" })}>
             Se connecter
           </Link>

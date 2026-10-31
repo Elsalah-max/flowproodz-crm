@@ -2,11 +2,11 @@ import { Link } from "@tanstack/react-router"
 
 export function Footer() {
   return (
-    <footer className="bg-[#0A1129] text-[#DCE3F2]">
+    <footer className="bg-[#0E141A] text-[#D5DBE0]">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr] lg:px-8">
         <div>
           <img src="/brand/logo-white.png" alt="Flowproodz" className="h-8 w-auto" />
-          <p className="mt-4 max-w-xs text-sm leading-6 text-[#DCE3F2]/80">
+          <p className="mt-4 max-w-xs text-sm leading-6 text-[#D5DBE0]/80">
             Le CRM qui rassemble vos clients, vos opportunités et vos échanges au même endroit.
           </p>
         </div>
@@ -23,7 +23,7 @@ export function Footer() {
           <a href="mailto:contact@proodz.com" className="hover:text-white">contact@proodz.com</a>
         </nav>
       </div>
-      <div className="border-t border-white/10 py-5 text-center text-xs text-[#DCE3F2]/70">
+      <div className="border-t border-white/10 py-5 text-center text-xs text-[#D5DBE0]/70">
         © 2026 Flowproodz. Tous droits réservés.
       </div>
     </footer>

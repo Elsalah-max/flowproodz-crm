@@ -1,4 +1,4 @@
-﻿import { boolean, integer, numeric, pgTable, text, timestamp } from "drizzle-orm/pg-core"
+﻿import { boolean, date, integer, numeric, pgTable, text, timestamp } from "drizzle-orm/pg-core"
 
 const createdAt = () => timestamp("created_at").notNull().defaultNow()
 const updatedAt = () => timestamp("updated_at").notNull().defaultNow()
@@ -60,6 +60,7 @@ export const organization = pgTable("organization", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
+  currency: text("currency").notNull().default("TND"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -119,6 +120,7 @@ export const deal = pgTable("deal", {
   amount: numeric("amount", { precision: 12, scale: 2 }).notNull().default("0"),
   stage: text("stage").notNull().default("Prospect"),
   probability: integer("probability").notNull().default(10),
+  source: text("source"),
   expectedCloseAt: timestamp("expected_close_at"),
   contactId: text("contact_id").references(() => contact.id, { onDelete: "set null" }),
   companyId: text("company_id").references(() => company.id, { onDelete: "set null" }),
@@ -168,5 +170,80 @@ export const message = pgTable("message", {
   content: text("content").notNull(),
   authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
   authorName: text("author_name").notNull().default(""),
+  createdAt: createdAt(),
+})
+
+// --- Facturation ---
+export const billingSettings = pgTable("billing_settings", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  legalName: text("legal_name"),
+  address: text("address"),
+  taxId: text("tax_id"),
+  phone: text("phone"),
+  email: text("email"),
+  bankDetails: text("bank_details"),
+  defaultTaxRate: numeric("default_tax_rate", { precision: 5, scale: 2 }).notNull().default("19"),
+  paymentTermsDays: integer("payment_terms_days").notNull().default(30),
+  defaultTemplate: text("default_template").notNull().default("classique"),
+  prefix: text("prefix").notNull().default("FAC"),
+  nextNumber: integer("next_number").notNull().default(1),
+  stampAmount: numeric("stamp_amount", { precision: 14, scale: 3 }).notNull().default("0"),
+  footerNote: text("footer_note"),
+  updatedAt: updatedAt(),
+})
+
+export const invoice = pgTable("invoice", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  number: text("number").notNull(),
+  status: text("status").notNull().default("draft"),
+  companyId: text("company_id").references(() => company.id, { onDelete: "set null" }),
+  contactId: text("contact_id").references(() => contact.id, { onDelete: "set null" }),
+  dealId: text("deal_id").references(() => deal.id, { onDelete: "set null" }),
+  clientName: text("client_name").notNull(),
+  clientAddress: text("client_address"),
+  clientTaxId: text("client_tax_id"),
+  issueDate: date("issue_date", { mode: "string" }).notNull(),
+  dueDate: date("due_date", { mode: "string" }).notNull(),
+  template: text("template").notNull().default("classique"),
+  currency: text("currency").notNull(),
+  subtotal: numeric("subtotal", { precision: 14, scale: 3 }).notNull().default("0"),
+  taxTotal: numeric("tax_total", { precision: 14, scale: 3 }).notNull().default("0"),
+  stamp: numeric("stamp", { precision: 14, scale: 3 }).notNull().default("0"),
+  total: numeric("total", { precision: 14, scale: 3 }).notNull().default("0"),
+  notes: text("notes"),
+  shareToken: text("share_token").unique(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const invoiceItem = pgTable("invoice_item", {
+  id: text("id").primaryKey(),
+  invoiceId: text("invoice_id")
+    .notNull()
+    .references(() => invoice.id, { onDelete: "cascade" }),
+  position: integer("position").notNull().default(0),
+  description: text("description").notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 3 }).notNull().default("1"),
+  unitPrice: numeric("unit_price", { precision: 14, scale: 3 }).notNull().default("0"),
+  taxRate: numeric("tax_rate", { precision: 5, scale: 2 }).notNull().default("0"),
+})
+
+export const invoicePayment = pgTable("invoice_payment", {
+  id: text("id").primaryKey(),
+  invoiceId: text("invoice_id")
+    .notNull()
+    .references(() => invoice.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  amount: numeric("amount", { precision: 14, scale: 3 }).notNull(),
+  paidAt: date("paid_at", { mode: "string" }).notNull(),
+  method: text("method").notNull().default("virement"),
+  reference: text("reference"),
   createdAt: createdAt(),
 })

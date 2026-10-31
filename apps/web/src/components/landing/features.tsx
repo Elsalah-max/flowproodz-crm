@@ -1,4 +1,4 @@
-import { Building2, CalendarCheck, Handshake, LayoutDashboard, Mail, Users } from "lucide-react"
+import { Building2, CalendarCheck, Handshake, LayoutDashboard, Mail, MessageCircle, ShieldCheck, Sparkles, Users } from "lucide-react"
 import { Item, Reveal, Stagger } from "./motion"
 import { Section } from "./section"
 import { SectionHeading } from "./section-heading"
@@ -52,16 +52,71 @@ export function Features() {
             <span className="mb-4 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
               <f.icon className="size-5" />
             </span>
-            <h3 className="text-lg font-semibold tracking-tight text-[#101B3D] dark:text-white">{f.title}</h3>
+            <h3 className="text-lg font-semibold tracking-tight text-[#17212B] dark:text-white">{f.title}</h3>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">{f.text}</p>
           </Item>
         ))}
       </Stagger>
-      <Reveal className="mt-10 flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-dashed p-5 text-center text-sm text-muted-foreground">
-        <span className="rounded-full bg-[#FFF3C4] px-2 py-0.5 text-xs font-semibold text-[#101B3D]">Prochainement</span>
-        <span>Connexion à WhatsApp et à l'e-mail, et assistance par IA avec validation humaine.</span>
-      </Reveal>
+      <ComingSoon />
     </Section>
+  )
+}
+
+const SOON = [
+  {
+    icon: MessageCircle,
+    title: "WhatsApp",
+    text: "Recevez et répondez aux messages de vos clients depuis la fiche contact, sans quitter Flowproodz.",
+  },
+  {
+    icon: Mail,
+    title: "E-mail",
+    text: "Synchronisez vos boîtes e-mail : chaque échange est rattaché au bon contact et à la bonne affaire.",
+  },
+  {
+    icon: Sparkles,
+    title: "Assistant IA",
+    text: "Des réponses suggérées et des résumés d'échanges, toujours validés par votre équipe avant l'envoi.",
+    note: "Validation humaine",
+  },
+] as const
+
+function ComingSoon() {
+  return (
+    <div className="mt-16">
+      <Reveal className="mx-auto max-w-2xl text-center">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFE9DA] px-3 py-1 text-xs font-semibold text-[#17212B]">
+          <span className="size-1.5 rounded-full bg-primary" />
+          Prochainement
+        </span>
+        <h3 className="mt-4 text-2xl font-semibold tracking-tight text-[#17212B] dark:text-white">
+          Vos canaux de conversation, au même endroit.
+        </h3>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          Nous préparons la connexion à vos canaux. En attendant, l'Inbox vous permet déjà de consigner et suivre chaque échange.
+        </p>
+      </Reveal>
+      <Stagger className="mt-8 grid gap-5 md:grid-cols-3">
+        {SOON.map((c) => (
+          <Item key={c.title} className="relative rounded-2xl border border-dashed border-[#6B7B86]/40 bg-background p-6">
+            <span className="mb-4 flex size-11 items-center justify-center rounded-xl bg-[#17212B] text-primary">
+              <c.icon className="size-5" />
+            </span>
+            <div className="flex items-center gap-2">
+              <h4 className="text-lg font-semibold tracking-tight text-[#17212B] dark:text-white">{c.title}</h4>
+              <span className="rounded-full bg-[#FFE9DA] px-2 py-0.5 text-[11px] font-semibold text-[#17212B]">Bientôt</span>
+            </div>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">{c.text}</p>
+            {"note" in c && (
+              <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#17212B] dark:text-white">
+                <ShieldCheck className="size-3.5 text-primary" />
+                {c.note}
+              </p>
+            )}
+          </Item>
+        ))}
+      </Stagger>
+    </div>
   )
 }
 
@@ -80,10 +135,10 @@ export function Steps() {
       <Stagger className="mt-14 grid gap-6 md:grid-cols-3">
         {STEPS.map((s) => (
           <Item key={s.n} className="rounded-2xl border bg-card p-6">
-            <span className="mb-4 flex size-9 items-center justify-center rounded-full bg-[#101B3D] text-sm font-semibold text-[#F6C945]">
+            <span className="mb-4 flex size-9 items-center justify-center rounded-full bg-[#17212B] text-sm font-semibold text-[#FC5F00]">
               {s.n}
             </span>
-            <h3 className="text-lg font-semibold tracking-tight text-[#101B3D] dark:text-white">{s.title}</h3>
+            <h3 className="text-lg font-semibold tracking-tight text-[#17212B] dark:text-white">{s.title}</h3>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">{s.text}</p>
           </Item>
         ))}
@@ -94,15 +149,15 @@ export function Steps() {
 
 export function Cta() {
   return (
-    <section className="bg-[#101B3D] py-20 text-center">
+    <section className="bg-[#17212B] py-20 text-center">
       <Reveal className="mx-auto max-w-3xl px-4">
         <h2 className="text-balance text-3xl font-semibold tracking-[-0.03em] text-white sm:text-4xl">
           Chaque conversation devient une opportunité suivie.
         </h2>
-        <p className="mt-4 text-[#DCE3F2]">Créez votre espace Flowproodz et gardez le contrôle de vos relations clients.</p>
+        <p className="mt-4 text-[#D5DBE0]">Créez votre espace Flowproodz et gardez le contrôle de vos relations clients.</p>
         <a
           href="/login"
-          className="mt-8 inline-flex h-11 items-center rounded-lg bg-[#F6C945] px-6 text-sm font-semibold text-[#101B3D] hover:bg-[#f8d261]"
+          className="mt-8 inline-flex h-11 items-center rounded-lg bg-[#FC5F00] px-6 text-sm font-semibold text-[#17212B] hover:bg-[#FF7A2B]"
         >
           Créer mon espace
         </a>

@@ -4,7 +4,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { company, contact, deal } from "@/db/schema"
 import { authed } from "./session"
-import { DEAL_STAGES, STAGE_PROBABILITY, idInput, likePattern, newId } from "./util"
+import { DEAL_SOURCES, DEAL_STAGES, STAGE_PROBABILITY, idInput, likePattern, newId } from "./util"
 
 export type DealRow = {
   id: string
@@ -12,6 +12,7 @@ export type DealRow = {
   amount: number
   stage: string
   probability: number
+  source: string | null
   expectedCloseAt: Date | null
   contactId: string | null
   contactName: string | null
@@ -35,6 +36,7 @@ export const listDeals = createServerFn({ method: "GET" })
         amount: deal.amount,
         stage: deal.stage,
         probability: deal.probability,
+        source: deal.source,
         expectedCloseAt: deal.expectedCloseAt,
         contactId: deal.contactId,
         firstName: contact.firstName,
@@ -53,6 +55,7 @@ export const listDeals = createServerFn({ method: "GET" })
       amount: Number(r.amount),
       stage: r.stage,
       probability: r.probability,
+      source: r.source,
       expectedCloseAt: r.expectedCloseAt,
       contactId: r.contactId,
       contactName: r.firstName ? `${r.firstName} ${r.lastName ?? ""}`.trim() : null,
@@ -66,6 +69,7 @@ const saveInput = z.object({
   name: z.string().trim().min(1, "Le titre est requis").max(200),
   amount: z.number().min(0, "Montant invalide").max(1_000_000_000).default(0),
   stage: z.enum(DEAL_STAGES).default("Prospect"),
+  source: z.enum(DEAL_SOURCES).nullish().transform((v) => v ?? null),
   expectedCloseAt: z.string().nullish().transform((v) => (v ? new Date(v) : null)),
   contactId: z.string().nullish().transform((v) => v || null),
   companyId: z.string().nullish().transform((v) => v || null),
@@ -98,6 +102,7 @@ export const saveDeal = createServerFn({ method: "POST" })
       amount: data.amount.toFixed(2),
       stage: data.stage,
       probability: STAGE_PROBABILITY[data.stage],
+      source: data.source,
       expectedCloseAt: data.expectedCloseAt,
       contactId: data.contactId,
       companyId: data.companyId,

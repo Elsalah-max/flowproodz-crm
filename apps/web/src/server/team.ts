@@ -6,7 +6,7 @@ import { db } from "@/db"
 import { account, member, organization, user } from "@/db/schema"
 import { auth } from "./auth"
 import { authed, ownerOnly } from "./session"
-import { newId } from "./util"
+import { CURRENCIES, newId } from "./util"
 
 export type TeamMember = {
   userId: string
@@ -128,11 +128,11 @@ export const changePassword = createServerFn({ method: "POST" })
 
 export const updateOrganization = createServerFn({ method: "POST" })
   .middleware([ownerOnly])
-  .validator(z.object({ name: z.string().trim().min(1, "Nom requis").max(100) }))
+  .validator(z.object({ name: z.string().trim().min(1, "Nom requis").max(100), currency: z.enum(CURRENCIES).optional() }))
   .handler(async ({ data, context }) => {
     await db
       .update(organization)
-      .set({ name: data.name, updatedAt: new Date() })
+      .set({ name: data.name, ...(data.currency ? { currency: data.currency } : {}), updatedAt: new Date() })
       .where(eq(organization.id, context.session.organizationId))
     return { ok: true }
   })

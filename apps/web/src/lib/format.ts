@@ -1,18 +1,44 @@
-const CURRENCY = (import.meta.env.VITE_CURRENCY as string | undefined) || "EUR"
+let locale = "fr-FR"
+let currency = "TND"
 
-const money = new Intl.NumberFormat("fr-FR", { style: "currency", currency: CURRENCY, maximumFractionDigits: 0 })
-const dateFmt = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric" })
-const dateTimeFmt = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-})
+/** Monnaie de l'espace de travail (définie à la connexion et lors d'un changement dans Paramètres). */
+export function setFormatCurrency(next: string) {
+  currency = next
+}
+export const getFormatCurrency = () => currency
 
-export const formatMoney = (value: number) => money.format(value)
-export const formatDate = (value: Date | string | null | undefined) => (value ? dateFmt.format(new Date(value)) : "—")
+/** Appelé par le fournisseur de langue : dates et montants suivent la langue choisie. */
+export function setFormatLocale(next: string) {
+  locale = next
+}
+export const getFormatLocale = () => locale
+
+export const formatMoney = (value: number) =>
+  new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0 }).format(value)
+
+/** Montant exact, avec les décimales de la monnaie (3 pour le dinar tunisien, 2 pour l'euro). */
+export function formatMoneyExact(value: number, cur: string = currency) {
+  return new Intl.NumberFormat(locale, { style: "currency", currency: cur }).format(value)
+}
+
+/** Montant abrégé pour les cartes (12,5 k) à partir de 10 000. */
+export function formatMoneyCompact(value: number) {
+  const big = Math.abs(value) >= 10000
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+    notation: big ? "compact" : "standard",
+    maximumFractionDigits: big ? 1 : 0,
+  }).format(value)
+}
+
+export const formatDate = (value: Date | string | null | undefined) =>
+  value ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value)) : "—"
+
 export const formatDateTime = (value: Date | string | null | undefined) =>
-  value ? dateTimeFmt.format(new Date(value)) : "—"
+  value
+    ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(value))
+    : "—"
 
 /** Valeur "yyyy-MM-ddTHH:mm" pour un input datetime-local, en heure locale. */
 export function toLocalInput(value: Date | string | null | undefined) {

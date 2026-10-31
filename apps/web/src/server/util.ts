@@ -41,3 +41,11 @@ export const STAGE_PROBABILITY: Record<DealStage, number> = {
   Gagnée: 100,
   Perdue: 0,
 }
+
+export const DEAL_SOURCES = ["Sortant", "Recommandation", "Entrant", "Partenaire", "Autre"] as const
+export type DealSource = (typeof DEAL_SOURCES)[number]
+
+/** Monnaies proposées (code ISO 4217). Le dinar tunisien est la monnaie par défaut. */
+export const CURRENCIES = ["TND", "EUR", "USD", "GBP", "MAD", "DZD", "LYD", "EGP", "CAD", "CHF", "AED", "SAR", "XOF", "XAF"] as const
+export type Currency = (typeof CURRENCIES)[number]
+export const DEFAULT_CURRENCY: Currency = "TND"

@@ -1,6 +1,10 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router"
-import { AppShell } from "@/components/crm/app-shell"
+
 import { RouteError, RoutePending } from "@/components/crm/kit"
+import { AppHeader } from "@/components/app-header"
+import { AppSidebar } from "@/components/app-sidebar"
+import { SidebarInset, SidebarProvider } from "@workspace/ui/components/sidebar"
+import { setFormatCurrency } from "@/lib/format"
 import { getSession } from "@/server/session"
 
 export const Route = createFileRoute("/_app")({
@@ -9,6 +13,7 @@ export const Route = createFileRoute("/_app")({
   beforeLoad: async () => {
     const session = await getSession()
     if (!session) throw redirect({ to: "/login" })
+    setFormatCurrency(session.currency)
     return { session }
   },
   component: AppLayout,
@@ -17,10 +22,15 @@ export const Route = createFileRoute("/_app")({
 })
 
 function AppLayout() {
-  const { session } = Route.useRouteContext()
   return (
-    <AppShell session={session}>
-      <Outlet />
-    </AppShell>
+    <SidebarProvider className="h-svh overflow-hidden">
+      <AppSidebar />
+      <SidebarInset className="overflow-hidden">
+        <AppHeader />
+        <main className="min-h-0 flex-1 overflow-y-auto p-4">
+          <Outlet />
+        </main>
+      </SidebarInset>
+    </SidebarProvider>
   )
 }

@@ -5,7 +5,7 @@ import { db } from "@/db"
 import { account, member, organization, user } from "@/db/schema"
 import { auth } from "./auth"
 import { platformAdminOnly } from "./session"
-import { newId, slugify } from "./util"
+import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
 
 // Référence qualifiée : Drizzle n'ajoute pas le préfixe de table dans un SELECT sans jointure.
 const ORG_ID = sql.raw('"organization"."id"')
@@ -14,6 +14,7 @@ export type ClientRow = {
   id: string
   name: string
   createdAt: Date
+  currency: string
   ownerId: string | null
   ownerName: string | null
   ownerEmail: string | null
@@ -40,6 +41,7 @@ export const getAdminOverview = createServerFn({ method: "GET" })
         id: organization.id,
         name: organization.name,
         createdAt: organization.createdAt,
+        currency: organization.currency,
         ownerId: sql<string | null>`(select u.id from member m join "user" u on u.id = m.user_id where m.organization_id = ${ORG_ID} and m.role = 'owner' order by m.created_at limit 1)`,
         ownerName: sql<string | null>`(select u.name from member m join "user" u on u.id = m.user_id where m.organization_id = ${ORG_ID} and m.role = 'owner' order by m.created_at limit 1)`,
         ownerEmail: sql<string | null>`(select u.email from member m join "user" u on u.id = m.user_id where m.organization_id = ${ORG_ID} and m.role = 'owner' order by m.created_at limit 1)`,
@@ -59,6 +61,7 @@ const createClientInput = z.object({
   ownerName: z.string().trim().min(1, "Nom du responsable requis").max(100),
   ownerEmail: z.string().trim().toLowerCase().email("E-mail invalide"),
   password: z.string().min(8, "8 caractères minimum").max(128),
+  currency: z.enum(CURRENCIES).default(DEFAULT_CURRENCY),
 })
 
 /** Crée l'espace d'un client avec son responsable (propriétaire de cet espace). */
@@ -77,6 +80,7 @@ export const createClient = createServerFn({ method: "POST" })
         id: orgId,
         name: data.organizationName,
         slug: `${slugify(data.organizationName)}-${orgId.slice(0, 6)}`,
+        currency: data.currency,
       })
       await tx.insert(user).values({ id: userId, name: data.ownerName, email: data.ownerEmail })
       await tx.insert(account).values({
