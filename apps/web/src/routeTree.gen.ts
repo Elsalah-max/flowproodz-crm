@@ -18,6 +18,7 @@ import { Route as AppAdminRouteImport } from './routes/_app.admin'
 import { Route as AppCalendarRouteImport } from './routes/_app.calendar'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppInboxRouteImport } from './routes/_app.inbox'
+import { Route as AppIntegrationsRouteImport } from './routes/_app.integrations'
 import { Route as AppReportsRouteImport } from './routes/_app.reports'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
@@ -37,6 +38,8 @@ import { Route as AppLeadsIndexRouteImport } from './routes/_app.leads.index'
 import { Route as AppLeadsNewRouteImport } from './routes/_app.leads.new'
 import { Route as AppLeadsPipelineRouteImport } from './routes/_app.leads.pipeline'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
+import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$token'
+import { Route as ApiV1ContactsRouteImport } from './routes/api.v1.contacts'
 import { Route as AppBillingEditInvoiceIdRouteImport } from './routes/_app.billing.edit.$invoiceId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -81,6 +84,11 @@ const AppDashboardRoute = AppDashboardRouteImport.update({
 const AppInboxRoute = AppInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIntegrationsRoute = AppIntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
   getParentRoute: () => AppRoute,
 } as any)
 const AppReportsRoute = AppReportsRouteImport.update({
@@ -178,6 +186,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCalendarTokenRoute = ApiCalendarTokenRouteImport.update({
+  id: '/api/calendar/$token',
+  path: '/api/calendar/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1ContactsRoute = ApiV1ContactsRouteImport.update({
+  id: '/api/v1/contacts',
+  path: '/api/v1/contacts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppBillingEditInvoiceIdRoute = AppBillingEditInvoiceIdRouteImport.update({
   id: '/billing/edit/$invoiceId',
   path: '/billing/edit/$invoiceId',
@@ -193,6 +211,7 @@ export interface FileRoutesByFullPath {
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
   '/inbox': typeof AppInboxRoute
+  '/integrations': typeof AppIntegrationsRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
@@ -207,6 +226,8 @@ export interface FileRoutesByFullPath {
   '/leads/new': typeof AppLeadsNewRoute
   '/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/calendar/$token': typeof ApiCalendarTokenRoute
+  '/api/v1/contacts': typeof ApiV1ContactsRoute
   '/billing/': typeof AppBillingIndexRoute
   '/companies/': typeof AppCompaniesIndexRoute
   '/contacts/': typeof AppContactsIndexRoute
@@ -223,6 +244,7 @@ export interface FileRoutesByTo {
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
   '/inbox': typeof AppInboxRoute
+  '/integrations': typeof AppIntegrationsRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
@@ -237,6 +259,8 @@ export interface FileRoutesByTo {
   '/leads/new': typeof AppLeadsNewRoute
   '/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/calendar/$token': typeof ApiCalendarTokenRoute
+  '/api/v1/contacts': typeof ApiV1ContactsRoute
   '/billing': typeof AppBillingIndexRoute
   '/companies': typeof AppCompaniesIndexRoute
   '/contacts': typeof AppContactsIndexRoute
@@ -255,6 +279,7 @@ export interface FileRoutesById {
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/inbox': typeof AppInboxRoute
+  '/_app/integrations': typeof AppIntegrationsRoute
   '/_app/reports': typeof AppReportsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
@@ -269,6 +294,8 @@ export interface FileRoutesById {
   '/_app/leads/new': typeof AppLeadsNewRoute
   '/_app/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/calendar/$token': typeof ApiCalendarTokenRoute
+  '/api/v1/contacts': typeof ApiV1ContactsRoute
   '/_app/billing/': typeof AppBillingIndexRoute
   '/_app/companies/': typeof AppCompaniesIndexRoute
   '/_app/contacts/': typeof AppContactsIndexRoute
@@ -287,6 +314,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/dashboard'
     | '/inbox'
+    | '/integrations'
     | '/reports'
     | '/settings'
     | '/team'
@@ -301,6 +329,8 @@ export interface FileRouteTypes {
     | '/leads/new'
     | '/leads/pipeline'
     | '/api/auth/$'
+    | '/api/calendar/$token'
+    | '/api/v1/contacts'
     | '/billing/'
     | '/companies/'
     | '/contacts/'
@@ -317,6 +347,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/dashboard'
     | '/inbox'
+    | '/integrations'
     | '/reports'
     | '/settings'
     | '/team'
@@ -331,6 +362,8 @@ export interface FileRouteTypes {
     | '/leads/new'
     | '/leads/pipeline'
     | '/api/auth/$'
+    | '/api/calendar/$token'
+    | '/api/v1/contacts'
     | '/billing'
     | '/companies'
     | '/contacts'
@@ -348,6 +381,7 @@ export interface FileRouteTypes {
     | '/_app/calendar'
     | '/_app/dashboard'
     | '/_app/inbox'
+    | '/_app/integrations'
     | '/_app/reports'
     | '/_app/settings'
     | '/_app/team'
@@ -362,6 +396,8 @@ export interface FileRouteTypes {
     | '/_app/leads/new'
     | '/_app/leads/pipeline'
     | '/api/auth/$'
+    | '/api/calendar/$token'
+    | '/api/v1/contacts'
     | '/_app/billing/'
     | '/_app/companies/'
     | '/_app/contacts/'
@@ -377,6 +413,8 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   ITokenRoute: typeof ITokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiCalendarTokenRoute: typeof ApiCalendarTokenRoute
+  ApiV1ContactsRoute: typeof ApiV1ContactsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -442,6 +480,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof AppInboxRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/integrations': {
+      id: '/_app/integrations'
+      path: '/integrations'
+      fullPath: '/integrations'
+      preLoaderRoute: typeof AppIntegrationsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/reports': {
@@ -577,6 +622,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/calendar/$token': {
+      id: '/api/calendar/$token'
+      path: '/api/calendar/$token'
+      fullPath: '/api/calendar/$token'
+      preLoaderRoute: typeof ApiCalendarTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/contacts': {
+      id: '/api/v1/contacts'
+      path: '/api/v1/contacts'
+      fullPath: '/api/v1/contacts'
+      preLoaderRoute: typeof ApiV1ContactsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/billing/edit/$invoiceId': {
       id: '/_app/billing/edit/$invoiceId'
       path: '/billing/edit/$invoiceId'
@@ -593,6 +652,7 @@ interface AppRouteChildren {
   AppCalendarRoute: typeof AppCalendarRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppInboxRoute: typeof AppInboxRoute
+  AppIntegrationsRoute: typeof AppIntegrationsRoute
   AppReportsRoute: typeof AppReportsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTeamRoute: typeof AppTeamRoute
@@ -619,6 +679,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCalendarRoute: AppCalendarRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppInboxRoute: AppInboxRoute,
+  AppIntegrationsRoute: AppIntegrationsRoute,
   AppReportsRoute: AppReportsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTeamRoute: AppTeamRoute,
@@ -648,6 +709,8 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   ITokenRoute: ITokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiCalendarTokenRoute: ApiCalendarTokenRoute,
+  ApiV1ContactsRoute: ApiV1ContactsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

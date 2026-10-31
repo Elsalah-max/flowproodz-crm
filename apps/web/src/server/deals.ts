@@ -4,6 +4,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { company, contact, deal } from "@/db/schema"
 import { authed } from "./session"
+import { emitEvent } from "./webhooks"
 import { DEAL_SOURCES, DEAL_STAGES, STAGE_PROBABILITY, idInput, likePattern, newId } from "./util"
 
 export type DealRow = {
@@ -114,6 +115,7 @@ export const saveDeal = createServerFn({ method: "POST" })
         .where(and(eq(deal.id, data.id), eq(deal.organizationId, orgId)))
         .returning({ id: deal.id })
       if (updated.length === 0) throw new Error("Opportunité introuvable")
+      if (data.stage === "Gagnée") emitEvent(orgId, "deal.won", { id: data.id, name: data.name, amount: data.amount })
       return { id: data.id }
     }
     const id = newId()
@@ -131,6 +133,7 @@ export const moveDeal = createServerFn({ method: "POST" })
       .where(and(eq(deal.id, data.id), eq(deal.organizationId, context.session.organizationId)))
       .returning({ id: deal.id })
     if (updated.length === 0) throw new Error("Opportunité introuvable")
+    if (data.stage === "Gagnée") emitEvent(context.session.organizationId, "deal.won", { id: data.id })
     return { ok: true }
   })
 

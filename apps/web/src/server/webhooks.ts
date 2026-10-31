@@ -4,9 +4,9 @@ import { and, desc, eq, notInArray } from "drizzle-orm"
 import { db } from "@/db"
 import { integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
 import { hmacHex } from "./crypto"
-import { newId } from "./util"
 
-export const WEBHOOK_EVENTS = ["contact.created", "deal.won", "invoice.sent", "payment.received", "invoice.paid"] as const
+import { WEBHOOK_EVENTS, newId } from "./util"
+
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
 
 function isPrivateAddress(ip: string) {

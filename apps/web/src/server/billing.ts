@@ -14,6 +14,7 @@ import {
 } from "@/lib/invoice-math"
 import type { InvoiceStatus } from "@/lib/invoice-math"
 import { authed } from "./session"
+import { emitEvent } from "./webhooks"
 import { idInput, newId, optText } from "./util"
 
 type Ctx = { session: { organizationId: string; currency: string } }
@@ -349,6 +350,7 @@ export const setInvoiceStatus = createServerFn({ method: "POST" })
       if (paid > 0) throw new Error("Cette facture a des paiements : supprimez-les avant de l'annuler")
     }
     await db.update(invoice).set({ status: data.status, updatedAt: new Date() }).where(eq(invoice.id, inv.id))
+    if (data.status === "sent") emitEvent(orgId, "invoice.sent", { id: inv.id, number: inv.number, total: num(inv.total), currency: inv.currency })
     return { ok: true }
   })
 
@@ -381,7 +383,7 @@ export const addPayment = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const orgId = (context as unknown as Ctx).session.organizationId
-    return db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       const [inv] = await tx
         .select()
         .from(invoice)
@@ -407,8 +409,11 @@ export const addPayment = createServerFn({ method: "POST" })
         method: data.method,
         reference: data.reference,
       })
-      return { ok: true }
+      return { ok: true, number: inv.number, currency: inv.currency, amount, fullyPaid: amount >= balance }
     })
+    emitEvent(orgId, "payment.received", { invoiceId: data.invoiceId, number: result.number, amount: result.amount, currency: result.currency })
+    if (result.fullyPaid) emitEvent(orgId, "invoice.paid", { invoiceId: data.invoiceId, number: result.number, currency: result.currency })
+    return { ok: true }
   })
 
 export const removePayment = createServerFn({ method: "POST" })

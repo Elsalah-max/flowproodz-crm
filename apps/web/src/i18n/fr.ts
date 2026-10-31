@@ -1,6 +1,7 @@
 /** Dictionnaire de référence (français). Toute nouvelle clé s'ajoute ici puis dans en.ts. */
 import { billingFr } from "./billing.fr"
 import { settingsFr } from "./settings.fr"
+import { integrationsFr } from "./integrations.fr"
 
 const core = {
   // Général
@@ -171,6 +172,6 @@ const core = {
   "source.Autre": "Autre",
 } as const
 
-export const fr = { ...core, ...billingFr, ...settingsFr } as const
+export const fr = { ...core, ...billingFr, ...settingsFr, ...integrationsFr } as const
 
 export type TKey = keyof typeof fr

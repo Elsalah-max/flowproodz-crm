@@ -49,3 +49,5 @@ export type DealSource = (typeof DEAL_SOURCES)[number]
 export const CURRENCIES = ["TND", "EUR", "USD", "GBP", "MAD", "DZD", "LYD", "EGP", "CAD", "CHF", "AED", "SAR", "XOF", "XAF"] as const
 export type Currency = (typeof CURRENCIES)[number]
 export const DEFAULT_CURRENCY: Currency = "TND"
+
+export const WEBHOOK_EVENTS = ["contact.created", "deal.won", "invoice.sent", "payment.received", "invoice.paid"] as const

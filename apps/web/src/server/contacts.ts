@@ -4,6 +4,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { activity, company, contact, deal } from "@/db/schema"
 import { authed } from "./session"
+import { emitEvent } from "./webhooks"
 import { idInput, likePattern, newId, optText } from "./util"
 
 export const CONTACT_STATUSES = ["prospect", "actif", "inactif"] as const
@@ -141,6 +142,7 @@ export const saveContact = createServerFn({ method: "POST" })
     }
     const id = newId()
     await db.insert(contact).values({ id, organizationId: orgId, ...values })
+    emitEvent(orgId, "contact.created", { id, firstName: data.firstName, lastName: data.lastName, email: data.email })
     return { id }
   })
 

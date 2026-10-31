@@ -1,0 +1,269 @@
+import { createServerFn } from "@tanstack/react-start"
+import { and, desc, eq } from "drizzle-orm"
+import nodemailer from "nodemailer"
+import { z } from "zod"
+import { db } from "@/db"
+import { contact, integrationApiKey, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
+import { decryptSecret, encryptSecret, randomToken, sha256 } from "./crypto"
+import { authed, ownerOnly } from "./session"
+import { WEBHOOK_EVENTS, idInput, newId } from "./util"
+import { assertPublicUrl, deliverToWebhook, emitEvent } from "./webhooks"
+
+// ---------- Lecture ----------
+export const getIntegrations = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .handler(async ({ context }) => {
+    const orgId = context.session.organizationId
+    const [email] = await db.select().from(integrationEmail).where(eq(integrationEmail.organizationId, orgId)).limit(1)
+    const [cal] = await db.select().from(integrationCalendar).where(eq(integrationCalendar.organizationId, orgId)).limit(1)
+    const hooks = await db.select().from(integrationWebhook).where(eq(integrationWebhook.organizationId, orgId)).orderBy(desc(integrationWebhook.createdAt))
+    const deliveries = await db
+      .select()
+      .from(integrationWebhookDelivery)
+      .where(eq(integrationWebhookDelivery.organizationId, orgId))
+      .orderBy(desc(integrationWebhookDelivery.createdAt))
+      .limit(15)
+    const keys = await db
+      .select({ id: integrationApiKey.id, name: integrationApiKey.name, prefix: integrationApiKey.prefix, lastUsedAt: integrationApiKey.lastUsedAt, createdAt: integrationApiKey.createdAt })
+      .from(integrationApiKey)
+      .where(eq(integrationApiKey.organizationId, orgId))
+      .orderBy(desc(integrationApiKey.createdAt))
+    const owner = context.session.role === "owner"
+    return {
+      owner,
+      events: [...WEBHOOK_EVENTS] as string[],
+      email: email
+        ? { host: email.host, port: email.port, secure: email.secure, username: email.username ?? "", hasPassword: !!email.passwordEnc, fromName: email.fromName ?? "", fromEmail: email.fromEmail }
+        : null,
+      calendarToken: cal?.token ?? null,
+      webhooks: hooks.map((h) => ({ id: h.id, url: h.url, events: h.events.split(",").filter(Boolean), active: h.active, secret: owner ? h.secret : null, createdAt: h.createdAt })),
+      deliveries: deliveries.map((d) => ({ id: d.id, webhookId: d.webhookId, event: d.event, statusCode: d.statusCode, ok: d.ok, error: d.error, createdAt: d.createdAt })),
+      apiKeys: keys,
+    }
+  })
+
+// ---------- E-mail (SMTP) ----------
+const emailInput = z.object({
+  host: z.string().trim().min(1, "Serveur requis").max(200),
+  port: z.number().int().min(1).max(65535),
+  secure: z.boolean(),
+  username: z.string().trim().max(200).optional().default(""),
+  password: z.string().max(500).optional().default(""),
+  fromName: z.string().trim().max(100).optional().default(""),
+  fromEmail: z.string().trim().email("Adresse d'expéditeur invalide"),
+})
+
+export const saveEmailSettings = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .validator(emailInput)
+  .handler(async ({ data, context }) => {
+    const orgId = context.session.organizationId
+    const [prev] = await db.select({ p: integrationEmail.passwordEnc }).from(integrationEmail).where(eq(integrationEmail.organizationId, orgId)).limit(1)
+    const values = {
+      host: data.host,
+      port: data.port,
+      secure: data.secure,
+      username: data.username || null,
+      // Mot de passe vide = on garde l'ancien.
+      passwordEnc: data.password ? encryptSecret(data.password) : (prev?.p ?? null),
+      fromName: data.fromName || null,
+      fromEmail: data.fromEmail,
+      updatedAt: new Date(),
+    }
+    await db.insert(integrationEmail).values({ organizationId: orgId, ...values }).onConflictDoUpdate({ target: integrationEmail.organizationId, set: values })
+    return { ok: true }
+  })
+
+export const removeEmailSettings = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .handler(async ({ context }) => {
+    await db.delete(integrationEmail).where(eq(integrationEmail.organizationId, context.session.organizationId))
+    return { ok: true }
+  })
+
+export const sendTestEmail = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .validator(z.object({ to: z.string().trim().email("Adresse invalide") }))
+  .handler(async ({ data, context }) => {
+    const [cfg] = await db.select().from(integrationEmail).where(eq(integrationEmail.organizationId, context.session.organizationId)).limit(1)
+    if (!cfg) throw new Error("Enregistrez d'abord vos réglages e-mail")
+    const transport = nodemailer.createTransport({
+      host: cfg.host,
+      port: cfg.port,
+      secure: cfg.secure,
+      auth: cfg.username ? { user: cfg.username, pass: cfg.passwordEnc ? decryptSecret(cfg.passwordEnc) : "" } : undefined,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 12000,
+    })
+    try {
+      await transport.sendMail({
+        from: cfg.fromName ? `"${cfg.fromName.replace(/"/g, "")}" <${cfg.fromEmail}>` : cfg.fromEmail,
+        to: data.to,
+        subject: "Flowproodz — e-mail de test / test email",
+        text: "Votre connexion e-mail fonctionne.\nYour email connection works.",
+      })
+    } catch (e) {
+      throw new Error(`Envoi impossible : ${e instanceof Error ? e.message.slice(0, 200) : "erreur"}`)
+    }
+    return { ok: true }
+  })
+
+// ---------- Calendrier (ICS) ----------
+export const enableCalendar = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .handler(async ({ context }) => {
+    const orgId = context.session.organizationId
+    const token = randomToken(24)
+    await db.insert(integrationCalendar).values({ organizationId: orgId, token }).onConflictDoUpdate({ target: integrationCalendar.organizationId, set: { token } })
+    return { token }
+  })
+
+export const disableCalendar = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .handler(async ({ context }) => {
+    await db.delete(integrationCalendar).where(eq(integrationCalendar.organizationId, context.session.organizationId))
+    return { ok: true }
+  })
+
+// ---------- Webhooks ----------
+const eventsSchema = z.array(z.enum(WEBHOOK_EVENTS)).min(1, "Choisissez au moins un événement")
+
+export const createWebhook = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .validator(z.object({ url: z.string().trim().min(1, "Adresse requise").max(500), events: eventsSchema }))
+  .handler(async ({ data, context }) => {
+    await assertPublicUrl(data.url)
+    const id = newId()
+    await db.insert(integrationWebhook).values({ id, organizationId: context.session.organizationId, url: data.url, secret: `whsec_${randomToken(20)}`, events: data.events.join(",") })
+    return { id }
+  })
+
+export const toggleWebhook = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .validator(z.object({ id: z.string().min(1), active: z.boolean() }))
+  .handler(async ({ data, context }) => {
+    await db.update(integrationWebhook).set({ active: data.active }).where(and(eq(integrationWebhook.id, data.id), eq(integrationWebhook.organizationId, context.session.organizationId)))
+    return { ok: true }
+  })
+
+export const deleteWebhook = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .validator(idInput)
+  .handler(async ({ data, context }) => {
+    await db.delete(integrationWebhook).where(and(eq(integrationWebhook.id, data.id), eq(integrationWebhook.organizationId, context.session.organizationId)))
+    return { ok: true }
+  })
+
+export const testWebhook = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .validator(idInput)
+  .handler(async ({ data, context }) => {
+    const orgId = context.session.organizationId
+    const [hook] = await db.select().from(integrationWebhook).where(and(eq(integrationWebhook.id, data.id), eq(integrationWebhook.organizationId, orgId))).limit(1)
+    if (!hook) throw new Error("Webhook introuvable")
+    const res = await deliverToWebhook(hook, "test.ping", { message: "Flowproodz test" })
+    if (!res.ok) throw new Error(`Échec de l'envoi : ${res.error ?? "erreur"}`)
+    return res
+  })
+
+// ---------- Clés d'API ----------
+export const createApiKey = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .validator(z.object({ name: z.string().trim().min(1, "Nom requis").max(60) }))
+  .handler(async ({ data, context }) => {
+    const key = `fp_${randomToken(24)}`
+    await db.insert(integrationApiKey).values({ id: newId(), organizationId: context.session.organizationId, name: data.name, keyHash: sha256(key), prefix: key.slice(0, 7) })
+    // La clé n'est affichée qu'une seule fois.
+    return { key }
+  })
+
+export const deleteApiKey = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .validator(idInput)
+  .handler(async ({ data, context }) => {
+    await db.delete(integrationApiKey).where(and(eq(integrationApiKey.id, data.id), eq(integrationApiKey.organizationId, context.session.organizationId)))
+    return { ok: true }
+  })
+
+// ---------- Import CSV de contacts ----------
+function parseCsv(text: string) {
+  const first = text.split(/\r?\n/, 1)[0] ?? ""
+  const delim = (first.match(/;/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0) ? ";" : ","
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ""
+  let quoted = false
+  const src = text.replace(/^﻿/, "")
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]!
+    if (quoted) {
+      if (ch === '"' && src[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else if (ch === '"') quoted = false
+      else cell += ch
+    } else if (ch === '"') quoted = true
+    else if (ch === delim) {
+      row.push(cell)
+      cell = ""
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && src[i + 1] === "\n") i++
+      row.push(cell)
+      cell = ""
+      if (row.some((c) => c.trim())) rows.push(row)
+      row = []
+    } else cell += ch
+  }
+  row.push(cell)
+  if (row.some((c) => c.trim())) rows.push(row)
+  return rows
+}
+
+const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]/g, "")
+const COLS: Record<string, string[]> = {
+  firstName: ["prenom", "firstname", "first", "givenname"],
+  lastName: ["nom", "lastname", "last", "surname", "familyname", "nomdefamille"],
+  email: ["email", "mail", "courriel", "emailaddress"],
+  phone: ["telephone", "tel", "phone", "mobile", "gsm"],
+}
+
+export const importContactsCsv = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ csv: z.string().min(1).max(2_000_000) }))
+  .handler(async ({ data, context }) => {
+    const orgId = context.session.organizationId
+    const rows = parseCsv(data.csv)
+    if (rows.length < 2) throw new Error("Le fichier doit contenir une ligne d'en-têtes et au moins un contact")
+    const header = rows[0]!.map(norm)
+    const idx = (k: string) => header.findIndex((h) => COLS[k]!.includes(h))
+    const iFirst = idx("firstName")
+    const iLast = idx("lastName")
+    const iEmail = idx("email")
+    const iPhone = idx("phone")
+    if (iFirst < 0 && iLast < 0 && iEmail < 0) throw new Error("Colonnes non reconnues. Utilisez : prénom, nom, email, téléphone")
+    if (rows.length - 1 > 2000) throw new Error("2000 contacts maximum par import")
+
+    const existing = new Set(
+      (await db.select({ e: contact.email }).from(contact).where(eq(contact.organizationId, orgId))).map((r) => r.e?.toLowerCase()).filter(Boolean) as string[],
+    )
+    const toInsert: (typeof contact.$inferInsert)[] = []
+    let skipped = 0
+    for (const r of rows.slice(1)) {
+      const get = (i: number) => (i >= 0 ? (r[i] ?? "").trim() : "")
+      const email = get(iEmail).toLowerCase()
+      let firstName = get(iFirst)
+      const lastName = get(iLast)
+      if (!firstName && !lastName) firstName = email.split("@")[0] ?? ""
+      const emailOk = !email || z.string().email().safeParse(email).success
+      if (!firstName || !emailOk || (email && existing.has(email))) {
+        skipped++
+        continue
+      }
+      if (email) existing.add(email)
+      toInsert.push({ id: newId(), organizationId: orgId, firstName: firstName.slice(0, 100), lastName: lastName.slice(0, 100), email: email || null, phone: get(iPhone).slice(0, 40) || null, status: "prospect" })
+    }
+    for (let i = 0; i < toInsert.length; i += 500) await db.insert(contact).values(toInsert.slice(i, i + 500))
+    for (const c of toInsert.slice(0, 20)) emitEvent(orgId, "contact.created", { id: c.id, firstName: c.firstName, lastName: c.lastName, email: c.email })
+    return { imported: toInsert.length, skipped }
+  })

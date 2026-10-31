@@ -1,10 +1,12 @@
 import { billingEn } from "./billing.en"
 import { settingsEn } from "./settings.en"
+import { integrationsEn } from "./integrations.en"
 import type { TKey } from "./fr"
 import type { billingFr } from "./billing.fr"
 import type { settingsFr } from "./settings.fr"
+import type { integrationsFr } from "./integrations.fr"
 
-type CoreKey = Exclude<TKey, keyof typeof billingFr | keyof typeof settingsFr>
+type CoreKey = Exclude<TKey, keyof typeof billingFr | keyof typeof settingsFr | keyof typeof integrationsFr>
 
 const core: Record<CoreKey, string> = {
   // General
@@ -175,4 +177,4 @@ const core: Record<CoreKey, string> = {
   "source.Autre": "Other",
 }
 
-export const en: Record<TKey, string> = { ...core, ...billingEn, ...settingsEn }
+export const en: Record<TKey, string> = { ...core, ...billingEn, ...settingsEn, ...integrationsEn }

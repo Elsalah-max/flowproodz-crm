@@ -1,0 +1,454 @@
+import { useRef, useState } from "react"
+import type { FormEvent, ReactNode } from "react"
+import { CalendarIcon, CheckIcon, CopyIcon, KeyRoundIcon, MailIcon, PlugZapIcon, SparklesIcon, Trash2Icon, WebhookIcon } from "lucide-react"
+import { Button } from "@workspace/ui/components/button"
+import { Input } from "@workspace/ui/components/input"
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@workspace/ui/components/tabs"
+import { Field, PageHeader, Pill, useAction } from "@/components/crm/kit"
+import { PasswordInput } from "@/components/crm/password-input"
+import { toast } from "@/components/toast"
+import { useI18n } from "@/i18n"
+import type { TKey } from "@/i18n"
+import { errorMessage } from "@/lib/format"
+import {
+  createApiKey,
+  createWebhook,
+  deleteApiKey,
+  deleteWebhook,
+  disableCalendar,
+  enableCalendar,
+  importContactsCsv,
+  removeEmailSettings,
+  saveEmailSettings,
+  sendTestEmail,
+  testWebhook,
+  toggleWebhook,
+} from "@/server/integrations"
+import type { getIntegrations } from "@/server/integrations"
+
+type Data = Awaited<ReturnType<typeof getIntegrations>>
+
+function Card({ title, hint, icon, status, children }: { title: string; hint?: string; icon: ReactNode; status?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="rounded-xl border bg-card p-5">
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">{icon}</div>
+          <div>
+            <h2 className="font-semibold">{title}</h2>
+            {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+          </div>
+        </div>
+        {status}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function CopyButton({ value }: { value: string }) {
+  const { t } = useI18n()
+  const [done, setDone] = useState(false)
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value)
+          setDone(true)
+          toast.ok(t("int.copied"))
+          setTimeout(() => setDone(false), 1500)
+        } catch {
+          toast.error(errorMessage(new Error("Copy failed")))
+        }
+      }}
+    >
+      {done ? <CheckIcon /> : <CopyIcon />}
+      {done ? t("int.copied") : t("int.copy")}
+    </Button>
+  )
+}
+
+export function Integrations({ data }: { data: Data }) {
+  const { t } = useI18n()
+  return (
+    <div className="grid gap-5 p-4 lg:p-6">
+      <PageHeader title={t("int.title")} description={t("int.subtitle")} />
+      {!data.owner && <p className="rounded-lg border bg-muted/40 px-4 py-2 text-sm text-muted-foreground">{t("int.ownerOnly")}</p>}
+      <Tabs defaultValue="email">
+        <TabsList>
+          <TabsTrigger value="email">{t("int.tab.email")}</TabsTrigger>
+          <TabsTrigger value="calendar">{t("int.tab.calendar")}</TabsTrigger>
+          <TabsTrigger value="webhooks">{t("int.tab.webhooks")}</TabsTrigger>
+          <TabsTrigger value="api">{t("int.tab.api")}</TabsTrigger>
+          <TabsTrigger value="soon">{t("int.tab.soon")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="email" className="mt-4">
+          <EmailCard data={data} />
+        </TabsContent>
+        <TabsContent value="calendar" className="mt-4">
+          <CalendarCard data={data} />
+        </TabsContent>
+        <TabsContent value="webhooks" className="mt-4">
+          <WebhooksCard data={data} />
+        </TabsContent>
+        <TabsContent value="api" className="mt-4 grid gap-5">
+          <ApiCard data={data} />
+          <ImportCard />
+        </TabsContent>
+        <TabsContent value="soon" className="mt-4">
+          <SoonCard />
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}
+
+function EmailCard({ data }: { data: Data }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const e = data.email
+  const [f, setF] = useState({
+    host: e?.host ?? "",
+    port: String(e?.port ?? 587),
+    secure: e?.secure ?? false,
+    username: e?.username ?? "",
+    password: "",
+    fromName: e?.fromName ?? "",
+    fromEmail: e?.fromEmail ?? "",
+  })
+  const [testTo, setTestTo] = useState("")
+  const set = (k: "host" | "port" | "username" | "fromName" | "fromEmail") => (ev: React.ChangeEvent<HTMLInputElement>) => setF((x) => ({ ...x, [k]: ev.target.value }))
+  const dis = !data.owner || busy
+
+  const submit = (ev: FormEvent) => {
+    ev.preventDefault()
+    return run(
+      async () => {
+        await saveEmailSettings({ data: { host: f.host, port: Number(f.port), secure: f.secure, username: f.username, password: f.password, fromName: f.fromName, fromEmail: f.fromEmail } })
+        setF((x) => ({ ...x, password: "" }))
+      },
+      t("int.email.saved"),
+    )
+  }
+
+  return (
+    <Card
+      title={t("int.email.title")}
+      hint={t("int.email.hint")}
+      icon={<MailIcon className="size-4" />}
+      status={<Pill tone={e ? "green" : "neutral"}>{e ? t("int.connected") : t("int.notConnected")}</Pill>}
+    >
+      <form onSubmit={submit} className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
+          <Field label={t("int.email.host")} htmlFor="smtp-host">
+            <Input id="smtp-host" value={f.host} onChange={set("host")} placeholder="smtp.office365.com" required disabled={dis} />
+          </Field>
+          <Field label={t("int.email.port")} htmlFor="smtp-port">
+            <Input id="smtp-port" type="number" value={f.port} onChange={set("port")} required disabled={dis} />
+          </Field>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={f.secure} disabled={dis} onChange={(ev) => setF((x) => ({ ...x, secure: ev.target.checked }))} />
+          {t("int.email.secure")}
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t("int.email.username")} htmlFor="smtp-user">
+            <Input id="smtp-user" value={f.username} onChange={set("username")} autoComplete="off" disabled={dis} />
+          </Field>
+          <Field label={t("int.email.password")} htmlFor="smtp-pass">
+            <PasswordInput id="smtp-pass" value={f.password} onChange={(ev) => setF((x) => ({ ...x, password: ev.target.value }))} placeholder={e?.hasPassword ? t("int.email.passwordKept") : ""} autoComplete="new-password" disabled={dis} />
+          </Field>
+          <Field label={t("int.email.fromName")} htmlFor="smtp-from-name">
+            <Input id="smtp-from-name" value={f.fromName} onChange={set("fromName")} disabled={dis} />
+          </Field>
+          <Field label={t("int.email.fromEmail")} htmlFor="smtp-from">
+            <Input id="smtp-from" type="email" value={f.fromEmail} onChange={set("fromEmail")} required disabled={dis} />
+          </Field>
+        </div>
+        <p className="text-xs text-muted-foreground">{t("int.email.presetHint")}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={dis}>
+            {t("int.email.save")}
+          </Button>
+          {e && (
+            <Button type="button" variant="outline" disabled={dis} onClick={() => run(() => removeEmailSettings(), t("int.email.removed"))}>
+              {t("int.email.remove")}
+            </Button>
+          )}
+        </div>
+      </form>
+      {e && (
+        <div className="mt-5 grid gap-2 border-t pt-4">
+          <h3 className="text-sm font-medium">{t("int.email.testTitle")}</h3>
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label={t("int.email.testTo")} htmlFor="smtp-test" className="min-w-64 flex-1">
+              <Input id="smtp-test" type="email" value={testTo} onChange={(ev) => setTestTo(ev.target.value)} disabled={dis} />
+            </Field>
+            <Button type="button" variant="outline" disabled={dis || !testTo} onClick={() => run(() => sendTestEmail({ data: { to: testTo } }), t("int.email.testSent"))}>
+              {t("int.email.testSend")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function CalendarCard({ data }: { data: Data }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const url = data.calendarToken && typeof window !== "undefined" ? `${window.location.origin}/api/calendar/${data.calendarToken}.ics` : ""
+  return (
+    <Card
+      title={t("int.cal.title")}
+      hint={t("int.cal.hint")}
+      icon={<CalendarIcon className="size-4" />}
+      status={<Pill tone={url ? "green" : "neutral"}>{url ? t("int.active") : t("int.notConnected")}</Pill>}
+    >
+      {url ? (
+        <div className="grid gap-3">
+          <Field label={t("int.cal.url")} htmlFor="ics-url">
+            <div className="flex gap-2">
+              <Input id="ics-url" readOnly value={url} onFocus={(ev) => ev.target.select()} />
+              <CopyButton value={url} />
+            </div>
+          </Field>
+          <p className="text-xs text-muted-foreground">{t("int.cal.warn")}</p>
+          <p className="text-xs text-muted-foreground">{t("int.cal.how")}</p>
+          {data.owner && (
+            <div className="flex gap-2">
+              <Button variant="outline" disabled={busy} onClick={() => run(() => enableCalendar(), t("int.cal.enabled"))}>
+                {t("int.cal.regenerate")}
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => run(() => disableCalendar(), t("int.cal.disabled"))}>
+                {t("int.cal.disable")}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <Button disabled={!data.owner || busy} onClick={() => run(() => enableCalendar(), t("int.cal.enabled"))}>
+          {t("int.cal.enable")}
+        </Button>
+      )}
+    </Card>
+  )
+}
+
+function WebhooksCard({ data }: { data: Data }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const [url, setUrl] = useState("")
+  const [events, setEvents] = useState<string[]>(data.events)
+  const dis = !data.owner || busy
+  const evLabel = (ev: string) => t(`int.event.${ev}` as TKey)
+
+  const submit = (ev: FormEvent) => {
+    ev.preventDefault()
+    return run(async () => {
+      await createWebhook({ data: { url, events: events as never } })
+      setUrl("")
+    }, t("int.wh.added"))
+  }
+
+  return (
+    <div className="grid gap-5">
+      <Card title={t("int.wh.title")} hint={t("int.wh.hint")} icon={<WebhookIcon className="size-4" />}>
+        {data.owner && (
+          <form onSubmit={submit} className="grid gap-3">
+            <Field label={t("int.wh.url")} htmlFor="wh-url">
+              <Input id="wh-url" type="url" value={url} onChange={(ev) => setUrl(ev.target.value)} placeholder="https://hooks.zapier.com/…" required disabled={dis} />
+            </Field>
+            <fieldset className="grid gap-1.5">
+              <legend className="mb-1 text-sm font-medium">{t("int.wh.events")}</legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+                {data.events.map((ev) => (
+                  <label key={ev} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={events.includes(ev)}
+                      onChange={(e) => setEvents((cur) => (e.target.checked ? [...cur, ev] : cur.filter((x) => x !== ev)))}
+                    />
+                    {evLabel(ev)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div>
+              <Button type="submit" disabled={dis}>
+                {t("int.wh.add")}
+              </Button>
+            </div>
+          </form>
+        )}
+        <div className="mt-4 grid gap-3">
+          {data.webhooks.length === 0 && <p className="text-sm text-muted-foreground">{t("int.wh.empty")}</p>}
+          {data.webhooks.map((h) => (
+            <div key={h.id} className="grid gap-2 rounded-lg border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate font-mono text-sm">{h.url}</p>
+                  <p className="text-xs text-muted-foreground">{h.events.map(evLabel).join(" · ")}</p>
+                </div>
+                <Pill tone={h.active ? "green" : "neutral"}>{h.active ? t("int.active") : t("int.inactive")}</Pill>
+              </div>
+              {h.secret && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>{t("int.wh.secret")} :</span>
+                  <code className="rounded bg-muted px-1.5 py-0.5">{h.secret}</code>
+                  <CopyButton value={h.secret} />
+                </div>
+              )}
+              {data.owner && (
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => testWebhook({ data: { id: h.id } }), t("int.wh.tested"))}>
+                    {t("int.wh.test")}
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => toggleWebhook({ data: { id: h.id, active: !h.active } }))}>
+                    {h.active ? t("int.wh.pause") : t("int.wh.resume")}
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => deleteWebhook({ data: { id: h.id } }))}>
+                    <Trash2Icon />
+                    {t("int.delete")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">{t("int.wh.signatureHint")}</p>
+      </Card>
+      <section className="rounded-xl border bg-card p-5">
+        <h3 className="mb-3 font-semibold">{t("int.wh.deliveries")}</h3>
+        {data.deliveries.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("int.wh.noDeliveries")}</p>
+        ) : (
+          <ul className="divide-y text-sm">
+            {data.deliveries.map((d) => (
+              <li key={d.id} className="flex items-center justify-between gap-3 py-2">
+                <span>{d.event === "test.ping" ? "test" : evLabel(d.event)}</span>
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  {d.error && d.statusCode === null ? d.error : d.statusCode}
+                  <Pill tone={d.ok ? "green" : "red"}>{d.ok ? "OK" : "KO"}</Pill>
+                  <time className="text-xs">{new Date(d.createdAt).toLocaleString()}</time>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}
+
+function ApiCard({ data }: { data: Data }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const [name, setName] = useState("")
+  const [fresh, setFresh] = useState<string | null>(null)
+  const origin = typeof window !== "undefined" ? window.location.origin : ""
+  const dis = !data.owner || busy
+
+  const submit = (ev: FormEvent) => {
+    ev.preventDefault()
+    return run(async () => {
+      const res = await createApiKey({ data: { name } })
+      setFresh(res.key)
+      setName("")
+    }, t("int.api.created"))
+  }
+
+  const example = `curl -X POST ${origin}/api/v1/contacts \\\n  -H "Authorization: Bearer ${fresh ?? "fp_..."}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"firstName":"Amine","lastName":"Ben Salah","email":"amine@example.com"}'`
+
+  return (
+    <Card title={t("int.api.title")} hint={t("int.api.hint")} icon={<KeyRoundIcon className="size-4" />}>
+      {data.owner && (
+        <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+          <Field label={t("int.api.name")} htmlFor="api-name" className="min-w-64 flex-1">
+            <Input id="api-name" value={name} onChange={(ev) => setName(ev.target.value)} required disabled={dis} />
+          </Field>
+          <Button type="submit" disabled={dis}>
+            {t("int.api.create")}
+          </Button>
+        </form>
+      )}
+      {fresh && (
+        <div className="mt-3 grid gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3">
+          <p className="text-sm font-medium">{t("int.api.showOnce")}</p>
+          <div className="flex gap-2">
+            <Input readOnly value={fresh} aria-label={t("int.api.title")} onFocus={(ev) => ev.target.select()} className="font-mono" />
+            <CopyButton value={fresh} />
+          </div>
+        </div>
+      )}
+      <ul className="mt-4 divide-y text-sm">
+        {data.apiKeys.length === 0 && <li className="py-2 text-muted-foreground">{t("int.api.empty")}</li>}
+        {data.apiKeys.map((k) => (
+          <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div>
+              <p className="font-medium">{k.name}</p>
+              <p className="text-xs text-muted-foreground">
+                <code>{k.prefix}…</code> · {t("int.api.lastUsed")} : {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString() : t("int.api.never")}
+              </p>
+            </div>
+            {data.owner && (
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => deleteApiKey({ data: { id: k.id } }))}>
+                <Trash2Icon />
+                {t("int.delete")}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="mt-4 grid gap-1.5">
+        <p className="text-sm font-medium">{t("int.api.example")}</p>
+        <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs">{example}</pre>
+      </div>
+    </Card>
+  )
+}
+
+function ImportCard() {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const input = useRef<HTMLInputElement>(null)
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return
+    const csv = await file.text()
+    await run(async () => {
+      const r = await importContactsCsv({ data: { csv } })
+      toast.ok(t("int.import.done", { n: r.imported, s: r.skipped }))
+    })
+    if (input.current) input.current.value = ""
+  }
+
+  return (
+    <Card title={t("int.import.title")} hint={t("int.import.hint")} icon={<PlugZapIcon className="size-4" />}>
+      <input ref={input} type="file" accept=".csv,text/csv" hidden data-testid="csv-file" onChange={(ev) => onFile(ev.target.files?.[0])} />
+      <Button variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+        {t("int.import.choose")}
+      </Button>
+    </Card>
+  )
+}
+
+function SoonCard() {
+  const { t } = useI18n()
+  const items: TKey[] = ["int.soon.outlook", "int.soon.whatsapp", "int.soon.konnect", "int.soon.zapier"]
+  return (
+    <Card title={t("int.soon.title")} hint={t("int.soon.hint")} icon={<SparklesIcon className="size-4" />}>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {items.map((k) => (
+          <li key={k} className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+            {t(k)}
+            <Pill tone="neutral">{t("int.soon.badge")}</Pill>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
