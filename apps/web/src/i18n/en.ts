@@ -161,6 +161,10 @@ const core: Record<CoreKey, string> = {
   "theme.dark": "Dark",
   "theme.system": "System",
   "nav.integrations": "Integrations",
+  "login.google": "Continue with Google",
+  "login.googleSignup": "Sign up with Google",
+  "login.or": "or",
+  "login.googleError": "Google sign-in failed or sign-ups are closed.",
   "settings.currency": "Currency",
 
   // Stages and statuses

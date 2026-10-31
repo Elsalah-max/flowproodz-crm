@@ -156,6 +156,10 @@ const core = {
   "theme.dark": "Sombre",
   "theme.system": "Système",
   "nav.integrations": "Intégrations",
+  "login.google": "Continuer avec Google",
+  "login.googleSignup": "S'inscrire avec Google",
+  "login.or": "ou",
+  "login.googleError": "La connexion avec Google a échoué ou les inscriptions sont fermées.",
   "settings.currency": "Monnaie",
 
   // Étapes et statuts

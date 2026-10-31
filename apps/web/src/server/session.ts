@@ -4,7 +4,7 @@ import { count, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { member, organization, user } from "@/db/schema"
-import { auth } from "./auth"
+import { auth, googleEnabled } from "./auth"
 import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
 
 export type SessionInfo = {
@@ -78,7 +78,7 @@ const allowPublicSignup = () => process.env.ALLOW_PUBLIC_SIGNUP === "true"
 
 export const getSignupStatus = createServerFn({ method: "GET" }).handler(async () => {
   const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(user)
-  return { open: total === 0 || allowPublicSignup(), firstUser: total === 0 }
+  return { open: total === 0 || allowPublicSignup(), firstUser: total === 0, google: googleEnabled() }
 })
 
 // Limitation simple des tentatives de connexion (mémoire du processus).
