@@ -1,9 +1,11 @@
 import { useRef, useState } from "react"
 import type { FormEvent, ReactNode } from "react"
-import { CalendarIcon, CheckIcon, CopyIcon, KeyRoundIcon, MailIcon, MegaphoneIcon, PlugZapIcon, SparklesIcon, Trash2Icon, WebhookIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, CopyIcon, KeyRoundIcon, MailIcon, MegaphoneIcon, PlugZapIcon, SearchIcon, Trash2Icon, WebhookIcon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@workspace/ui/components/tabs"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
+import { FaInstagram, FaLinkedinIn, FaMicrosoft } from "react-icons/fa6"
+import { SiFacebook, SiGoogle, SiGoogleads, SiGoogleanalytics, SiGooglecalendar, SiMake, SiN8N, SiStripe, SiTiktok, SiWhatsapp, SiZapier } from "react-icons/si"
 import { Field, PageHeader, Pill, useAction } from "@/components/crm/kit"
 import { PasswordInput } from "@/components/crm/password-input"
 import { toast } from "@/components/toast"
@@ -73,42 +75,181 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-export function Integrations({ data }: { data: Data }) {
-  const { t } = useI18n()
+type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social"
+
+type CatalogItem = {
+  id: string
+  name: string
+  desc: TKey
+  icon: ReactNode
+  color: string
+  kind: "connect" | "included" | "soon"
+  connected?: boolean
+  panel?: PanelId
+}
+
+const Logo = ({ children }: { children: ReactNode }) => <span className="text-white [&_svg]:size-5">{children}</span>
+
+function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
+  return [
+    {
+      title: "cat.group.communication",
+      items: [
+        { id: "email", name: "E-mail (SMTP)", desc: "cat.desc.email", icon: <Logo><MailIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: !!data.email, panel: "email" },
+        { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "included", panel: "whatsapp" },
+        { id: "outlook", name: "Outlook / Gmail", desc: "cat.desc.inboxSync", icon: <Logo><FaMicrosoft /></Logo>, color: "bg-[#0078D4]", kind: "soon" },
+        { id: "wabusiness", name: "WhatsApp Business API", desc: "cat.desc.waApi", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#128C7E]", kind: "soon" },
+      ],
+    },
+    {
+      title: "cat.group.calendar",
+      items: [{ id: "calendar", name: "Calendrier (ICS)", desc: "cat.desc.calendar", icon: <Logo><SiGooglecalendar /></Logo>, color: "bg-[#4285F4]", kind: "connect", connected: !!data.calendarToken, panel: "calendar" }],
+    },
+    {
+      title: "cat.group.marketing",
+      items: [
+        { id: "gads", name: "Google Ads", desc: "cat.desc.gads", icon: <Logo><SiGoogleads /></Logo>, color: "bg-[#4285F4]", kind: "connect", connected: !!data.leadToken, panel: "leads" },
+        { id: "meta", name: "Facebook / Instagram", desc: "cat.desc.meta", icon: <Logo><SiFacebook /></Logo>, color: "bg-[#1877F2]", kind: "connect", connected: !!data.leadToken, panel: "leads" },
+        { id: "tiktok", name: "TikTok", desc: "cat.desc.tiktok", icon: <Logo><SiTiktok /></Logo>, color: "bg-black", kind: "connect", connected: !!data.leadToken, panel: "leads" },
+        { id: "linkedin", name: "LinkedIn", desc: "cat.desc.linkedin", icon: <Logo><FaLinkedinIn /></Logo>, color: "bg-[#0A66C2]", kind: "connect", connected: !!data.leadToken, panel: "leads" },
+        { id: "ga", name: "Google Analytics", desc: "cat.desc.ga", icon: <Logo><SiGoogleanalytics /></Logo>, color: "bg-[#E37400]", kind: "included", panel: "analytics" },
+        { id: "social", name: "Réseaux sociaux", desc: "cat.desc.social", icon: <Logo><FaInstagram /></Logo>, color: "bg-[#E4405F]", kind: "included", panel: "social" },
+      ],
+    },
+    {
+      title: "cat.group.automation",
+      items: [
+        { id: "webhooks", name: "Webhooks", desc: "cat.desc.webhooks", icon: <Logo><WebhookIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: data.webhooks.length > 0, panel: "webhooks" },
+        { id: "zapier", name: "Zapier", desc: "cat.desc.zapier", icon: <Logo><SiZapier /></Logo>, color: "bg-[#FF4A00]", kind: "connect", connected: data.webhooks.length > 0, panel: "webhooks" },
+        { id: "make", name: "Make", desc: "cat.desc.make", icon: <Logo><SiMake /></Logo>, color: "bg-[#6D00CC]", kind: "connect", connected: data.webhooks.length > 0, panel: "webhooks" },
+        { id: "n8n", name: "n8n", desc: "cat.desc.n8n", icon: <Logo><SiN8N /></Logo>, color: "bg-[#EA4B71]", kind: "connect", connected: data.webhooks.length > 0, panel: "webhooks" },
+      ],
+    },
+    {
+      title: "cat.group.payments",
+      items: [
+        { id: "konnect", name: "Konnect", desc: "cat.desc.konnect", icon: <Logo><span className="text-lg font-bold">K</span></Logo>, color: "bg-[#0E7C66]", kind: "soon" },
+        { id: "flouci", name: "Flouci", desc: "cat.desc.flouci", icon: <Logo><span className="text-lg font-bold">F</span></Logo>, color: "bg-[#00A650]", kind: "soon" },
+        { id: "stripe", name: "Stripe", desc: "cat.desc.stripe", icon: <Logo><SiStripe /></Logo>, color: "bg-[#635BFF]", kind: "soon" },
+      ],
+    },
+    {
+      title: "cat.group.developers",
+      items: [
+        { id: "api", name: "API & clés", desc: "cat.desc.api", icon: <Logo><KeyRoundIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: data.apiKeys.length > 0, panel: "api" },
+        { id: "csv", name: "Import CSV", desc: "cat.desc.csv", icon: <Logo><PlugZapIcon /></Logo>, color: "bg-[#6B7B86]", kind: "included", panel: "import" },
+        { id: "googlelogin", name: "Connexion Google", desc: "cat.desc.googleLogin", icon: <Logo><SiGoogle /></Logo>, color: "bg-[#EA4335]", kind: "connect", connected: data.googleLogin, panel: "googlelogin" },
+      ],
+    },
+  ]
+}
+
+function InfoPanel({ title, lines }: { title: string; lines: string[] }) {
   return (
-    <div className="grid gap-5 p-4 lg:p-6">
-      <PageHeader title={t("int.title")} description={t("int.subtitle")} />
-      {!data.owner && <p className="rounded-lg border bg-muted/40 px-4 py-2 text-sm text-muted-foreground">{t("int.ownerOnly")}</p>}
-      <Tabs defaultValue="email">
-        <TabsList>
-          <TabsTrigger value="email">{t("int.tab.email")}</TabsTrigger>
-          <TabsTrigger value="calendar">{t("int.tab.calendar")}</TabsTrigger>
-          <TabsTrigger value="webhooks">{t("int.tab.webhooks")}</TabsTrigger>
-          <TabsTrigger value="marketing">{t("int.tab.marketing")}</TabsTrigger>
-          <TabsTrigger value="api">{t("int.tab.api")}</TabsTrigger>
-          <TabsTrigger value="soon">{t("int.tab.soon")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="email" className="mt-4">
-          <EmailCard data={data} />
-        </TabsContent>
-        <TabsContent value="calendar" className="mt-4">
-          <CalendarCard data={data} />
-        </TabsContent>
-        <TabsContent value="webhooks" className="mt-4">
-          <WebhooksCard data={data} />
-        </TabsContent>
-        <TabsContent value="marketing" className="mt-4 grid gap-5">
+    <section className="rounded-xl border bg-card p-5">
+      <h2 className="mb-2 font-semibold">{title}</h2>
+      <ul className="grid gap-2 text-sm text-muted-foreground">
+        {lines.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function PanelContent({ id, data }: { id: PanelId; data: Data }) {
+  const { t } = useI18n()
+  switch (id) {
+    case "email":
+      return <EmailCard data={data} />
+    case "calendar":
+      return <CalendarCard data={data} />
+    case "webhooks":
+      return <WebhooksCard data={data} />
+    case "api":
+      return <ApiCard data={data} />
+    case "import":
+      return <ImportCard />
+    case "leads":
+      return (
+        <div className="grid gap-5">
           <LeadFormCard data={data} />
           <MarketingInfoCard />
-        </TabsContent>
-        <TabsContent value="api" className="mt-4 grid gap-5">
-          <ApiCard data={data} />
-          <ImportCard />
-        </TabsContent>
-        <TabsContent value="soon" className="mt-4">
-          <SoonCard />
-        </TabsContent>
-      </Tabs>
+        </div>
+      )
+    case "whatsapp":
+      return <InfoPanel title={t("mkt.wa.title")} lines={[t("mkt.wa.hint"), t("mkt.wa.where")]} />
+    case "social":
+      return <InfoPanel title={t("mkt.social.title")} lines={[t("mkt.social.hint")]} />
+    case "analytics":
+      return <InfoPanel title="Google Analytics" lines={[t("cat.info.ga1"), t("cat.info.ga2")]} />
+    case "googlelogin":
+      return <InfoPanel title={t("cat.info.gl.title")} lines={[data.googleLogin ? t("cat.info.gl.on") : t("cat.info.gl.off"), t("cat.info.gl.steps")]} />
+  }
+}
+
+export function Integrations({ data }: { data: Data }) {
+  const { t } = useI18n()
+  const [q, setQ] = useState("")
+  const [open, setOpen] = useState<CatalogItem | null>(null)
+  const groups = buildCatalog(data)
+    .map((g) => ({ ...g, items: g.items.filter((i) => !q.trim() || `${i.name} ${t(i.desc)}`.toLowerCase().includes(q.trim().toLowerCase())) }))
+    .filter((g) => g.items.length > 0)
+
+  return (
+    <div className="grid gap-6 p-4 lg:p-6">
+      <PageHeader title={t("int.title")} description={t("int.subtitle")} />
+      {!data.owner && <p className="rounded-lg border bg-muted/40 px-4 py-2 text-sm text-muted-foreground">{t("int.ownerOnly")}</p>}
+      <div className="relative max-w-md">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input aria-label={t("cat.search")} placeholder={t("cat.search")} value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" />
+      </div>
+      {groups.length === 0 && <p className="text-sm text-muted-foreground">{t("cat.none")}</p>}
+      {groups.map((g) => (
+        <section key={g.title} aria-label={t(g.title)}>
+          <h2 className="mb-3 text-sm font-semibold">{t(g.title)}</h2>
+          <div className="grid gap-3 md:grid-cols-2">
+            {g.items.map((i) => {
+              const soon = i.kind === "soon"
+              return (
+                <div key={i.id} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+                  <div className={`flex size-11 shrink-0 items-center justify-center rounded-lg ${i.color}`}>{i.icon}</div>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
+                      {i.name}
+                      {i.connected && <span className="size-2 shrink-0 rounded-full bg-emerald-500" title={t("int.connected")} />}
+                    </p>
+                    <p className="line-clamp-2 text-xs text-muted-foreground">{t(i.desc)}</p>
+                  </div>
+                  {soon ? (
+                    <span className="shrink-0 rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">{t("int.soon.badge")}</span>
+                  ) : (
+                    <Button
+                      variant={i.kind === "included" ? "ghost" : "secondary"}
+                      size="sm"
+                      className="shrink-0 rounded-full"
+                      aria-label={`${i.name} — ${i.kind === "included" ? t("cat.included") : i.connected ? t("cat.configure") : t("cat.connect")}`}
+                      onClick={() => setOpen(i)}
+                    >
+                      {i.kind === "included" ? t("cat.included") : i.connected ? t("cat.configure") : t("cat.connect")}
+                    </Button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      ))}
+
+      <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
+        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{open?.name}</DialogTitle>
+            <DialogDescription>{open ? t(open.desc) : ""}</DialogDescription>
+          </DialogHeader>
+          {open?.panel && <PanelContent id={open.panel} data={data} />}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -439,23 +580,6 @@ function ImportCard() {
       <Button variant="outline" disabled={busy} onClick={() => input.current?.click()}>
         {t("int.import.choose")}
       </Button>
-    </Card>
-  )
-}
-
-function SoonCard() {
-  const { t } = useI18n()
-  const items: TKey[] = ["int.soon.outlook", "int.soon.whatsapp", "int.soon.googleads", "int.soon.meta", "int.soon.konnect", "int.soon.zapier"]
-  return (
-    <Card title={t("int.soon.title")} hint={t("int.soon.hint")} icon={<SparklesIcon className="size-4" />}>
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {items.map((k) => (
-          <li key={k} className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">
-            {t(k)}
-            <Pill tone="neutral">{t("int.soon.badge")}</Pill>
-          </li>
-        ))}
-      </ul>
     </Card>
   )
 }

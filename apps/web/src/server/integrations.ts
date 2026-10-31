@@ -3,6 +3,7 @@ import { and, desc, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { contact, integrationApiKey, integrationLeadForm, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
+import { googleEnabled } from "./auth"
 import { encryptSecret, randomToken, sha256 } from "./crypto"
 import { sendOrgMail } from "./mailer"
 import { authed, ownerOnly } from "./session"
@@ -38,6 +39,7 @@ export const getIntegrations = createServerFn({ method: "GET" })
         : null,
       calendarToken: cal?.token ?? null,
       leadToken: lead?.token ?? null,
+      googleLogin: googleEnabled(),
       webhooks: hooks.map((h) => ({ id: h.id, url: h.url, events: h.events.split(",").filter(Boolean), active: h.active, secret: owner ? h.secret : null, createdAt: h.createdAt })),
       deliveries: deliveries.map((d) => ({ id: d.id, webhookId: d.webhookId, event: d.event, statusCode: d.statusCode, ok: d.ok, error: d.error, createdAt: d.createdAt })),
       apiKeys: keys,
