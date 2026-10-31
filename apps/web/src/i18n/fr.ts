@@ -159,6 +159,7 @@ const core = {
   "login.google": "Continuer avec Google",
   "login.googleSignup": "S'inscrire avec Google",
   "login.or": "ou",
+  "login.closed": "Les inscriptions sont fermées pour le moment. Connectez-vous, ou demandez un accès à l'administrateur.",
   "login.googleError": "La connexion avec Google a échoué ou les inscriptions sont fermées.",
   "settings.currency": "Monnaie",
 

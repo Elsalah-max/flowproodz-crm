@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AppActivitiesRouteImport } from './routes/_app.activities'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
 import { Route as AppCalendarRouteImport } from './routes/_app.calendar'
@@ -59,6 +60,11 @@ const HealthzRoute = HealthzRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppActivitiesRoute = AppActivitiesRouteImport.update({
@@ -206,6 +212,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
+  '/signup': typeof SignupRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
   '/calendar': typeof AppCalendarRoute
@@ -239,6 +246,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
+  '/signup': typeof SignupRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
   '/calendar': typeof AppCalendarRoute
@@ -274,6 +282,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
+  '/signup': typeof SignupRoute
   '/_app/activities': typeof AppActivitiesRoute
   '/_app/admin': typeof AppAdminRoute
   '/_app/calendar': typeof AppCalendarRoute
@@ -309,6 +318,7 @@ export interface FileRouteTypes {
     | '/'
     | '/healthz'
     | '/login'
+    | '/signup'
     | '/activities'
     | '/admin'
     | '/calendar'
@@ -342,6 +352,7 @@ export interface FileRouteTypes {
     | '/'
     | '/healthz'
     | '/login'
+    | '/signup'
     | '/activities'
     | '/admin'
     | '/calendar'
@@ -376,6 +387,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/healthz'
     | '/login'
+    | '/signup'
     | '/_app/activities'
     | '/_app/admin'
     | '/_app/calendar'
@@ -411,6 +423,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   HealthzRoute: typeof HealthzRoute
   LoginRoute: typeof LoginRoute
+  SignupRoute: typeof SignupRoute
   ITokenRoute: typeof ITokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCalendarTokenRoute: typeof ApiCalendarTokenRoute
@@ -445,6 +458,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/activities': {
@@ -707,6 +727,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   HealthzRoute: HealthzRoute,
   LoginRoute: LoginRoute,
+  SignupRoute: SignupRoute,
   ITokenRoute: ITokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCalendarTokenRoute: ApiCalendarTokenRoute,

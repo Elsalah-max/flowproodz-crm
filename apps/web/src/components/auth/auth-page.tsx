@@ -1,0 +1,169 @@
+import { useState } from "react"
+import type { FormEvent } from "react"
+import { useNavigate } from "@tanstack/react-router"
+import { Button } from "@workspace/ui/components/button"
+import { Input } from "@workspace/ui/components/input"
+import { Field } from "@/components/crm/kit"
+import { PasswordInput } from "@/components/crm/password-input"
+import { CurrencySelect } from "@/components/crm/currency-select"
+import { LanguageSwitcher } from "@/components/crm/language-switcher"
+import { errorMessage } from "@/lib/format"
+import { useT } from "@/i18n"
+import { register, signIn } from "@/server/session"
+
+export type SignupStatus = { open: boolean; firstUser: boolean; google: boolean }
+
+export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStatus; initialMode: "login" | "register"; urlError?: string }) {
+  const navigate = useNavigate()
+  const t = useT()
+  const [mode, setMode] = useState<"login" | "register">(signup.firstUser || (initialMode === "register" && signup.open) ? "register" : "login")
+  const [error, setError] = useState(urlError ? t("login.googleError") : "")
+  const [busy, setBusy] = useState(false)
+  const [form, setForm] = useState({ name: "", organizationName: "", email: "", password: "", confirm: "", currency: "TND" })
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }))
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError("")
+    if (mode === "register" && form.password !== form.confirm) {
+      setError(t("login.mismatch"))
+      return
+    }
+    setBusy(true)
+    try {
+      if (mode === "register") {
+        await register({ data: { name: form.name, organizationName: form.organizationName, email: form.email, password: form.password, currency: form.currency as "TND" } })
+      } else {
+        await signIn({ data: { email: form.email, password: form.password } })
+      }
+      await navigate({ to: "/dashboard" })
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const google = async () => {
+    setError("")
+    setBusy(true)
+    try {
+      const res = await fetch("/api/auth/sign-in/social", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: "google", callbackURL: "/dashboard", newUserCallbackURL: "/dashboard", errorCallbackURL: initialMode === "register" ? "/signup?error=google" : "/login?error=google" }),
+      })
+      const body = (await res.json()) as { url?: string }
+      if (!res.ok || !body.url) throw new Error(t("login.googleError"))
+      window.location.href = body.url
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="relative flex min-h-svh items-center justify-center bg-muted/30 p-4">
+      <LanguageSwitcher className="absolute top-4 right-4" />
+      <form onSubmit={submit} className="grid w-full max-w-sm gap-4 rounded-xl border bg-card p-6 shadow-sm">
+        <div>
+          <img src="/brand/logo-dark.png" alt="Flowproodz" className="mb-4 h-9 w-auto" />
+          <h1 className="text-xl font-semibold tracking-tight">
+            {mode === "register" ? t("login.titleRegister") : t("login.titleLogin")}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {mode === "register"
+              ? signup.firstUser
+                ? t("login.subRegisterFirst")
+                : t("login.subRegister")
+              : t("login.subLogin")}
+          </p>
+        </div>
+
+        {mode === "register" && (
+          <>
+            <Field label={t("login.name")} htmlFor="name">
+              <Input id="name" required autoComplete="name" value={form.name} onChange={set("name")} />
+            </Field>
+            <Field label={t("login.company")} htmlFor="org">
+              <Input id="org" required value={form.organizationName} onChange={set("organizationName")} />
+            </Field>
+          </>
+        )}
+        <Field label={t("login.email")} htmlFor="email">
+          <Input id="email" type="email" required autoComplete="email" value={form.email} onChange={set("email")} />
+        </Field>
+        <Field label={t("login.password")} htmlFor="password">
+          <PasswordInput
+            id="password"
+            required
+            minLength={mode === "register" ? 8 : undefined}
+            autoComplete={mode === "register" ? "new-password" : "current-password"}
+            value={form.password}
+            onChange={set("password")}
+          />
+        </Field>
+
+        {mode === "register" && (
+          <Field label={t("settings.currency")} htmlFor="currency">
+            <CurrencySelect id="currency" value={form.currency} onChange={(v) => setForm((f) => ({ ...f, currency: v }))} />
+          </Field>
+        )}
+        {mode === "register" && (
+          <Field label={t("login.confirm")} htmlFor="confirm">
+            <PasswordInput id="confirm" required autoComplete="new-password" value={form.confirm} onChange={set("confirm")} />
+          </Field>
+        )}
+
+        {initialMode === "register" && !signup.open && mode === "login" && (
+          <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+            {t("login.closed")}
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+
+        <Button type="submit" disabled={busy}>
+          {busy ? t("login.wait") : mode === "register" ? t("login.submitRegister") : t("login.submitLogin")}
+        </Button>
+
+        {signup.google && (mode === "login" || signup.open) && (
+          <>
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              {t("login.or")}
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <Button type="button" variant="outline" disabled={busy} onClick={google}>
+              <svg viewBox="0 0 48 48" className="size-4" aria-hidden>
+                <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+                <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z" />
+                <path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C1 16.4 0 20.1 0 24s1 7.6 2.6 10.8l7.9-6.1z" />
+                <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+              </svg>
+              {mode === "register" ? t("login.googleSignup") : t("login.google")}
+            </Button>
+          </>
+        )}
+
+        {signup.open && !signup.firstUser && (
+          <button
+            type="button"
+            className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+            onClick={() => {
+              setError("")
+              setMode(mode === "login" ? "register" : "login")
+            }}
+          >
+            {mode === "login" ? t("login.toRegister") : t("login.toLogin")}
+          </button>
+        )}
+      </form>
+    </div>
+  )
+}

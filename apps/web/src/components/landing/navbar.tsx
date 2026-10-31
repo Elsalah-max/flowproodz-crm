@@ -33,7 +33,7 @@ export function Navbar() {
           <Link to="/login" className={buttonVariants({ variant: "ghost" })}>
             Se connecter
           </Link>
-          <Link to="/login" className={buttonVariants()}>
+          <Link to="/signup" className={buttonVariants()}>
             Créer mon espace
           </Link>
         </div>
@@ -67,7 +67,7 @@ export function Navbar() {
             <Link to="/login" className={buttonVariants({ variant: "outline" })}>
               Se connecter
             </Link>
-            <Link to="/login" className={buttonVariants()}>
+            <Link to="/signup" className={buttonVariants()}>
               Créer mon espace
             </Link>
           </div>

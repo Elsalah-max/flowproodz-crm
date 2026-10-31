@@ -164,6 +164,7 @@ const core: Record<CoreKey, string> = {
   "login.google": "Continue with Google",
   "login.googleSignup": "Sign up with Google",
   "login.or": "or",
+  "login.closed": "Sign-ups are closed for now. Sign in, or ask the administrator for access.",
   "login.googleError": "Google sign-in failed or sign-ups are closed.",
   "settings.currency": "Currency",
 

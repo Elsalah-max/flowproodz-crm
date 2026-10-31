@@ -156,7 +156,7 @@ export function Cta() {
         </h2>
         <p className="mt-4 text-[#D5DBE0]">Créez votre espace Flowproodz et gardez le contrôle de vos relations clients.</p>
         <a
-          href="/login"
+          href="/signup"
           className="mt-8 inline-flex h-11 items-center rounded-lg bg-[#FC5F00] px-6 text-sm font-semibold text-[#17212B] hover:bg-[#FF7A2B]"
         >
           Créer mon espace

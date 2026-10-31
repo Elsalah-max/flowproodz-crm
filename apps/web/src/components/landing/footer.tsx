@@ -19,7 +19,7 @@ export function Footer() {
         <nav aria-label="Compte" className="grid content-start gap-2 text-sm">
           <p className="mb-1 font-semibold text-white">Compte</p>
           <Link to="/login" className="hover:text-white">Se connecter</Link>
-          <Link to="/login" className="hover:text-white">Créer mon espace</Link>
+          <Link to="/signup" className="hover:text-white">Créer mon espace</Link>
           <a href="mailto:contact@proodz.com" className="hover:text-white">contact@proodz.com</a>
         </nav>
       </div>

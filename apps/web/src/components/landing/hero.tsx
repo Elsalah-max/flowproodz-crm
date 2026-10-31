@@ -44,7 +44,7 @@ export function Hero() {
           </p>
           <div className="hero-in mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row" style={step(3)}>
             <motion.div {...pressable}>
-              <Link to="/login" className={`${buttonVariants({ size: "lg" })} h-11 gap-2 px-6`}>
+              <Link to="/signup" className={`${buttonVariants({ size: "lg" })} h-11 gap-2 px-6`}>
                 Créer mon espace
                 <ArrowRight className="size-4" />
               </Link>
