@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import type { FormEvent, ReactNode } from "react"
-import { CalendarIcon, CheckIcon, CopyIcon, KeyRoundIcon, MailIcon, PlugZapIcon, SparklesIcon, Trash2Icon, WebhookIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, CopyIcon, KeyRoundIcon, MailIcon, MegaphoneIcon, PlugZapIcon, SparklesIcon, Trash2Icon, WebhookIcon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@workspace/ui/components/tabs"
@@ -16,7 +16,9 @@ import {
   deleteApiKey,
   deleteWebhook,
   disableCalendar,
+  disableLeadForm,
   enableCalendar,
+  enableLeadForm,
   importContactsCsv,
   removeEmailSettings,
   saveEmailSettings,
@@ -82,6 +84,7 @@ export function Integrations({ data }: { data: Data }) {
           <TabsTrigger value="email">{t("int.tab.email")}</TabsTrigger>
           <TabsTrigger value="calendar">{t("int.tab.calendar")}</TabsTrigger>
           <TabsTrigger value="webhooks">{t("int.tab.webhooks")}</TabsTrigger>
+          <TabsTrigger value="marketing">{t("int.tab.marketing")}</TabsTrigger>
           <TabsTrigger value="api">{t("int.tab.api")}</TabsTrigger>
           <TabsTrigger value="soon">{t("int.tab.soon")}</TabsTrigger>
         </TabsList>
@@ -93,6 +96,10 @@ export function Integrations({ data }: { data: Data }) {
         </TabsContent>
         <TabsContent value="webhooks" className="mt-4">
           <WebhooksCard data={data} />
+        </TabsContent>
+        <TabsContent value="marketing" className="mt-4 grid gap-5">
+          <LeadFormCard data={data} />
+          <MarketingInfoCard />
         </TabsContent>
         <TabsContent value="api" className="mt-4 grid gap-5">
           <ApiCard data={data} />
@@ -438,7 +445,7 @@ function ImportCard() {
 
 function SoonCard() {
   const { t } = useI18n()
-  const items: TKey[] = ["int.soon.outlook", "int.soon.whatsapp", "int.soon.konnect", "int.soon.zapier"]
+  const items: TKey[] = ["int.soon.outlook", "int.soon.whatsapp", "int.soon.googleads", "int.soon.meta", "int.soon.konnect", "int.soon.zapier"]
   return (
     <Card title={t("int.soon.title")} hint={t("int.soon.hint")} icon={<SparklesIcon className="size-4" />}>
       <ul className="grid gap-2 sm:grid-cols-2">
@@ -450,5 +457,86 @@ function SoonCard() {
         ))}
       </ul>
     </Card>
+  )
+}
+
+function leadSnippet(origin: string, token: string) {
+  return [
+    '<form id="flowproodz-lead">',
+    '  <input name="firstName" placeholder="Prénom" required>',
+    '  <input name="lastName" placeholder="Nom">',
+    '  <input name="email" type="email" placeholder="E-mail" required>',
+    '  <input name="phone" placeholder="Téléphone">',
+    '  <input name="hp" style="display:none" tabindex="-1" autocomplete="off">',
+    "  <button>Envoyer</button>",
+    "</form>",
+    "<script>",
+    '(function(){var f=document.getElementById("flowproodz-lead"),q=new URLSearchParams(location.search);',
+    'f.addEventListener("submit",function(e){e.preventDefault();var d=Object.fromEntries(new FormData(f));',
+    '["utm_source","utm_medium","utm_campaign","gclid","fbclid","ttclid"].forEach(function(k){if(q.get(k))d[k]=q.get(k)});',
+    `fetch("${origin}/api/lead/${token}",{method:"POST",body:JSON.stringify(d)})`,
+    '.then(function(r){f.innerHTML=r.ok?"Merci !":"Erreur, réessayez."})})})();',
+    "</script>",
+  ].join("\n")
+}
+
+function LeadFormCard({ data }: { data: Data }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const origin = typeof window !== "undefined" ? window.location.origin : ""
+  const snippet = data.leadToken ? leadSnippet(origin, data.leadToken) : ""
+  return (
+    <Card
+      title={t("mkt.lead.title")}
+      hint={t("mkt.lead.hint")}
+      icon={<MegaphoneIcon className="size-4" />}
+      status={<Pill tone={data.leadToken ? "green" : "neutral"}>{data.leadToken ? t("int.active") : t("int.notConnected")}</Pill>}
+    >
+      {data.leadToken ? (
+        <div className="grid gap-3">
+          <Field label={t("mkt.lead.snippet")} htmlFor="lead-snippet">
+            <textarea id="lead-snippet" readOnly rows={9} value={snippet} onFocus={(ev) => ev.target.select()} className="w-full rounded-lg border bg-muted p-3 font-mono text-xs" />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <CopyButton value={snippet} />
+            {data.owner && (
+              <>
+                <Button variant="outline" disabled={busy} onClick={() => run(() => enableLeadForm(), t("mkt.lead.enabled"))}>
+                  {t("mkt.lead.regenerate")}
+                </Button>
+                <Button variant="outline" disabled={busy} onClick={() => run(() => disableLeadForm(), t("mkt.lead.disabled"))}>
+                  {t("mkt.lead.disable")}
+                </Button>
+              </>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">{t("mkt.lead.warn")}</p>
+        </div>
+      ) : (
+        <Button disabled={!data.owner || busy} onClick={() => run(() => enableLeadForm(), t("mkt.lead.enabled"))}>
+          {t("mkt.lead.enable")}
+        </Button>
+      )}
+    </Card>
+  )
+}
+
+function MarketingInfoCard() {
+  const { t } = useI18n()
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Card title={t("mkt.ads.title")} hint={t("mkt.ads.hint")} icon={<MegaphoneIcon className="size-4" />}>
+        <ul className="grid gap-2 text-sm break-words text-muted-foreground">
+          <li>{t("mkt.ads.google")}</li>
+          <li>{t("mkt.ads.meta")}</li>
+          <li>{t("mkt.ads.tiktok")}</li>
+        </ul>
+      </Card>
+      <Card title={t("mkt.wa.title")} hint={t("mkt.wa.hint")} icon={<PlugZapIcon className="size-4" />}>
+        <p className="text-sm text-muted-foreground">{t("mkt.wa.where")}</p>
+        <h3 className="mt-4 text-sm font-medium">{t("mkt.social.title")}</h3>
+        <p className="text-sm text-muted-foreground">{t("mkt.social.hint")}</p>
+      </Card>
+    </div>
   )
 }

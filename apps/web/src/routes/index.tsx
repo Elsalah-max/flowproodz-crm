@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 
+import { Analytics } from "@/components/analytics"
 import { Cta, Features, Steps } from "@/components/landing/features"
 import { Faqs } from "@/components/landing/faqs"
 import { Footer } from "@/components/landing/footer"
@@ -31,6 +32,7 @@ function HomePage() {
         <Cta />
       </main>
       <Footer />
+      <Analytics />
     </div>
   )
 }

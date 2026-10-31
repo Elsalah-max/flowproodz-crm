@@ -200,6 +200,7 @@ export const getInvoice = createServerFn({ method: "GET" })
       .where(eq(invoicePayment.invoiceId, inv.id))
       .orderBy(asc(invoicePayment.paidAt), asc(invoicePayment.createdAt))
     const settings = toSettings(await ensureSettings(c.session.organizationId, c.session.currency))
+    const [ct] = inv.contactId ? await db.select({ phone: contact.phone }).from(contact).where(eq(contact.id, inv.contactId)).limit(1) : []
     const decimals = currencyDecimals(inv.currency)
     const paid = roundTo(payments.reduce((n, p) => n + num(p.amount), 0), decimals)
     const total = num(inv.total)
@@ -215,6 +216,7 @@ export const getInvoice = createServerFn({ method: "GET" })
         clientAddress: inv.clientAddress,
         clientTaxId: inv.clientTaxId,
         clientEmail: inv.clientEmail,
+        contactPhone: ct?.phone ?? null,
         emailedAt: inv.emailedAt,
         issueDate: inv.issueDate,
         dueDate: inv.dueDate,

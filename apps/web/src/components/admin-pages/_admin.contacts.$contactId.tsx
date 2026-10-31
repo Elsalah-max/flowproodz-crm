@@ -17,10 +17,8 @@ import {
   ContactActivityCard,
   ContactTasksCard,
 } from "@/components/contacts/details/contact-activity-cards"
-import {
-  ContactCompanyCard,
-} from "@/components/contacts/details/contact-company-card"
-import { useEffect, useState } from "react"
+import { ContactSocialCard } from "@/components/contacts/details/contact-social-card"
+import { useCallback, useEffect, useState } from "react"
 import { getContact } from "@/lib/legacy-api"
 
 export function ContactDetailsPage() {
@@ -30,19 +28,20 @@ export function ContactDetailsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await getContact({ data: { id: contactId } })
-        setContact(res)
-      } catch {
-        setError(true)
-      } finally {
-        setLoading(false)
-      }
+  const load = useCallback(async () => {
+    try {
+      const res = await getContact({ data: { id: contactId } })
+      setContact(res)
+    } catch {
+      setError(true)
+    } finally {
+      setLoading(false)
     }
-    if (contactId) load()
   }, [contactId])
+
+  useEffect(() => {
+    if (contactId) void load()
+  }, [contactId, load])
 
   if (loading) {
     return (
@@ -89,7 +88,7 @@ export function ContactDetailsPage() {
         <div className="space-y-4 lg:col-span-1">
           <ContactInformationCard contact={contact} />
           <ContactAboutCard contact={contact} />
-          <ContactCompanyCard contact={contact} />
+          <ContactSocialCard contact={contact} onChanged={() => void load()} />
         </div>
       </div>
     </div>

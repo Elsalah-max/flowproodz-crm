@@ -23,3 +23,5 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      - key: GA_MEASUREMENT_ID
+        sync: false

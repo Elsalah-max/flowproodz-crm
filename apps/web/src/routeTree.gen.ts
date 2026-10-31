@@ -40,6 +40,7 @@ import { Route as AppLeadsNewRouteImport } from './routes/_app.leads.new'
 import { Route as AppLeadsPipelineRouteImport } from './routes/_app.leads.pipeline'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$token'
+import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
 import { Route as ApiV1ContactsRouteImport } from './routes/api.v1.contacts'
 import { Route as AppBillingEditInvoiceIdRouteImport } from './routes/_app.billing.edit.$invoiceId'
 
@@ -197,6 +198,11 @@ const ApiCalendarTokenRoute = ApiCalendarTokenRouteImport.update({
   path: '/api/calendar/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLeadTokenRoute = ApiLeadTokenRouteImport.update({
+  id: '/api/lead/$token',
+  path: '/api/lead/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1ContactsRoute = ApiV1ContactsRouteImport.update({
   id: '/api/v1/contacts',
   path: '/api/v1/contacts',
@@ -234,6 +240,7 @@ export interface FileRoutesByFullPath {
   '/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
+  '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/v1/contacts': typeof ApiV1ContactsRoute
   '/billing/': typeof AppBillingIndexRoute
   '/companies/': typeof AppCompaniesIndexRoute
@@ -268,6 +275,7 @@ export interface FileRoutesByTo {
   '/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
+  '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/v1/contacts': typeof ApiV1ContactsRoute
   '/billing': typeof AppBillingIndexRoute
   '/companies': typeof AppCompaniesIndexRoute
@@ -304,6 +312,7 @@ export interface FileRoutesById {
   '/_app/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
+  '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/v1/contacts': typeof ApiV1ContactsRoute
   '/_app/billing/': typeof AppBillingIndexRoute
   '/_app/companies/': typeof AppCompaniesIndexRoute
@@ -340,6 +349,7 @@ export interface FileRouteTypes {
     | '/leads/pipeline'
     | '/api/auth/$'
     | '/api/calendar/$token'
+    | '/api/lead/$token'
     | '/api/v1/contacts'
     | '/billing/'
     | '/companies/'
@@ -374,6 +384,7 @@ export interface FileRouteTypes {
     | '/leads/pipeline'
     | '/api/auth/$'
     | '/api/calendar/$token'
+    | '/api/lead/$token'
     | '/api/v1/contacts'
     | '/billing'
     | '/companies'
@@ -409,6 +420,7 @@ export interface FileRouteTypes {
     | '/_app/leads/pipeline'
     | '/api/auth/$'
     | '/api/calendar/$token'
+    | '/api/lead/$token'
     | '/api/v1/contacts'
     | '/_app/billing/'
     | '/_app/companies/'
@@ -427,6 +439,7 @@ export interface RootRouteChildren {
   ITokenRoute: typeof ITokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCalendarTokenRoute: typeof ApiCalendarTokenRoute
+  ApiLeadTokenRoute: typeof ApiLeadTokenRoute
   ApiV1ContactsRoute: typeof ApiV1ContactsRoute
 }
 
@@ -649,6 +662,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCalendarTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/lead/$token': {
+      id: '/api/lead/$token'
+      path: '/api/lead/$token'
+      fullPath: '/api/lead/$token'
+      preLoaderRoute: typeof ApiLeadTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/contacts': {
       id: '/api/v1/contacts'
       path: '/api/v1/contacts'
@@ -731,6 +751,7 @@ const rootRouteChildren: RootRouteChildren = {
   ITokenRoute: ITokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCalendarTokenRoute: ApiCalendarTokenRoute,
+  ApiLeadTokenRoute: ApiLeadTokenRoute,
   ApiV1ContactsRoute: ApiV1ContactsRoute,
 }
 export const routeTree = rootRouteImport

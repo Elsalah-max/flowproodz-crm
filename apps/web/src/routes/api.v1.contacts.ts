@@ -38,12 +38,14 @@ export const Route = createFileRoute("/api/v1/contacts")({
             lastName: z.string().trim().max(100).optional().default(""),
             email: z.string().trim().toLowerCase().email().optional(),
             phone: z.string().trim().max(40).optional(),
+            source: z.string().trim().max(60).optional(),
+            campaign: z.string().trim().max(100).optional(),
           })
           .safeParse(body)
         if (!parsed.success) return json({ error: "Données invalides", details: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, 400)
         const id = newId()
         const d = parsed.data
-        await db.insert(contact).values({ id, organizationId: orgId, firstName: d.firstName, lastName: d.lastName, email: d.email ?? null, phone: d.phone ?? null, status: "prospect" })
+        await db.insert(contact).values({ id, organizationId: orgId, firstName: d.firstName, lastName: d.lastName, email: d.email ?? null, phone: d.phone ?? null, status: "prospect", source: d.source ?? "API", campaign: d.campaign ?? null })
         emitEvent(orgId, "contact.created", { id, firstName: d.firstName, lastName: d.lastName, email: d.email ?? null })
         return json({ id }, 201)
       },

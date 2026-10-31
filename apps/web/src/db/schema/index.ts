@@ -106,6 +106,14 @@ export const contact = pgTable("contact", {
   companyId: text("company_id"),
   status: text("status").notNull().default("prospect"),
   tags: text("tags"),
+  source: text("source"),
+  campaign: text("campaign"),
+  website: text("website"),
+  linkedin: text("linkedin"),
+  facebook: text("facebook"),
+  instagram: text("instagram"),
+  twitter: text("twitter"),
+  tiktok: text("tiktok"),
   archived: boolean("archived").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -309,5 +317,13 @@ export const integrationApiKey = pgTable("integration_api_key", {
   keyHash: text("key_hash").notNull().unique(),
   prefix: text("prefix").notNull(),
   lastUsedAt: timestamp("last_used_at"),
+  createdAt: createdAt(),
+})
+
+export const integrationLeadForm = pgTable("integration_lead_form", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
   createdAt: createdAt(),
 })

@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
-import { ArrowLeftIcon, BanIcon, CheckIcon, LinkIcon, MailIcon, PencilIcon, PrinterIcon, SendIcon, Trash2Icon } from "lucide-react"
+import { ArrowLeftIcon, BanIcon, CheckIcon, LinkIcon, MailIcon, MessageCircleIcon, PencilIcon, PrinterIcon, SendIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Textarea } from "@workspace/ui/components/textarea"
@@ -14,6 +14,7 @@ import { useI18n, useT } from "@/i18n"
 import type { TKey } from "@/i18n"
 import { formatDate, formatMoneyExact } from "@/lib/format"
 import { PAYMENT_METHODS, localToday } from "@/lib/invoice-math"
+import { normalizePhone, whatsappUrl } from "@/lib/whatsapp"
 import type { InvoiceTemplate, PaymentMethod } from "@/lib/invoice-math"
 import { addPayment, deleteInvoice, getInvoice, removePayment, saveInvoice, sendInvoiceEmail, setInvoiceStatus } from "@/server/billing"
 
@@ -39,6 +40,7 @@ function InvoiceDetail() {
   const { run, busy } = useAction()
   const [confirm, setConfirm] = useState<"send" | "void" | "delete" | null>(null)
   const [mailOpen, setMailOpen] = useState(false)
+  const [waOpen, setWaOpen] = useState(false)
   const [template, setTemplate] = useState<string>(inv.template)
   const cur = inv.currency
   const m = (v: number) => formatMoneyExact(v, cur)
@@ -90,6 +92,11 @@ function InvoiceDetail() {
           {inv.storedStatus === "sent" && (
             <Button variant="outline" onClick={() => setMailOpen(true)}>
               <MailIcon /> {inv.status === "overdue" ? t("bill.mail.remind") : t("bill.mail.send")}
+            </Button>
+          )}
+          {inv.storedStatus === "sent" && (
+            <Button variant="outline" onClick={() => setWaOpen(true)}>
+              <MessageCircleIcon /> {t("bill.wa.button")}
             </Button>
           )}
           {inv.storedStatus !== "draft" && (
@@ -167,6 +174,7 @@ function InvoiceDetail() {
         </aside>
       </div>
 
+      <WhatsAppInvoiceDialog open={waOpen} onOpenChange={setWaOpen} number={inv.number} clientName={inv.clientName} defaultPhone={inv.contactPhone ?? ""} currency={cur} balance={inv.balance} dueDate={inv.dueDate} overdue={inv.status === "overdue"} link={publicUrl} issuer={issuer.legalName ?? ""} />
       <EmailInvoiceDialog open={mailOpen} onOpenChange={setMailOpen} invoiceId={inv.id} number={inv.number} defaultTo={inv.clientEmail ?? ""} overdue={inv.status === "overdue"} emailedAt={inv.emailedAt} />
       <ConfirmDialog
         open={confirm === "send"}
@@ -335,6 +343,92 @@ function EmailInvoiceDialog({
             </Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function WhatsAppInvoiceDialog({
+  open,
+  onOpenChange,
+  number,
+  clientName,
+  defaultPhone,
+  currency,
+  balance,
+  dueDate,
+  overdue,
+  link,
+  issuer,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  number: string
+  clientName: string
+  defaultPhone: string
+  currency: string
+  balance: number
+  dueDate: string
+  overdue: boolean
+  link: string
+  issuer: string
+}) {
+  const { t, lang } = useI18n()
+  const [phone, setPhone] = useState(defaultPhone)
+  const amount = formatMoneyExact(balance, currency)
+  const fr = lang === "fr"
+  const draft = fr
+    ? `Bonjour ${clientName},
+${overdue ? `Sauf erreur de notre part, la facture ${number} n'est pas encore réglée.` : `Voici votre facture ${number}.`}
+Montant à régler : ${amount}
+Échéance : ${formatDate(dueDate)}
+Voir la facture : ${link}
+${issuer ? `Cordialement, ${issuer}` : "Cordialement"}`
+    : `Hello ${clientName},
+${overdue ? `Our records show invoice ${number} is still unpaid.` : `Here is your invoice ${number}.`}
+Amount due: ${amount}
+Due date: ${formatDate(dueDate)}
+View the invoice: ${link}
+${issuer ? `Kind regards, ${issuer}` : "Kind regards"}`
+  const [text, setText] = useState(draft)
+  const normalized = normalizePhone(phone, currency)
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) setText(draft)
+        onOpenChange(o)
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("bill.wa.title", { number })}</DialogTitle>
+          <DialogDescription>{t("bill.wa.hint")}</DialogDescription>
+        </DialogHeader>
+        <Field label={t("bill.wa.phone")} htmlFor="wa-phone">
+          <Input id="wa-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+216 20 123 456" />
+        </Field>
+        <Field label={t("bill.wa.message")} htmlFor="wa-msg">
+          <Textarea id="wa-msg" rows={6} value={text} onChange={(e) => setText(e.target.value)} />
+        </Field>
+        {phone && !normalized && <p role="alert" className="text-sm text-destructive">{t("bill.wa.invalid")}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            type="button"
+            disabled={!normalized}
+            onClick={() => {
+              if (!normalized) return
+              window.open(whatsappUrl(normalized, text), "_blank", "noopener")
+              onOpenChange(false)
+            }}
+          >
+            <MessageCircleIcon /> {t("bill.wa.open")}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

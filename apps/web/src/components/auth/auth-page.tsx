@@ -3,6 +3,7 @@ import type { FormEvent } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
+import { Analytics } from "@/components/analytics"
 import { Field } from "@/components/crm/kit"
 import { PasswordInput } from "@/components/crm/password-input"
 import { CurrencySelect } from "@/components/crm/currency-select"
@@ -164,6 +165,7 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
           </button>
         )}
       </form>
+      <Analytics />
     </div>
   )
 }

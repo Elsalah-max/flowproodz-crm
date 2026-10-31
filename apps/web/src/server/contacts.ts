@@ -5,6 +5,7 @@ import { db } from "@/db"
 import { activity, company, contact, deal } from "@/db/schema"
 import { authed } from "./session"
 import { emitEvent } from "./webhooks"
+import { normalizeUrl } from "@/lib/marketing"
 import { idInput, likePattern, newId, optText } from "./util"
 
 export const CONTACT_STATUSES = ["prospect", "actif", "inactif"] as const
@@ -76,6 +77,14 @@ export const getContact = createServerFn({ method: "GET" })
         phone: contact.phone,
         status: contact.status,
         tags: contact.tags,
+        source: contact.source,
+        campaign: contact.campaign,
+        website: contact.website,
+        linkedin: contact.linkedin,
+        facebook: contact.facebook,
+        instagram: contact.instagram,
+        twitter: contact.twitter,
+        tiktok: contact.tiktok,
         companyId: contact.companyId,
         companyName: company.name,
         createdAt: contact.createdAt,
@@ -154,6 +163,46 @@ export const archiveContact = createServerFn({ method: "POST" })
       .update(contact)
       .set({ archived: true, updatedAt: new Date() })
       .where(and(eq(contact.id, data.id), eq(contact.organizationId, context.session.organizationId)))
+      .returning({ id: contact.id })
+    if (updated.length === 0) throw new Error("Contact introuvable")
+    return { ok: true }
+  })
+
+const linkField = z
+  .string()
+  .trim()
+  .max(300)
+  .transform((v, ctx) => {
+    if (!v) return null
+    try {
+      return normalizeUrl(v)
+    } catch {
+      ctx.addIssue({ code: "custom", message: "Adresse invalide (exemple : https://linkedin.com/in/nom)" })
+      return z.NEVER
+    }
+  })
+
+const marketingInput = z.object({
+  id: z.string().min(1),
+  source: optText(60),
+  campaign: optText(100),
+  website: linkField,
+  linkedin: linkField,
+  facebook: linkField,
+  instagram: linkField,
+  twitter: linkField,
+  tiktok: linkField,
+})
+
+export const saveContactMarketing = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(marketingInput)
+  .handler(async ({ data, context }) => {
+    const { id, ...values } = data
+    const updated = await db
+      .update(contact)
+      .set({ ...values, updatedAt: new Date() })
+      .where(and(eq(contact.id, id), eq(contact.organizationId, context.session.organizationId)))
       .returning({ id: contact.id })
     if (updated.length === 0) throw new Error("Contact introuvable")
     return { ok: true }

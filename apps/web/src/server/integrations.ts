@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { contact, integrationApiKey, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
+import { contact, integrationApiKey, integrationLeadForm, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
 import { encryptSecret, randomToken, sha256 } from "./crypto"
 import { sendOrgMail } from "./mailer"
 import { authed, ownerOnly } from "./session"
@@ -16,6 +16,7 @@ export const getIntegrations = createServerFn({ method: "GET" })
     const orgId = context.session.organizationId
     const [email] = await db.select().from(integrationEmail).where(eq(integrationEmail.organizationId, orgId)).limit(1)
     const [cal] = await db.select().from(integrationCalendar).where(eq(integrationCalendar.organizationId, orgId)).limit(1)
+    const [lead] = await db.select().from(integrationLeadForm).where(eq(integrationLeadForm.organizationId, orgId)).limit(1)
     const hooks = await db.select().from(integrationWebhook).where(eq(integrationWebhook.organizationId, orgId)).orderBy(desc(integrationWebhook.createdAt))
     const deliveries = await db
       .select()
@@ -36,6 +37,7 @@ export const getIntegrations = createServerFn({ method: "GET" })
         ? { host: email.host, port: email.port, secure: email.secure, username: email.username ?? "", hasPassword: !!email.passwordEnc, fromName: email.fromName ?? "", fromEmail: email.fromEmail }
         : null,
       calendarToken: cal?.token ?? null,
+      leadToken: lead?.token ?? null,
       webhooks: hooks.map((h) => ({ id: h.id, url: h.url, events: h.events.split(",").filter(Boolean), active: h.active, secret: owner ? h.secret : null, createdAt: h.createdAt })),
       deliveries: deliveries.map((d) => ({ id: d.id, webhookId: d.webhookId, event: d.event, statusCode: d.statusCode, ok: d.ok, error: d.error, createdAt: d.createdAt })),
       apiKeys: keys,
@@ -250,4 +252,23 @@ export const importContactsCsv = createServerFn({ method: "POST" })
     for (let i = 0; i < toInsert.length; i += 500) await db.insert(contact).values(toInsert.slice(i, i + 500))
     for (const c of toInsert.slice(0, 20)) emitEvent(orgId, "contact.created", { id: c.id, firstName: c.firstName, lastName: c.lastName, email: c.email })
     return { imported: toInsert.length, skipped }
+  })
+
+// ---------- Formulaire de capture de leads (site web) ----------
+export const enableLeadForm = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .handler(async ({ context }) => {
+    const token = randomToken(16)
+    await db
+      .insert(integrationLeadForm)
+      .values({ organizationId: context.session.organizationId, token })
+      .onConflictDoUpdate({ target: integrationLeadForm.organizationId, set: { token } })
+    return { token }
+  })
+
+export const disableLeadForm = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .handler(async ({ context }) => {
+    await db.delete(integrationLeadForm).where(eq(integrationLeadForm.organizationId, context.session.organizationId))
+    return { ok: true }
   })
