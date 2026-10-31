@@ -1,0 +1,98 @@
+import { useEffect, useState  } from "react"
+import type {FormEvent} from "react";
+import { Button } from "@workspace/ui/components/button"
+import { Input } from "@workspace/ui/components/input"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@workspace/ui/components/sheet"
+import { Field, useAction } from "@/components/crm/kit"
+import { saveCompany } from "@/server/companies"
+
+export type CompanyDraft = {
+  id?: string
+  name: string
+  website: string
+  email: string
+  phone: string
+  address: string
+}
+
+export const EMPTY_COMPANY: CompanyDraft = { name: "", website: "", email: "", phone: "", address: "" }
+
+export function CompanySheet({
+  open,
+  onOpenChange,
+  initial,
+  onSaved,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  initial: CompanyDraft
+  onSaved?: (id: string) => void
+}) {
+  const [form, setForm] = useState(initial)
+  const { run, busy } = useAction()
+
+  useEffect(() => {
+    if (open) setForm(initial)
+  }, [open, initial])
+
+  const set = (key: keyof CompanyDraft) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }))
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    let savedId = ""
+    const ok = await run(
+      async () => {
+        const res = await saveCompany({ data: { ...form } })
+        savedId = res.id
+      },
+      form.id ? "Entreprise enregistrée" : "Entreprise créée",
+    )
+    if (ok) {
+      onOpenChange(false)
+      onSaved?.(savedId)
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent>
+        <form onSubmit={submit} className="flex h-full flex-col">
+          <SheetHeader>
+            <SheetTitle>{form.id ? "Modifier l'entreprise" : "Nouvelle entreprise"}</SheetTitle>
+            <SheetDescription>Seul le nom est obligatoire.</SheetDescription>
+          </SheetHeader>
+          <div className="grid flex-1 content-start gap-4 overflow-y-auto px-4">
+            <Field label="Nom *" htmlFor="co-name">
+              <Input id="co-name" required value={form.name} onChange={set("name")} />
+            </Field>
+            <Field label="Site web" htmlFor="co-web">
+              <Input id="co-web" value={form.website} onChange={set("website")} placeholder="exemple.com" />
+            </Field>
+            <Field label="E-mail" htmlFor="co-email">
+              <Input id="co-email" type="email" value={form.email} onChange={set("email")} />
+            </Field>
+            <Field label="Téléphone" htmlFor="co-phone">
+              <Input id="co-phone" type="tel" value={form.phone} onChange={set("phone")} />
+            </Field>
+            <Field label="Adresse" htmlFor="co-address">
+              <Input id="co-address" value={form.address} onChange={set("address")} />
+            </Field>
+          </div>
+          <SheetFooter>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Enregistrement…" : form.id ? "Enregistrer" : "Créer l'entreprise"}
+            </Button>
+          </SheetFooter>
+        </form>
+      </SheetContent>
+    </Sheet>
+  )
+}

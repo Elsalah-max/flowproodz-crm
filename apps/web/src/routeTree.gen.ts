@@ -10,248 +10,216 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AdminRouteImport } from './routes/_admin'
-import { Route as DashboardRouteImport } from './routes/dashboard'
-import { Route as InboxRouteImport } from './routes/inbox'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as TeamRouteImport } from './routes/team'
-import { Route as AdminCalendarRouteImport } from './routes/_admin.calendar'
-import { Route as AdminReportsRouteImport } from './routes/_admin.reports'
-import { Route as ActivitiesIndexRouteImport } from './routes/activities/index'
-import { Route as CompaniesIndexRouteImport } from './routes/companies/index'
-import { Route as CompaniesCompanyIdRouteImport } from './routes/companies/$companyId'
-import { Route as ContactsIndexRouteImport } from './routes/contacts/index'
-import { Route as ContactsContactIdRouteImport } from './routes/contacts/$contactId'
-import { Route as DealsIndexRouteImport } from './routes/deals/index'
-import { Route as DealsPipelineRouteImport } from './routes/deals/pipeline'
-import { Route as AdminLeadsIndexRouteImport } from './routes/_admin.leads.index'
-import { Route as AdminLeadsNewRouteImport } from './routes/_admin.leads.new'
-import { Route as AdminLeadsPipelineRouteImport } from './routes/_admin.leads.pipeline'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as HealthzRouteImport } from './routes/healthz'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as AppActivitiesRouteImport } from './routes/_app.activities'
+import { Route as AppAdminRouteImport } from './routes/_app.admin'
+import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
+import { Route as AppDealsRouteImport } from './routes/_app.deals'
+import { Route as AppInboxRouteImport } from './routes/_app.inbox'
+import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as AppTeamRouteImport } from './routes/_app.team'
+import { Route as AppCompaniesIndexRouteImport } from './routes/_app.companies.index'
+import { Route as AppCompaniesCompanyIdRouteImport } from './routes/_app.companies.$companyId'
+import { Route as AppContactsIndexRouteImport } from './routes/_app.contacts.index'
+import { Route as AppContactsContactIdRouteImport } from './routes/_app.contacts.$contactId'
+import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminRoute = AdminRouteImport.update({
-  id: '/_admin',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DashboardRoute = DashboardRouteImport.update({
+const HealthzRoute = HealthzRouteImport.update({
+  id: '/healthz',
+  path: '/healthz',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppActivitiesRoute = AppActivitiesRouteImport.update({
+  id: '/activities',
+  path: '/activities',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminRoute = AppAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDashboardRoute = AppDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const InboxRoute = InboxRouteImport.update({
+const AppDealsRoute = AppDealsRouteImport.update({
+  id: '/deals',
+  path: '/deals',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxRoute = AppInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
+const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const TeamRoute = TeamRouteImport.update({
+const AppTeamRoute = AppTeamRouteImport.update({
   id: '/team',
   path: '/team',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const AdminCalendarRoute = AdminCalendarRouteImport.update({
-  id: '/calendar',
-  path: '/calendar',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminReportsRoute = AdminReportsRouteImport.update({
-  id: '/reports',
-  path: '/reports',
-  getParentRoute: () => AdminRoute,
-} as any)
-const ActivitiesIndexRoute = ActivitiesIndexRouteImport.update({
-  id: '/activities/',
-  path: '/activities/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CompaniesIndexRoute = CompaniesIndexRouteImport.update({
+const AppCompaniesIndexRoute = AppCompaniesIndexRouteImport.update({
   id: '/companies/',
   path: '/companies/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const CompaniesCompanyIdRoute = CompaniesCompanyIdRouteImport.update({
+const AppCompaniesCompanyIdRoute = AppCompaniesCompanyIdRouteImport.update({
   id: '/companies/$companyId',
   path: '/companies/$companyId',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ContactsIndexRoute = ContactsIndexRouteImport.update({
+const AppContactsIndexRoute = AppContactsIndexRouteImport.update({
   id: '/contacts/',
   path: '/contacts/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ContactsContactIdRoute = ContactsContactIdRouteImport.update({
+const AppContactsContactIdRoute = AppContactsContactIdRouteImport.update({
   id: '/contacts/$contactId',
   path: '/contacts/$contactId',
+  getParentRoute: () => AppRoute,
+} as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
-} as any)
-const DealsIndexRoute = DealsIndexRouteImport.update({
-  id: '/deals/',
-  path: '/deals/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DealsPipelineRoute = DealsPipelineRouteImport.update({
-  id: '/deals/pipeline',
-  path: '/deals/pipeline',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminLeadsIndexRoute = AdminLeadsIndexRouteImport.update({
-  id: '/leads/',
-  path: '/leads/',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminLeadsNewRoute = AdminLeadsNewRouteImport.update({
-  id: '/leads/new',
-  path: '/leads/new',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminLeadsPipelineRoute = AdminLeadsPipelineRouteImport.update({
-  id: '/leads/pipeline',
-  path: '/leads/pipeline',
-  getParentRoute: () => AdminRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/dashboard': typeof DashboardRoute
-  '/inbox': typeof InboxRoute
-  '/settings': typeof SettingsRoute
-  '/team': typeof TeamRoute
-  '/calendar': typeof AdminCalendarRoute
-  '/reports': typeof AdminReportsRoute
-  '/companies/$companyId': typeof CompaniesCompanyIdRoute
-  '/contacts/$contactId': typeof ContactsContactIdRoute
-  '/deals/pipeline': typeof DealsPipelineRoute
-  '/activities/': typeof ActivitiesIndexRoute
-  '/companies/': typeof CompaniesIndexRoute
-  '/contacts/': typeof ContactsIndexRoute
-  '/deals/': typeof DealsIndexRoute
-  '/leads/new': typeof AdminLeadsNewRoute
-  '/leads/pipeline': typeof AdminLeadsPipelineRoute
-  '/leads/': typeof AdminLeadsIndexRoute
+  '/healthz': typeof HealthzRoute
+  '/login': typeof LoginRoute
+  '/activities': typeof AppActivitiesRoute
+  '/admin': typeof AppAdminRoute
+  '/dashboard': typeof AppDashboardRoute
+  '/deals': typeof AppDealsRoute
+  '/inbox': typeof AppInboxRoute
+  '/settings': typeof AppSettingsRoute
+  '/team': typeof AppTeamRoute
+  '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
+  '/contacts/$contactId': typeof AppContactsContactIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/companies/': typeof AppCompaniesIndexRoute
+  '/contacts/': typeof AppContactsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/dashboard': typeof DashboardRoute
-  '/inbox': typeof InboxRoute
-  '/settings': typeof SettingsRoute
-  '/team': typeof TeamRoute
-  '/calendar': typeof AdminCalendarRoute
-  '/reports': typeof AdminReportsRoute
-  '/companies/$companyId': typeof CompaniesCompanyIdRoute
-  '/contacts/$contactId': typeof ContactsContactIdRoute
-  '/deals/pipeline': typeof DealsPipelineRoute
-  '/activities': typeof ActivitiesIndexRoute
-  '/companies': typeof CompaniesIndexRoute
-  '/contacts': typeof ContactsIndexRoute
-  '/deals': typeof DealsIndexRoute
-  '/leads/new': typeof AdminLeadsNewRoute
-  '/leads/pipeline': typeof AdminLeadsPipelineRoute
-  '/leads': typeof AdminLeadsIndexRoute
+  '/healthz': typeof HealthzRoute
+  '/login': typeof LoginRoute
+  '/activities': typeof AppActivitiesRoute
+  '/admin': typeof AppAdminRoute
+  '/dashboard': typeof AppDashboardRoute
+  '/deals': typeof AppDealsRoute
+  '/inbox': typeof AppInboxRoute
+  '/settings': typeof AppSettingsRoute
+  '/team': typeof AppTeamRoute
+  '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
+  '/contacts/$contactId': typeof AppContactsContactIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/companies': typeof AppCompaniesIndexRoute
+  '/contacts': typeof AppContactsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/_admin': typeof AdminRouteWithChildren
-  '/dashboard': typeof DashboardRoute
-  '/inbox': typeof InboxRoute
-  '/settings': typeof SettingsRoute
-  '/team': typeof TeamRoute
-  '/_admin/calendar': typeof AdminCalendarRoute
-  '/_admin/reports': typeof AdminReportsRoute
-  '/companies/$companyId': typeof CompaniesCompanyIdRoute
-  '/contacts/$contactId': typeof ContactsContactIdRoute
-  '/deals/pipeline': typeof DealsPipelineRoute
-  '/activities/': typeof ActivitiesIndexRoute
-  '/companies/': typeof CompaniesIndexRoute
-  '/contacts/': typeof ContactsIndexRoute
-  '/deals/': typeof DealsIndexRoute
-  '/_admin/leads/new': typeof AdminLeadsNewRoute
-  '/_admin/leads/pipeline': typeof AdminLeadsPipelineRoute
-  '/_admin/leads/': typeof AdminLeadsIndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/healthz': typeof HealthzRoute
+  '/login': typeof LoginRoute
+  '/_app/activities': typeof AppActivitiesRoute
+  '/_app/admin': typeof AppAdminRoute
+  '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/deals': typeof AppDealsRoute
+  '/_app/inbox': typeof AppInboxRoute
+  '/_app/settings': typeof AppSettingsRoute
+  '/_app/team': typeof AppTeamRoute
+  '/_app/companies/$companyId': typeof AppCompaniesCompanyIdRoute
+  '/_app/contacts/$contactId': typeof AppContactsContactIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/_app/companies/': typeof AppCompaniesIndexRoute
+  '/_app/contacts/': typeof AppContactsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/healthz'
+    | '/login'
+    | '/activities'
+    | '/admin'
     | '/dashboard'
+    | '/deals'
     | '/inbox'
     | '/settings'
     | '/team'
-    | '/calendar'
-    | '/reports'
     | '/companies/$companyId'
     | '/contacts/$contactId'
-    | '/deals/pipeline'
-    | '/activities/'
+    | '/api/auth/$'
     | '/companies/'
     | '/contacts/'
-    | '/deals/'
-    | '/leads/new'
-    | '/leads/pipeline'
-    | '/leads/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/healthz'
+    | '/login'
+    | '/activities'
+    | '/admin'
     | '/dashboard'
+    | '/deals'
     | '/inbox'
     | '/settings'
     | '/team'
-    | '/calendar'
-    | '/reports'
     | '/companies/$companyId'
     | '/contacts/$contactId'
-    | '/deals/pipeline'
-    | '/activities'
+    | '/api/auth/$'
     | '/companies'
     | '/contacts'
-    | '/deals'
-    | '/leads/new'
-    | '/leads/pipeline'
-    | '/leads'
   id:
     | '__root__'
     | '/'
-    | '/_admin'
-    | '/dashboard'
-    | '/inbox'
-    | '/settings'
-    | '/team'
-    | '/_admin/calendar'
-    | '/_admin/reports'
-    | '/companies/$companyId'
-    | '/contacts/$contactId'
-    | '/deals/pipeline'
-    | '/activities/'
-    | '/companies/'
-    | '/contacts/'
-    | '/deals/'
-    | '/_admin/leads/new'
-    | '/_admin/leads/pipeline'
-    | '/_admin/leads/'
+    | '/_app'
+    | '/healthz'
+    | '/login'
+    | '/_app/activities'
+    | '/_app/admin'
+    | '/_app/dashboard'
+    | '/_app/deals'
+    | '/_app/inbox'
+    | '/_app/settings'
+    | '/_app/team'
+    | '/_app/companies/$companyId'
+    | '/_app/contacts/$contactId'
+    | '/api/auth/$'
+    | '/_app/companies/'
+    | '/_app/contacts/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AdminRoute: typeof AdminRouteWithChildren
-  DashboardRoute: typeof DashboardRoute
-  InboxRoute: typeof InboxRoute
-  SettingsRoute: typeof SettingsRoute
-  TeamRoute: typeof TeamRoute
-  CompaniesCompanyIdRoute: typeof CompaniesCompanyIdRoute
-  ContactsContactIdRoute: typeof ContactsContactIdRoute
-  DealsPipelineRoute: typeof DealsPipelineRoute
-  ActivitiesIndexRoute: typeof ActivitiesIndexRoute
-  CompaniesIndexRoute: typeof CompaniesIndexRoute
-  ContactsIndexRoute: typeof ContactsIndexRoute
-  DealsIndexRoute: typeof DealsIndexRoute
+  AppRoute: typeof AppRouteWithChildren
+  HealthzRoute: typeof HealthzRoute
+  LoginRoute: typeof LoginRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -263,160 +231,150 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_admin': {
-      id: '/_admin'
+    '/_app': {
+      id: '/_app'
       path: ''
       fullPath: '/'
-      preLoaderRoute: typeof AdminRouteImport
+      preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/dashboard': {
-      id: '/dashboard'
+    '/healthz': {
+      id: '/healthz'
+      path: '/healthz'
+      fullPath: '/healthz'
+      preLoaderRoute: typeof HealthzRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/activities': {
+      id: '/_app/activities'
+      path: '/activities'
+      fullPath: '/activities'
+      preLoaderRoute: typeof AppActivitiesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin': {
+      id: '/_app/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AppAdminRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/dashboard': {
+      id: '/_app/dashboard'
       path: '/dashboard'
       fullPath: '/dashboard'
-      preLoaderRoute: typeof DashboardRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/inbox': {
-      id: '/inbox'
+    '/_app/deals': {
+      id: '/_app/deals'
+      path: '/deals'
+      fullPath: '/deals'
+      preLoaderRoute: typeof AppDealsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox': {
+      id: '/_app/inbox'
       path: '/inbox'
       fullPath: '/inbox'
-      preLoaderRoute: typeof InboxRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppInboxRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/settings': {
-      id: '/settings'
+    '/_app/settings': {
+      id: '/_app/settings'
       path: '/settings'
       fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/team': {
-      id: '/team'
+    '/_app/team': {
+      id: '/_app/team'
       path: '/team'
       fullPath: '/team'
-      preLoaderRoute: typeof TeamRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppTeamRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/_admin/calendar': {
-      id: '/_admin/calendar'
-      path: '/calendar'
-      fullPath: '/calendar'
-      preLoaderRoute: typeof AdminCalendarRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/reports': {
-      id: '/_admin/reports'
-      path: '/reports'
-      fullPath: '/reports'
-      preLoaderRoute: typeof AdminReportsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/activities/': {
-      id: '/activities/'
-      path: '/activities'
-      fullPath: '/activities/'
-      preLoaderRoute: typeof ActivitiesIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/companies/': {
-      id: '/companies/'
+    '/_app/companies/': {
+      id: '/_app/companies/'
       path: '/companies'
       fullPath: '/companies/'
-      preLoaderRoute: typeof CompaniesIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppCompaniesIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/companies/$companyId': {
-      id: '/companies/$companyId'
+    '/_app/companies/$companyId': {
+      id: '/_app/companies/$companyId'
       path: '/companies/$companyId'
       fullPath: '/companies/$companyId'
-      preLoaderRoute: typeof CompaniesCompanyIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppCompaniesCompanyIdRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/contacts/': {
-      id: '/contacts/'
+    '/_app/contacts/': {
+      id: '/_app/contacts/'
       path: '/contacts'
       fullPath: '/contacts/'
-      preLoaderRoute: typeof ContactsIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppContactsIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/contacts/$contactId': {
-      id: '/contacts/$contactId'
+    '/_app/contacts/$contactId': {
+      id: '/_app/contacts/$contactId'
       path: '/contacts/$contactId'
       fullPath: '/contacts/$contactId'
-      preLoaderRoute: typeof ContactsContactIdRouteImport
+      preLoaderRoute: typeof AppContactsContactIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/deals/': {
-      id: '/deals/'
-      path: '/deals'
-      fullPath: '/deals/'
-      preLoaderRoute: typeof DealsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/deals/pipeline': {
-      id: '/deals/pipeline'
-      path: '/deals/pipeline'
-      fullPath: '/deals/pipeline'
-      preLoaderRoute: typeof DealsPipelineRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_admin/leads/': {
-      id: '/_admin/leads/'
-      path: '/leads'
-      fullPath: '/leads/'
-      preLoaderRoute: typeof AdminLeadsIndexRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/leads/new': {
-      id: '/_admin/leads/new'
-      path: '/leads/new'
-      fullPath: '/leads/new'
-      preLoaderRoute: typeof AdminLeadsNewRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/leads/pipeline': {
-      id: '/_admin/leads/pipeline'
-      path: '/leads/pipeline'
-      fullPath: '/leads/pipeline'
-      preLoaderRoute: typeof AdminLeadsPipelineRouteImport
-      parentRoute: typeof AdminRoute
     }
   }
 }
 
-interface AdminRouteChildren {
-  AdminCalendarRoute: typeof AdminCalendarRoute
-  AdminReportsRoute: typeof AdminReportsRoute
-  AdminLeadsNewRoute: typeof AdminLeadsNewRoute
-  AdminLeadsPipelineRoute: typeof AdminLeadsPipelineRoute
-  AdminLeadsIndexRoute: typeof AdminLeadsIndexRoute
+interface AppRouteChildren {
+  AppActivitiesRoute: typeof AppActivitiesRoute
+  AppAdminRoute: typeof AppAdminRoute
+  AppDashboardRoute: typeof AppDashboardRoute
+  AppDealsRoute: typeof AppDealsRoute
+  AppInboxRoute: typeof AppInboxRoute
+  AppSettingsRoute: typeof AppSettingsRoute
+  AppTeamRoute: typeof AppTeamRoute
+  AppCompaniesCompanyIdRoute: typeof AppCompaniesCompanyIdRoute
+  AppContactsContactIdRoute: typeof AppContactsContactIdRoute
+  AppCompaniesIndexRoute: typeof AppCompaniesIndexRoute
+  AppContactsIndexRoute: typeof AppContactsIndexRoute
 }
 
-const AdminRouteChildren: AdminRouteChildren = {
-  AdminCalendarRoute: AdminCalendarRoute,
-  AdminReportsRoute: AdminReportsRoute,
-  AdminLeadsNewRoute: AdminLeadsNewRoute,
-  AdminLeadsPipelineRoute: AdminLeadsPipelineRoute,
-  AdminLeadsIndexRoute: AdminLeadsIndexRoute,
+const AppRouteChildren: AppRouteChildren = {
+  AppActivitiesRoute: AppActivitiesRoute,
+  AppAdminRoute: AppAdminRoute,
+  AppDashboardRoute: AppDashboardRoute,
+  AppDealsRoute: AppDealsRoute,
+  AppInboxRoute: AppInboxRoute,
+  AppSettingsRoute: AppSettingsRoute,
+  AppTeamRoute: AppTeamRoute,
+  AppCompaniesCompanyIdRoute: AppCompaniesCompanyIdRoute,
+  AppContactsContactIdRoute: AppContactsContactIdRoute,
+  AppCompaniesIndexRoute: AppCompaniesIndexRoute,
+  AppContactsIndexRoute: AppContactsIndexRoute,
 }
 
-const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AdminRoute: AdminRouteWithChildren,
-  DashboardRoute: DashboardRoute,
-  InboxRoute: InboxRoute,
-  SettingsRoute: SettingsRoute,
-  TeamRoute: TeamRoute,
-  CompaniesCompanyIdRoute: CompaniesCompanyIdRoute,
-  ContactsContactIdRoute: ContactsContactIdRoute,
-  DealsPipelineRoute: DealsPipelineRoute,
-  ActivitiesIndexRoute: ActivitiesIndexRoute,
-  CompaniesIndexRoute: CompaniesIndexRoute,
-  ContactsIndexRoute: ContactsIndexRoute,
-  DealsIndexRoute: DealsIndexRoute,
+  AppRoute: AppRouteWithChildren,
+  HealthzRoute: HealthzRoute,
+  LoginRoute: LoginRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

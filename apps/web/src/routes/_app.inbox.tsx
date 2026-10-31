@@ -1,0 +1,276 @@
+import { useEffect, useState  } from "react"
+import type {FormEvent} from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { CheckCheckIcon, PlusIcon, RotateCcwIcon, SendIcon } from "lucide-react"
+import { z } from "zod"
+import { Button } from "@workspace/ui/components/button"
+import { Input } from "@workspace/ui/components/input"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@workspace/ui/components/sheet"
+import { Textarea } from "@workspace/ui/components/textarea"
+import { EmptyState, Field, PageHeader, Pill, SelectNative, useAction } from "@/components/crm/kit"
+import { formatDateTime, fullName } from "@/lib/format"
+import {
+  CONVERSATION_CHANNELS,
+  CONVERSATION_PRIORITIES,
+  createConversation,
+  getConversation,
+  listConversations,
+  postMessage,
+  updateConversation,
+} from "@/server/inbox"
+import { listContacts } from "@/server/contacts"
+import { listMembers } from "@/server/team"
+
+const PRIORITY_LABEL = { low: "Basse", normal: "Normale", high: "Haute" } as const
+
+export const Route = createFileRoute("/_app/inbox")({
+  validateSearch: z.object({ statut: z.enum(["open", "resolved"]).optional(), id: z.string().optional() }),
+  loaderDeps: ({ search }) => ({ statut: search.statut, id: search.id }),
+  loader: async ({ deps }) => {
+    const [conversations, contacts, members] = await Promise.all([
+      listConversations({ data: { status: deps.statut } }),
+      listContacts({}),
+      listMembers(),
+    ])
+    const selectedId = deps.id ?? conversations[0]?.id
+    const detail = selectedId ? await getConversation({ data: { id: selectedId } }).catch(() => null) : null
+    return { conversations, detail, contacts: contacts.map((c) => ({ id: c.id, name: fullName(c) })), members }
+  },
+  component: InboxPage,
+})
+
+function InboxPage() {
+  const { conversations, detail, contacts, members } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const [creating, setCreating] = useState(false)
+  const [reply, setReply] = useState("")
+  const { run, busy } = useAction()
+  const conv = detail?.conversation
+
+  const send = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!conv || !reply.trim()) return
+    const ok = await run(() => postMessage({ data: { conversationId: conv.id, content: reply } }))
+    if (ok) setReply("")
+  }
+
+  return (
+    <div className="grid gap-4">
+      <PageHeader
+        title="Inbox"
+        description="Journal des échanges avec vos contacts et notes d'équipe. Les canaux externes (e-mail, WhatsApp) ne sont pas connectés : vous consignez ici les échanges."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon /> Nouvelle conversation
+          </Button>
+        }
+      />
+
+      <div className="flex gap-1">
+        {([undefined, "open", "resolved"] as const).map((s) => (
+          <Button
+            key={s ?? "all"}
+            variant={search.statut === s ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => void navigate({ search: { statut: s } })}
+          >
+            {s === "open" ? "Ouvertes" : s === "resolved" ? "Résolues" : "Toutes"}
+          </Button>
+        ))}
+      </div>
+
+      {conversations.length === 0 ? (
+        <EmptyState title="Aucune conversation" hint="Démarrez une conversation pour consigner un échange avec un contact." />
+      ) : (
+        <div className="grid min-h-96 gap-4 lg:grid-cols-[320px_1fr]">
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+            {conversations.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => void navigate({ search: (s) => ({ ...s, id: c.id }) })}
+                  className={`grid w-full gap-0.5 px-4 py-3 text-left text-sm hover:bg-muted/50 ${conv?.id === c.id ? "bg-muted" : ""}`}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium">{c.subject}</span>
+                    {c.status === "resolved" && <Pill tone="green">Résolue</Pill>}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {[c.contactName, c.channel].filter(Boolean).join(" · ")}
+                  </span>
+                  {c.lastMessage && <span className="truncate text-xs text-muted-foreground">{c.lastMessage}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          {detail && conv ? (
+            <section className="flex min-h-0 flex-col rounded-xl border bg-card">
+              <header className="flex flex-wrap items-center gap-2 border-b p-3">
+                <h2 className="mr-auto font-medium">{conv.subject}</h2>
+                <SelectNative
+                  ariaLabel="Priorité"
+                  className="w-32"
+                  value={conv.priority}
+                  options={CONVERSATION_PRIORITIES.map((p) => ({ value: p, label: `Priorité ${PRIORITY_LABEL[p].toLowerCase()}` }))}
+                  onChange={(v) =>
+                    run(() => updateConversation({ data: { id: conv.id, priority: v as keyof typeof PRIORITY_LABEL } }))
+                  }
+                />
+                <SelectNative
+                  ariaLabel="Assigné à"
+                  className="w-40"
+                  value={conv.assignedTo ?? ""}
+                  placeholder="Non assignée"
+                  options={members.map((m) => ({ value: m.userId, label: m.name }))}
+                  onChange={(v) => run(() => updateConversation({ data: { id: conv.id, assignedTo: v || null } }))}
+                />
+                {conv.status === "open" ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => run(() => updateConversation({ data: { id: conv.id, status: "resolved" } }), "Conversation résolue")}
+                  >
+                    <CheckCheckIcon /> Résoudre
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => run(() => updateConversation({ data: { id: conv.id, status: "open" } }), "Conversation rouverte")}
+                  >
+                    <RotateCcwIcon /> Rouvrir
+                  </Button>
+                )}
+              </header>
+              <div className="flex-1 space-y-3 overflow-y-auto p-4">
+                {detail.messages.map((m) => (
+                  <div key={m.id} className="rounded-lg bg-muted/50 p-3 text-sm">
+                    <p className="mb-1 text-xs text-muted-foreground">
+                      {m.authorName || "—"} · {formatDateTime(m.createdAt)}
+                    </p>
+                    <p className="whitespace-pre-wrap">{m.content}</p>
+                  </div>
+                ))}
+              </div>
+              <form onSubmit={send} className="flex gap-2 border-t p-3">
+                <Textarea
+                  aria-label="Votre message"
+                  rows={2}
+                  value={reply}
+                  placeholder="Écrire un message ou une note…"
+                  onChange={(e) => setReply(e.target.value)}
+                />
+                <Button type="submit" disabled={busy || !reply.trim()} aria-label="Envoyer">
+                  <SendIcon /> Envoyer
+                </Button>
+              </form>
+            </section>
+          ) : (
+            <EmptyState title="Sélectionnez une conversation" />
+          )}
+        </div>
+      )}
+
+      <NewConversationSheet
+        open={creating}
+        onOpenChange={setCreating}
+        contacts={contacts}
+        onCreated={(id) => void navigate({ search: (s) => ({ ...s, id }) })}
+      />
+    </div>
+  )
+}
+
+const BLANK_CONVERSATION = { subject: "", channel: "Interne", contactId: "", content: "" }
+
+function NewConversationSheet({
+  open,
+  onOpenChange,
+  contacts,
+  onCreated,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  contacts: { id: string; name: string }[]
+  onCreated: (id: string) => void
+}) {
+  const [form, setForm] = useState(BLANK_CONVERSATION)
+  const { run, busy } = useAction()
+  useEffect(() => {
+    if (open) setForm(BLANK_CONVERSATION)
+  }, [open])
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    let id = ""
+    const ok = await run(async () => {
+      const res = await createConversation({
+        data: {
+          subject: form.subject,
+          channel: form.channel as (typeof CONVERSATION_CHANNELS)[number],
+          contactId: form.contactId || null,
+          content: form.content,
+        },
+      })
+      id = res.id
+    }, "Conversation créée")
+    if (ok) {
+      onOpenChange(false)
+      onCreated(id)
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent>
+        <form onSubmit={submit} className="flex h-full flex-col">
+          <SheetHeader>
+            <SheetTitle>Nouvelle conversation</SheetTitle>
+            <SheetDescription>Consignez un échange ou une note liée à un contact.</SheetDescription>
+          </SheetHeader>
+          <div className="grid flex-1 content-start gap-4 overflow-y-auto px-4">
+            <Field label="Objet *" htmlFor="i-subject">
+              <Input id="i-subject" required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} />
+            </Field>
+            <Field label="Canal" htmlFor="i-channel">
+              <SelectNative
+                id="i-channel"
+                value={form.channel}
+                onChange={(v) => setForm({ ...form, channel: v })}
+                options={CONVERSATION_CHANNELS.map((c) => ({ value: c, label: c }))}
+              />
+            </Field>
+            <Field label="Contact" htmlFor="i-contact">
+              <SelectNative
+                id="i-contact"
+                value={form.contactId}
+                onChange={(v) => setForm({ ...form, contactId: v })}
+                placeholder="Aucun"
+                options={contacts.map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </Field>
+            <Field label="Premier message *" htmlFor="i-content">
+              <Textarea id="i-content" required rows={5} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} />
+            </Field>
+          </div>
+          <SheetFooter>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Création…" : "Créer la conversation"}
+            </Button>
+          </SheetFooter>
+        </form>
+      </SheetContent>
+    </Sheet>
+  )
+}

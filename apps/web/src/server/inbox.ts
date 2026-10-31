@@ -1,45 +1,16 @@
-import { createServerFn } from '@tanstack/react-start'
-import { db } from '@/db'
-import { conversation, message, contact } from '@/db/schema'
-import { eq, and, desc } from 'drizzle-orm'
-import { ensureOrg } from '@/lib/org'
-import { z } from 'zod'
+import { createServerFn } from "@tanstack/react-start"
+import { and, asc, desc, eq, sql } from "drizzle-orm"
+import { z } from "zod"
+import { db } from "@/db"
+import { contact, conversation, member, message, user } from "@/db/schema"
+import { authed } from "./session"
+import { newId } from "./util"
 
-function generateId(prefix: string) {
-  return prefix + '_' + Math.random().toString(36).substring(2, 11)
-}
+export const CONVERSATION_STATUSES = ["open", "resolved"] as const
+export const CONVERSATION_PRIORITIES = ["low", "normal", "high"] as const
+export const CONVERSATION_CHANNELS = ["Interne", "Téléphone", "E-mail", "WhatsApp", "Autre"] as const
 
-const getConversationsSchema = z.object({}).optional()
-
-const idSchema = z.object({ id: z.string().min(1) })
-
-const createConversationSchema = z.object({
-  subject: z.string().min(1, 'Le sujet est requis'),
-  channel: z.string().optional(),
-  priority: z.string().optional(),
-  contactId: z.string().nullable().optional(),
-})
-
-const sendMessageSchema = z.object({
-  conversationId: z.string().min(1),
-  content: z.string().min(1, 'Le message est requis'),
-  sender: z.string().optional(),
-})
-
-const updateConversationSchema = z.object({
-  id: z.string().min(1),
-  status: z.string().optional(),
-  priority: z.string().optional(),
-  assignedTo: z.string().nullable().optional(),
-})
-
-export type MessageRow = {
-  id: string
-  conversationId: string
-  content: string
-  sender: string
-  createdAt: Date
-}
+const CONVERSATION_ID = sql.raw('"conversation"."id"')
 
 export type ConversationRow = {
   id: string
@@ -47,149 +18,152 @@ export type ConversationRow = {
   channel: string
   status: string
   priority: string
+  contactName: string | null
   assignedTo: string | null
-  contactId: string | null
-  contactName: string
-  createdAt: Date
+  assigneeName: string | null
   updatedAt: Date
-  messages: MessageRow[]
+  lastMessage: string | null
 }
 
-export const getConversations = createServerFn({ method: 'GET' })
-  .validator((d: unknown) => getConversationsSchema.parse(d))
-  .handler(async (): Promise<ConversationRow[]> => {
-    try {
-      const org = await ensureOrg()
-      const convs = await db.select().from(conversation).where(and(eq(conversation.organizationId, org.id), eq(conversation.archived, false))).orderBy(desc(conversation.updatedAt))
-      const contactIds = Array.from(new Set(convs.map((c) => c.contactId).filter(Boolean) as string[]))
-      const contactMap = new Map<string, string>()
-      if (contactIds.length > 0) {
-        const cs = await db.select().from(contact).where(eq(contact.organizationId, org.id))
-        for (const c of cs) if (contactIds.includes(c.id)) contactMap.set(c.id, `${c.firstName} ${c.lastName}`.trim())
-      }
-      const result: ConversationRow[] = []
-      for (const conv of convs) {
-        const msgs = await db.select().from(message).where(eq(message.conversationId, conv.id)).orderBy(message.createdAt)
-        result.push({
-          id: conv.id,
-          subject: conv.subject,
-          channel: conv.channel,
-          status: conv.status,
-          priority: conv.priority,
-          assignedTo: conv.assignedTo,
-          contactId: conv.contactId,
-          contactName: conv.contactId ? contactMap.get(conv.contactId) || '' : '',
-          createdAt: conv.createdAt,
-          updatedAt: conv.updatedAt,
-          messages: msgs.map((m) => ({
-            id: m.id,
-            conversationId: m.conversationId,
-            content: m.content,
-            sender: m.sender,
-            createdAt: m.createdAt,
-          })),
-        })
-      }
-      return result
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Erreur lors du chargement des conversations'
-      throw new Error(msg)
-    }
+export const listConversations = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ status: z.enum(CONVERSATION_STATUSES).optional() }).optional())
+  .handler(async ({ data, context }): Promise<ConversationRow[]> => {
+    const where = [eq(conversation.organizationId, context.session.organizationId)]
+    if (data?.status) where.push(eq(conversation.status, data.status))
+    const rows = await db
+      .select({
+        id: conversation.id,
+        subject: conversation.subject,
+        channel: conversation.channel,
+        status: conversation.status,
+        priority: conversation.priority,
+        firstName: contact.firstName,
+        lastName: contact.lastName,
+        assignedTo: conversation.assignedTo,
+        assigneeName: user.name,
+        updatedAt: conversation.updatedAt,
+        lastMessage: sql<string | null>`(select m.content from message m where m.conversation_id = ${CONVERSATION_ID} order by m.created_at desc limit 1)`,
+      })
+      .from(conversation)
+      .leftJoin(contact, eq(contact.id, conversation.contactId))
+      .leftJoin(user, eq(user.id, conversation.assignedTo))
+      .where(and(...where))
+      .orderBy(desc(conversation.updatedAt))
+    return rows.map((r) => ({
+      id: r.id,
+      subject: r.subject,
+      channel: r.channel,
+      status: r.status,
+      priority: r.priority,
+      contactName: r.firstName ? `${r.firstName} ${r.lastName ?? ""}`.trim() : null,
+      assignedTo: r.assignedTo,
+      assigneeName: r.assigneeName,
+      updatedAt: r.updatedAt,
+      lastMessage: r.lastMessage,
+    }))
   })
 
-export const createConversation = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => createConversationSchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const org = await ensureOrg()
-      const [row] = await db.insert(conversation).values({
-        id: generateId('conv'),
-        organizationId: org.id,
-        subject: data.subject.trim(),
-        channel: data.channel || 'WhatsApp',
-        priority: data.priority || 'normal',
-        contactId: data.contactId || null,
-      }).returning()
-      return { id: row.id, subject: row.subject }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de la création de la conversation"
-      throw new Error(msg)
-    }
+export const getConversation = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    const [conv] = await db
+      .select()
+      .from(conversation)
+      .where(and(eq(conversation.id, data.id), eq(conversation.organizationId, context.session.organizationId)))
+      .limit(1)
+    if (!conv) throw new Error("Conversation introuvable")
+    const messages = await db
+      .select({ id: message.id, content: message.content, authorName: message.authorName, createdAt: message.createdAt })
+      .from(message)
+      .where(eq(message.conversationId, conv.id))
+      .orderBy(asc(message.createdAt))
+    return { conversation: conv, messages }
   })
 
-export const sendMessage = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => sendMessageSchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const [row] = await db.insert(message).values({
-        id: generateId('msg'),
-        conversationId: data.conversationId,
-        content: data.content.trim(),
-        sender: data.sender || 'agent',
-      }).returning()
-      await db.update(conversation).set({ updatedAt: new Date() }).where(eq(conversation.id, data.conversationId))
-      return { id: row.id, content: row.content }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de l'envoi du message"
-      throw new Error(msg)
+const createInput = z.object({
+  subject: z.string().trim().min(1, "L'objet est requis").max(200),
+  channel: z.enum(CONVERSATION_CHANNELS).default("Interne"),
+  contactId: z.string().nullish().transform((v) => v || null),
+  content: z.string().trim().min(1, "Le message est requis").max(5000),
+})
+
+export const createConversation = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(createInput)
+  .handler(async ({ data, context }) => {
+    const { organizationId, userId, name } = context.session
+    if (data.contactId) {
+      const [c] = await db
+        .select({ id: contact.id })
+        .from(contact)
+        .where(and(eq(contact.id, data.contactId), eq(contact.organizationId, organizationId)))
+        .limit(1)
+      if (!c) throw new Error("Contact invalide")
     }
+    const id = newId()
+    await db.transaction(async (tx) => {
+      await tx.insert(conversation).values({
+        id,
+        organizationId,
+        contactId: data.contactId,
+        channel: data.channel,
+        subject: data.subject,
+        assignedTo: userId,
+      })
+      await tx.insert(message).values({ id: newId(), conversationId: id, content: data.content, authorId: userId, authorName: name })
+    })
+    return { id }
   })
 
-export const updateConversation = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => updateConversationSchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const org = await ensureOrg()
-      const updates: Record<string, unknown> = { updatedAt: new Date() }
-      if (data.status !== undefined) updates.status = data.status
-      if (data.priority !== undefined) updates.priority = data.priority
-      if (data.assignedTo !== undefined) updates.assignedTo = data.assignedTo
-      const updated = await db.update(conversation).set(updates).where(and(eq(conversation.id, data.id), eq(conversation.organizationId, org.id))).returning()
-      if (updated.length === 0) throw new Error('Conversation introuvable')
-      return { id: updated[0].id, status: updated[0].status }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de la mise à jour de la conversation"
-      throw new Error(msg)
-    }
+export const postMessage = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ conversationId: z.string().min(1), content: z.string().trim().min(1, "Le message est vide").max(5000) }))
+  .handler(async ({ data, context }) => {
+    const { organizationId, userId, name } = context.session
+    const [conv] = await db
+      .select({ id: conversation.id })
+      .from(conversation)
+      .where(and(eq(conversation.id, data.conversationId), eq(conversation.organizationId, organizationId)))
+      .limit(1)
+    if (!conv) throw new Error("Conversation introuvable")
+    await db.transaction(async (tx) => {
+      await tx.insert(message).values({ id: newId(), conversationId: conv.id, content: data.content, authorId: userId, authorName: name })
+      await tx.update(conversation).set({ updatedAt: new Date(), status: "open" }).where(eq(conversation.id, conv.id))
+    })
+    return { ok: true }
   })
 
-export const resolveConversation = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => idSchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const org = await ensureOrg()
-      const updated = await db.update(conversation).set({ status: 'resolved', updatedAt: new Date() }).where(and(eq(conversation.id, data.id), eq(conversation.organizationId, org.id))).returning()
-      if (updated.length === 0) throw new Error('Conversation introuvable')
-      return { id: updated[0].id, status: updated[0].status }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de la résolution"
-      throw new Error(msg)
-    }
-  })
+const updateInput = z.object({
+  id: z.string().min(1),
+  status: z.enum(CONVERSATION_STATUSES).optional(),
+  priority: z.enum(CONVERSATION_PRIORITIES).optional(),
+  assignedTo: z.string().nullable().optional(),
+})
 
-export const reopenConversation = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => idSchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const org = await ensureOrg()
-      const updated = await db.update(conversation).set({ status: 'open', updatedAt: new Date() }).where(and(eq(conversation.id, data.id), eq(conversation.organizationId, org.id))).returning()
-      if (updated.length === 0) throw new Error('Conversation introuvable')
-      return { id: updated[0].id, status: updated[0].status }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de la réouverture"
-      throw new Error(msg)
+export const updateConversation = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(updateInput)
+  .handler(async ({ data, context }) => {
+    const orgId = context.session.organizationId
+    if (data.assignedTo) {
+      const [m] = await db
+        .select({ id: member.id })
+        .from(member)
+        .where(and(eq(member.userId, data.assignedTo), eq(member.organizationId, orgId)))
+        .limit(1)
+      if (!m) throw new Error("Membre invalide")
     }
-  })
-
-export const archiveConversation = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => idSchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const org = await ensureOrg()
-      await db.update(conversation).set({ archived: true, updatedAt: new Date() }).where(and(eq(conversation.id, data.id), eq(conversation.organizationId, org.id)))
-      return { success: true }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de l'archivage"
-      throw new Error(msg)
-    }
+    const set: Partial<typeof conversation.$inferInsert> = { updatedAt: new Date() }
+    if (data.status) set.status = data.status
+    if (data.priority) set.priority = data.priority
+    if (data.assignedTo !== undefined) set.assignedTo = data.assignedTo
+    const updated = await db
+      .update(conversation)
+      .set(set)
+      .where(and(eq(conversation.id, data.id), eq(conversation.organizationId, orgId)))
+      .returning({ id: conversation.id })
+    if (updated.length === 0) throw new Error("Conversation introuvable")
+    return { ok: true }
   })

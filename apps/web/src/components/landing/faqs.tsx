@@ -16,32 +16,32 @@ const faqs = [
   {
     question: "Qu'est-ce que Flowproodz ?",
     answer:
-      "Flowproodz est un CRM conversationnel B2B pour suivre vos clients, vos opportunités et les échanges de votre équipe. Il centralise contacts, entreprises, opportunités, activités et conversations sur une seule interface.",
+      "Un CRM pour piloter vos relations clients : contacts, entreprises, opportunités, activités et échanges d'équipe au même endroit, avec un tableau de bord qui indique où agir.",
   },
   {
-    question: "Cette démo fonctionne-t-elle sans backend ?",
+    question: "Mes données sont-elles séparées de celles des autres entreprises ?",
     answer:
-      "Oui. La démo tourne entièrement dans votre navigateur : les données sont stockées localement (localStorage) et restaurées au rechargement. Aucun serveur, base de données ou API n’est requis pour l’essayer.",
+      "Oui. Chaque espace est cloisonné : vos collaborateurs voient vos données, et personne d'autre. L'accès se fait par compte personnel avec mot de passe.",
   },
   {
-    question: "Puis-je réinitialiser la démo ?",
+    question: "Puis-je travailler à plusieurs ?",
     answer:
-      "Oui. Depuis Paramètres, le bouton « Réinitialiser la démo » restaure les données de départ fictives. Cette action est irréversible pour la session en cours.",
+      "Oui. Le propriétaire de l'espace ajoute ses collègues depuis la page Équipe, leur communique un mot de passe provisoire, et peut le réinitialiser ou retirer un accès à tout moment.",
   },
   {
-    question: "Les canaux WhatsApp et e-mail sont-ils connectés ?",
+    question: "WhatsApp et l'e-mail sont-ils connectés ?",
     answer:
-      "Non. En démo, WhatsApp et e-mail ne sont pas encore connectés. Les conversations sont simulées localement pour illustrer le flux de travail.",
+      "Pas encore. L'Inbox sert aujourd'hui à consigner et suivre les échanges avec vos contacts. La connexion à WhatsApp et à l'e-mail, ainsi que l'assistance par IA avec validation humaine, sont prévues.",
   },
   {
-    question: "Quels modules sont disponibles ?",
+    question: "Où sont stockées mes données ?",
     answer:
-      "Dashboard, Inbox, Contacts, Entreprises, Opportunités (pipeline), Activités, Équipe et Paramètres (espace, apparence, notifications, données démo, canaux et IA).",
+      "Dans une base PostgreSQL hébergée avec l'application. Des sauvegardes régulières font partie de la mise en service.",
   },
   {
-    question: "Flowproodz est-il un produit à acheter ?",
+    question: "Comment démarrer ?",
     answer:
-      "Non. Il s’agit d’une démonstration locale du service Flowproodz. Les données sont fictives et ne concernent aucun client réel.",
+      "Créez votre espace, ajoutez vos premières entreprises et contacts, puis créez une opportunité. Le tableau de bord se remplit automatiquement.",
   },
 ]
 
@@ -50,9 +50,9 @@ export function Faqs() {
     <Section id="faqs" className="border-t py-20 sm:py-24">
       <Reveal>
         <SectionHeading
-          eyebrow="FAQS"
-          title="Questions & Réponses"
-          description="Tout ce qu’il faut savoir sur Flowproodz et la démo locale."
+          eyebrow="Questions fréquentes"
+          title="Vos questions, nos réponses."
+          description="Les réponses aux questions les plus fréquentes."
         />
       </Reveal>
 

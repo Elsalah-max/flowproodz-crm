@@ -1,0 +1,33 @@
+# Déploiement : docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: flowproodz
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
+      POSTGRES_DB: flowproodz
+    volumes:
+      - flowproodz-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flowproodz -d flowproodz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://flowproodz:${POSTGRES_PASSWORD}@db:5432/flowproodz
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL requis (URL publique https)}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET requis (32+ caractères)}
+      ALLOW_PUBLIC_SIGNUP: ${ALLOW_PUBLIC_SIGNUP:-false}
+    ports:
+      - "${PORT:-3000}:3000"
+
+volumes:
+  flowproodz-pgdata:

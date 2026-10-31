@@ -1,0 +1,43 @@
+import { z } from "zod"
+
+export const newId = () => crypto.randomUUID()
+
+export function slugify(value: string) {
+  return (
+    value
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "espace"
+  )
+}
+
+/** Échappe % et _ pour un ILIKE littéral. */
+export function likePattern(term: string) {
+  return `%${term.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+}
+
+/** Chaîne facultative : vide => null. */
+export const optText = (max = 200) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => (v ? v : null))
+
+export const idInput = z.object({ id: z.string().min(1) })
+
+export const DEAL_STAGES = ["Prospect", "Qualification", "Proposition", "Négociation", "Gagnée", "Perdue"] as const
+export type DealStage = (typeof DEAL_STAGES)[number]
+
+export const STAGE_PROBABILITY: Record<DealStage, number> = {
+  Prospect: 10,
+  Qualification: 25,
+  Proposition: 50,
+  Négociation: 75,
+  Gagnée: 100,
+  Perdue: 0,
+}

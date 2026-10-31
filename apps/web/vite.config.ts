@@ -1,22 +1,20 @@
-import { defineConfig } from "vite"
-import { devtools } from "@tanstack/devtools-vite"
+import { defineConfig, loadEnv } from "vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import viteReact from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 
-const config = defineConfig({
-  base: "/",
-  resolve: { tsconfigPaths: true },
-  plugins: [
-  devtools(),
-  tailwindcss(),
-  tanstackStart({
-    spa: {
-      enabled: true,
-    },
-  }),
-  viteReact(),
-],
-})
+export default defineConfig(({ mode }) => {
+  // Les variables serveur (DATABASE_URL, secrets) ne sont pas exposées au navigateur :
+  // on les charge dans process.env pour le dev. En production, elles viennent de l'environnement.
+  const env = loadEnv(mode, process.cwd(), "")
+  for (const [key, value] of Object.entries(env)) {
+    if (process.env[key] === undefined) process.env[key] = value
+  }
 
-export default config
+  return {
+    base: "/",
+    resolve: { tsconfigPaths: true },
+    server: { port: 4002 },
+    plugins: [tailwindcss(), tanstackStart(), viteReact()],
+  }
+})

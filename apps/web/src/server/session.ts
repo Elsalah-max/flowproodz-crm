@@ -1,0 +1,158 @@
+import { createMiddleware, createServerFn } from "@tanstack/react-start"
+import { getRequestHeaders } from "@tanstack/react-start/server"
+import { count, eq } from "drizzle-orm"
+import { z } from "zod"
+import { db } from "@/db"
+import { member, organization, user } from "@/db/schema"
+import { auth } from "./auth"
+import { newId, slugify } from "./util"
+
+export type SessionInfo = {
+  userId: string
+  name: string
+  email: string
+  role: "owner" | "member"
+  platformAdmin: boolean
+  organizationId: string
+  organizationName: string
+}
+
+async function loadSession(): Promise<SessionInfo | null> {
+  const s = await auth.api.getSession({ headers: getRequestHeaders() })
+  if (!s) return null
+  const [row] = await db
+    .select({
+      role: member.role,
+      platformAdmin: user.platformAdmin,
+      organizationId: member.organizationId,
+      organizationName: organization.name,
+    })
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(eq(member.userId, s.user.id))
+    .limit(1)
+  if (!row) return null
+  return {
+    userId: s.user.id,
+    name: s.user.name,
+    email: s.user.email,
+    role: row.role === "owner" ? "owner" : "member",
+    platformAdmin: row.platformAdmin,
+    organizationId: row.organizationId,
+    organizationName: row.organizationName,
+  }
+}
+
+/** Middleware : exige une session valide et injecte l'organisation dans le contexte. */
+export const authed = createMiddleware({ type: "function" }).server(async ({ next }) => {
+  const session = await loadSession()
+  if (!session) throw new Error("Session expirée, veuillez vous reconnecter.")
+  return next({ context: { session } })
+})
+
+/** Middleware : réservé à l'administrateur de la plateforme (éditeur du CRM). */
+export const platformAdminOnly = createMiddleware({ type: "function" })
+  .middleware([authed])
+  .server(async ({ next, context }) => {
+    if (!context.session.platformAdmin) throw new Error("Accès réservé à l'administrateur de la plateforme.")
+    return next()
+  })
+
+/** Middleware : réservé au propriétaire de l'organisation. */
+export const ownerOnly = createMiddleware({ type: "function" })
+  .middleware([authed])
+  .server(async ({ next, context }) => {
+    if (context.session.role !== "owner") {
+      throw new Error("Action réservée au propriétaire de l'espace.")
+    }
+    return next()
+  })
+
+export const getSession = createServerFn({ method: "GET" }).handler(async () => loadSession())
+
+const allowPublicSignup = () => process.env.ALLOW_PUBLIC_SIGNUP === "true"
+
+export const getSignupStatus = createServerFn({ method: "GET" }).handler(async () => {
+  const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(user)
+  return { open: total === 0 || allowPublicSignup(), firstUser: total === 0 }
+})
+
+// Limitation simple des tentatives de connexion (mémoire du processus).
+const attempts = new Map<string, { n: number; since: number }>()
+const WINDOW_MS = 15 * 60 * 1000
+const MAX_ATTEMPTS = 10
+
+function throttle(key: string) {
+  const now = Date.now()
+  const entry = attempts.get(key)
+  if (!entry || now - entry.since > WINDOW_MS) {
+    attempts.set(key, { n: 1, since: now })
+    return
+  }
+  entry.n += 1
+  if (entry.n > MAX_ATTEMPTS) {
+    throw new Error("Trop de tentatives. Réessayez dans quelques minutes.")
+  }
+}
+
+const signInSchema = z.object({
+  email: z.string().trim().toLowerCase().email("E-mail invalide"),
+  password: z.string().min(1, "Mot de passe requis"),
+})
+
+export const signIn = createServerFn({ method: "POST" })
+  .validator(signInSchema)
+  .handler(async ({ data }) => {
+    throttle(data.email)
+    try {
+      await auth.api.signInEmail({ body: { email: data.email, password: data.password } })
+    } catch {
+      throw new Error("E-mail ou mot de passe incorrect.")
+    }
+    attempts.delete(data.email)
+    return { ok: true }
+  })
+
+export const signOut = createServerFn({ method: "POST" }).handler(async () => {
+  await auth.api.signOut({ headers: getRequestHeaders() })
+  return { ok: true }
+})
+
+const registerSchema = z.object({
+  name: z.string().trim().min(1, "Nom requis").max(100),
+  email: z.string().trim().toLowerCase().email("E-mail invalide"),
+  password: z.string().min(8, "8 caractères minimum").max(128),
+  organizationName: z.string().trim().min(1, "Nom de l'entreprise requis").max(100),
+})
+
+export const register = createServerFn({ method: "POST" })
+  .validator(registerSchema)
+  .handler(async ({ data }) => {
+    const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(user)
+    if (total > 0 && !allowPublicSignup()) {
+      throw new Error("Les inscriptions sont fermées. Demandez un accès à l'administrateur.")
+    }
+    const exists = await db.select({ id: user.id }).from(user).where(eq(user.email, data.email)).limit(1)
+    if (exists.length > 0) throw new Error("Un compte existe déjà avec cet e-mail.")
+
+    const created = await auth.api.signUpEmail({
+      body: { name: data.name, email: data.email, password: data.password },
+    })
+    const orgId = newId()
+    await db.transaction(async (tx) => {
+      if (total === 0) await tx.update(user).set({ platformAdmin: true }).where(eq(user.id, created.user.id))
+      await tx.insert(organization).values({
+        id: orgId,
+        name: data.organizationName,
+        slug: `${slugify(data.organizationName)}-${orgId.slice(0, 6)}`,
+      })
+      await tx.insert(member).values({
+        id: newId(),
+        organizationId: orgId,
+        userId: created.user.id,
+        role: "owner",
+      })
+    })
+    return { ok: true }
+  })

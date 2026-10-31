@@ -1,99 +1,45 @@
 import {
-  Activity,
   Building2,
   Handshake,
   LayoutDashboard,
-  Plus,
-  Settings,
-  Users,
+  ListChecks,
   Mail,
-  Phone,
+  Settings,
+  ShieldCheck,
+  Users,
+  UsersRound
+  
 } from "lucide-react"
+import type {LucideIcon} from "lucide-react";
 
-export const navigation = [
+export type NavItem = { title: string; url: string; icon: LucideIcon }
+export type NavGroup = { label: string; items: NavItem[] }
+
+export const navigation: NavGroup[] = [
   {
-    label: "Accueil",
-    items: [
-      {
-        title: "Dashboard",
-        url: "/dashboard",
-        icon: LayoutDashboard,
-      },
-    ],
+    label: "Pilotage",
+    items: [{ title: "Tableau de bord", url: "/dashboard", icon: LayoutDashboard }],
   },
-
   {
     label: "CRM",
     items: [
-      {
-        title: "Inbox",
-        url: "/inbox",
-        icon: Mail,
-        items: [
-          { title: "Toutes", url: "/inbox" },
-          { title: "Ouvertes", url: "/inbox?status=Ouvert" },
-          { title: "Non assignées", url: "/inbox?status=Non assigné" },
-          { title: "Résolues", url: "/inbox?status=Résolu" },
-        ],
-      },
-      {
-        title: "Contacts",
-        url: "/contacts",
-        icon: Users,
-      },
-      {
-        title: "Entreprises",
-        url: "/companies",
-        icon: Building2,
-      },
-      {
-        title: "Opportunités",
-        url: "/deals",
-        icon: Handshake,
-        items: [
-          { title: "Toutes", url: "/deals" },
-          { title: "Pipeline", url: "/deals/pipeline" },
-          { title: "Nouvelle opportunité", url: "/deals/new", icon: Plus },
-        ],
-      },
-      {
-        title: "Activités",
-        url: "/activities",
-        icon: Activity,
-        items: [
-          { title: "Toutes", url: "/activities" },
-          { title: "Aujourd'hui", url: "/activities?view=aujourdhui" },
-          { title: "À venir", url: "/activities?view=avenir" },
-          { title: "Terminées", url: "/activities?view=terminees" },
-        ],
-      },
+      { title: "Contacts", url: "/contacts", icon: Users },
+      { title: "Entreprises", url: "/companies", icon: Building2 },
+      { title: "Opportunités", url: "/deals", icon: Handshake },
+      { title: "Activités", url: "/activities", icon: ListChecks },
+      { title: "Inbox", url: "/inbox", icon: Mail },
     ],
   },
-
   {
     label: "Espace",
     items: [
-      {
-        title: "Équipe",
-        url: "/team",
-        icon: Users,
-      },
-      {
-        title: "Paramètres",
-        url: "/settings",
-        icon: Settings,
-      },
+      { title: "Équipe", url: "/team", icon: UsersRound },
+      { title: "Paramètres", url: "/settings", icon: Settings },
     ],
   },
+]
 
-  {
-    label: "Canaux et IA",
-    items: [
-      {
-        title: "Canaux",
-        url: "/settings/canaux",
-        icon: Phone,
-      },
-    ],
-  },
-] as const
+/** Visible uniquement par l'administrateur de la plateforme. */
+export const ADMIN_NAV: NavGroup[] = [
+  { label: "Plateforme", items: [{ title: "Administration", url: "/admin", icon: ShieldCheck }] },
+]

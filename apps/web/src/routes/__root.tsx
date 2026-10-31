@@ -3,6 +3,7 @@ import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router"
 import appCss from "@workspace/ui/globals.css?url"
 
 import { ThemeProvider } from "@workspace/ui/components/theme-provider"
+import { Toaster } from "@/components/toast"
 
 const themeInitScript = `
 (function() {
@@ -60,8 +61,9 @@ export const Route = createRootRoute({
 
   notFoundComponent: () => (
     <main className="container mx-auto p-4 pt-16">
-      <h1>404</h1>
-      <p>The requested page could not be found.</p>
+      <h1 className="text-xl font-semibold">Page introuvable</h1>
+      <p className="text-muted-foreground">La page demandée n'existe pas.</p>
+      <a href="/dashboard" className="text-primary underline">Retour au tableau de bord</a>
     </main>
   ),
 
@@ -77,7 +79,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
 
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>{children}<Toaster /></ThemeProvider>
         <Scripts />
       </body>
     </html>

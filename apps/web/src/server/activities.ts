@@ -1,178 +1,177 @@
-import { createServerFn } from '@tanstack/react-start'
-import { db } from '@/db'
-import { activity, contact, company } from '@/db/schema'
-import { eq, and, desc } from 'drizzle-orm'
-import { ensureOrg } from '@/lib/org'
-import { z } from 'zod'
+import { createServerFn } from "@tanstack/react-start"
+import { and, asc, desc, eq, gt, gte, isNotNull, lt, lte  } from "drizzle-orm"
+import type {SQL} from "drizzle-orm";
+import { z } from "zod"
+import { db } from "@/db"
+import { activity, company, contact, deal } from "@/db/schema"
+import { authed } from "./session"
+import { idInput, newId, optText } from "./util"
 
-function generateId() {
-  return 'a_' + Math.random().toString(36).substring(2, 11)
-}
-
-const getActivitiesSchema = z.object({ filter: z.string().optional() }).optional()
-
-const idSchema = z.object({ id: z.string().min(1) })
-
-const createActivitySchema = z.object({
-  type: z.enum(['Tâche', 'Appel', 'Rendez-vous', 'Note']),
-  title: z.string().min(1, 'Le titre est requis'),
-  description: z.string().optional(),
-  dueDate: z.string().optional(),
-  contactId: z.string().nullable().optional(),
-  companyId: z.string().nullable().optional(),
-  dealId: z.string().nullable().optional(),
-})
-
-const updateActivitySchema = z.object({
-  id: z.string().min(1),
-  type: z.enum(['Tâche', 'Appel', 'Rendez-vous', 'Note']).optional(),
-  title: z.string().optional(),
-  description: z.string().optional(),
-  dueDate: z.string().nullable().optional(),
-  done: z.boolean().optional(),
-  contactId: z.string().nullable().optional(),
-  companyId: z.string().nullable().optional(),
-  dealId: z.string().nullable().optional(),
-})
+export const ACTIVITY_TYPES = ["Tâche", "Appel", "Rendez-vous", "Note"] as const
+export const ACTIVITY_VIEWS = ["todo", "today", "upcoming", "late", "done", "all"] as const
 
 export type ActivityRow = {
   id: string
   type: string
   title: string
-  description: string
+  description: string | null
   dueDate: Date | null
   done: boolean
+  completedAt: Date | null
   contactId: string | null
-  contactName: string
+  contactName: string | null
   companyId: string | null
-  companyName: string
+  companyName: string | null
   dealId: string | null
-  createdAt: Date
-  updatedAt: Date
+  dealName: string | null
 }
 
-export const getActivities = createServerFn({ method: 'GET' })
-  .validator((d: unknown) => getActivitiesSchema.parse(d))
-  .handler(async (): Promise<ActivityRow[]> => {
-    try {
-      const org = await ensureOrg()
-      const rows = await db.select().from(activity).where(eq(activity.organizationId, org.id)).orderBy(desc(activity.createdAt))
-      const contactIds = Array.from(new Set(rows.map((r) => r.contactId).filter(Boolean) as string[]))
-      const companyIds = Array.from(new Set(rows.map((r) => r.companyId).filter(Boolean) as string[]))
-      const contactMap = new Map<string, string>()
-      const companyMap = new Map<string, string>()
-      if (contactIds.length > 0) {
-        const cs = await db.select().from(contact).where(eq(contact.organizationId, org.id))
-        for (const c of cs) if (contactIds.includes(c.id)) contactMap.set(c.id, `${c.firstName} ${c.lastName}`.trim())
-      }
-      if (companyIds.length > 0) {
-        const comps = await db.select().from(company).where(eq(company.organizationId, org.id))
-        for (const c of comps) if (companyIds.includes(c.id)) companyMap.set(c.id, c.name)
-      }
-      return rows.map((r) => ({
-        id: r.id,
-        type: r.type,
-        title: r.title,
-        description: r.description || '',
-        dueDate: r.dueDate,
-        done: r.done,
-        contactId: r.contactId,
-        contactName: r.contactId ? contactMap.get(r.contactId) || '' : '',
-        companyId: r.companyId,
-        companyName: r.companyId ? companyMap.get(r.companyId) || '' : '',
-        dealId: r.dealId,
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
-      }))
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Erreur lors du chargement des activités'
-      throw new Error(msg)
+const listInput = z.object({
+  view: z.enum(ACTIVITY_VIEWS).default("todo"),
+  dayStart: z.string(),
+  dayEnd: z.string(),
+})
+
+export const listActivities = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(listInput)
+  .handler(async ({ data, context }): Promise<ActivityRow[]> => {
+    const start = new Date(data.dayStart)
+    const end = new Date(data.dayEnd)
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw new Error("Période invalide")
+    const where: SQL[] = [eq(activity.organizationId, context.session.organizationId)]
+    switch (data.view) {
+      case "todo":
+        where.push(eq(activity.done, false))
+        break
+      case "today":
+        where.push(eq(activity.done, false), isNotNull(activity.dueDate), gte(activity.dueDate, start), lte(activity.dueDate, end))
+        break
+      case "upcoming":
+        where.push(eq(activity.done, false), gt(activity.dueDate, end))
+        break
+      case "late":
+        where.push(eq(activity.done, false), lt(activity.dueDate, start))
+        break
+      case "done":
+        where.push(eq(activity.done, true))
+        break
     }
+    const rows = await db
+      .select({
+        id: activity.id,
+        type: activity.type,
+        title: activity.title,
+        description: activity.description,
+        dueDate: activity.dueDate,
+        done: activity.done,
+        completedAt: activity.completedAt,
+        contactId: activity.contactId,
+        firstName: contact.firstName,
+        lastName: contact.lastName,
+        companyId: activity.companyId,
+        companyName: company.name,
+        dealId: activity.dealId,
+        dealName: deal.name,
+      })
+      .from(activity)
+      .leftJoin(contact, eq(contact.id, activity.contactId))
+      .leftJoin(company, eq(company.id, activity.companyId))
+      .leftJoin(deal, eq(deal.id, activity.dealId))
+      .where(and(...where))
+      .orderBy(data.view === "done" ? desc(activity.completedAt) : asc(activity.dueDate), desc(activity.createdAt))
+    return rows.map((r) => ({
+      id: r.id,
+      type: r.type,
+      title: r.title,
+      description: r.description,
+      dueDate: r.dueDate,
+      done: r.done,
+      completedAt: r.completedAt,
+      contactId: r.contactId,
+      contactName: r.firstName ? `${r.firstName} ${r.lastName ?? ""}`.trim() : null,
+      companyId: r.companyId,
+      companyName: r.companyName,
+      dealId: r.dealId,
+      dealName: r.dealName,
+    }))
   })
 
-export const createActivity = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => createActivitySchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const org = await ensureOrg()
-      const [row] = await db.insert(activity).values({
-        id: generateId(),
-        organizationId: org.id,
-        type: data.type,
-        title: data.title.trim(),
-        description: data.description?.trim() || null,
-        dueDate: data.dueDate ? new Date(data.dueDate) : null,
-        contactId: data.contactId || null,
-        companyId: data.companyId || null,
-        dealId: data.dealId || null,
-      }).returning()
-      return { id: row.id, title: row.title }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de la création de l'activité"
-      throw new Error(msg)
+const saveInput = z.object({
+  id: z.string().min(1).optional(),
+  type: z.enum(ACTIVITY_TYPES).default("Tâche"),
+  title: z.string().trim().min(1, "Le titre est requis").max(200),
+  description: optText(2000),
+  dueDate: z.string().nullish().transform((v) => (v ? new Date(v) : null)),
+  contactId: z.string().nullish().transform((v) => v || null),
+  companyId: z.string().nullish().transform((v) => v || null),
+  dealId: z.string().nullish().transform((v) => v || null),
+})
+
+export const saveActivity = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(saveInput)
+  .handler(async ({ data, context }) => {
+    const orgId = context.session.organizationId
+    if (data.dueDate && Number.isNaN(data.dueDate.getTime())) throw new Error("Échéance invalide")
+    const checks: [string | null, typeof contact | typeof company | typeof deal, string][] = [
+      [data.contactId, contact, "Contact invalide"],
+      [data.companyId, company, "Entreprise invalide"],
+      [data.dealId, deal, "Opportunité invalide"],
+    ]
+    for (const [id, table, message] of checks) {
+      if (!id) continue
+      const [found] = await db
+        .select({ id: table.id })
+        .from(table)
+        .where(and(eq(table.id, id), eq(table.organizationId, orgId)))
+        .limit(1)
+      if (!found) throw new Error(message)
     }
+    const values = {
+      type: data.type,
+      title: data.title,
+      description: data.description,
+      dueDate: data.dueDate,
+      contactId: data.contactId,
+      companyId: data.companyId,
+      dealId: data.dealId,
+    }
+    if (data.id) {
+      const updated = await db
+        .update(activity)
+        .set({ ...values, updatedAt: new Date() })
+        .where(and(eq(activity.id, data.id), eq(activity.organizationId, orgId)))
+        .returning({ id: activity.id })
+      if (updated.length === 0) throw new Error("Activité introuvable")
+      return { id: data.id }
+    }
+    const id = newId()
+    await db.insert(activity).values({ id, organizationId: orgId, ...values })
+    return { id }
   })
 
-export const updateActivity = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => updateActivitySchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const org = await ensureOrg()
-      const updates: Record<string, unknown> = { updatedAt: new Date() }
-      if (data.type !== undefined) updates.type = data.type
-      if (data.title !== undefined) updates.title = data.title.trim()
-      if (data.description !== undefined) updates.description = data.description.trim() || null
-      if (data.dueDate !== undefined) updates.dueDate = data.dueDate ? new Date(data.dueDate) : null
-      if (data.done !== undefined) updates.done = data.done
-      if (data.contactId !== undefined) updates.contactId = data.contactId || null
-      if (data.companyId !== undefined) updates.companyId = data.companyId || null
-      if (data.dealId !== undefined) updates.dealId = data.dealId || null
-      const updated = await db.update(activity).set(updates).where(and(eq(activity.id, data.id), eq(activity.organizationId, org.id))).returning()
-      if (updated.length === 0) throw new Error('Activité introuvable')
-      return { id: updated[0].id, title: updated[0].title }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de la mise à jour de l'activité"
-      throw new Error(msg)
-    }
+export const setActivityDone = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ id: z.string().min(1), done: z.boolean() }))
+  .handler(async ({ data, context }) => {
+    const updated = await db
+      .update(activity)
+      .set({ done: data.done, completedAt: data.done ? new Date() : null, updatedAt: new Date() })
+      .where(and(eq(activity.id, data.id), eq(activity.organizationId, context.session.organizationId)))
+      .returning({ id: activity.id })
+    if (updated.length === 0) throw new Error("Activité introuvable")
+    return { ok: true }
   })
 
-export const completeActivity = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => idSchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const org = await ensureOrg()
-      const updated = await db.update(activity).set({ done: true, updatedAt: new Date() }).where(and(eq(activity.id, data.id), eq(activity.organizationId, org.id))).returning()
-      if (updated.length === 0) throw new Error('Activité introuvable')
-      return { id: updated[0].id, done: updated[0].done }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de la complétion de l'activité"
-      throw new Error(msg)
-    }
-  })
-
-export const reopenActivity = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => idSchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const org = await ensureOrg()
-      const updated = await db.update(activity).set({ done: false, updatedAt: new Date() }).where(and(eq(activity.id, data.id), eq(activity.organizationId, org.id))).returning()
-      if (updated.length === 0) throw new Error('Activité introuvable')
-      return { id: updated[0].id, done: updated[0].done }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de la réouverture de l'activité"
-      throw new Error(msg)
-    }
-  })
-
-export const deleteActivity = createServerFn({ method: 'POST' })
-  .validator((d: unknown) => idSchema.parse(d))
-  .handler(async ({ data }) => {
-    try {
-      const org = await ensureOrg()
-      await db.delete(activity).where(and(eq(activity.id, data.id), eq(activity.organizationId, org.id)))
-      return { success: true }
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Erreur lors de la suppression de l'activité"
-      throw new Error(msg)
-    }
+export const deleteActivity = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(idInput)
+  .handler(async ({ data, context }) => {
+    const deleted = await db
+      .delete(activity)
+      .where(and(eq(activity.id, data.id), eq(activity.organizationId, context.session.organizationId)))
+      .returning({ id: activity.id })
+    if (deleted.length === 0) throw new Error("Activité introuvable")
+    return { ok: true }
   })

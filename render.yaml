@@ -1,0 +1,21 @@
+# Déploiement Render : New + > Blueprint, puis sélectionner ce dépôt.
+services:
+  - type: web
+    name: flowproodz-crm
+    runtime: docker
+    plan: starter            # instance toujours allumée (le plan gratuit s'endort)
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL    # adresse Supabase (Session pooler), à saisir dans Render
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: BETTER_AUTH_URL # https://<votre-service>.onrender.com, puis votre domaine
+        sync: false
+      - key: ALLOW_PUBLIC_SIGNUP
+        value: "false"
