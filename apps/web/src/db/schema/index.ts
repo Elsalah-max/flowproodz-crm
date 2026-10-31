@@ -207,6 +207,8 @@ export const invoice = pgTable("invoice", {
   clientName: text("client_name").notNull(),
   clientAddress: text("client_address"),
   clientTaxId: text("client_tax_id"),
+  clientEmail: text("client_email"),
+  emailedAt: timestamp("emailed_at"),
   issueDate: date("issue_date", { mode: "string" }).notNull(),
   dueDate: date("due_date", { mode: "string" }).notNull(),
   template: text("template").notNull().default("classique"),

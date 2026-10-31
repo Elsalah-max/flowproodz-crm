@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_app/billing/edit/$invoiceId")({
       detail,
       settings,
       companies: companies.map((c) => ({ id: c.id, name: c.name, address: c.address })),
-      contacts: contacts.map((c) => ({ id: c.id, name: fullName(c) })),
+      contacts: contacts.map((c) => ({ id: c.id, name: fullName(c), email: c.email })),
     }
   },
   component: EditInvoicePage,
@@ -42,6 +42,7 @@ function EditInvoicePage() {
     clientName: inv.clientName,
     clientAddress: inv.clientAddress ?? "",
     clientTaxId: inv.clientTaxId ?? "",
+    clientEmail: inv.clientEmail ?? "",
     issueDate: inv.issueDate,
     dueDate: inv.dueDate,
     template: inv.template as InvoiceTemplate,

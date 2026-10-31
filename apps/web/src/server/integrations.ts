@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq } from "drizzle-orm"
-import nodemailer from "nodemailer"
 import { z } from "zod"
 import { db } from "@/db"
 import { contact, integrationApiKey, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
-import { decryptSecret, encryptSecret, randomToken, sha256 } from "./crypto"
+import { encryptSecret, randomToken, sha256 } from "./crypto"
+import { sendOrgMail } from "./mailer"
 import { authed, ownerOnly } from "./session"
 import { WEBHOOK_EVENTS, idInput, newId } from "./util"
 import { assertPublicUrl, deliverToWebhook, emitEvent } from "./webhooks"
@@ -85,27 +85,11 @@ export const sendTestEmail = createServerFn({ method: "POST" })
   .middleware([ownerOnly])
   .validator(z.object({ to: z.string().trim().email("Adresse invalide") }))
   .handler(async ({ data, context }) => {
-    const [cfg] = await db.select().from(integrationEmail).where(eq(integrationEmail.organizationId, context.session.organizationId)).limit(1)
-    if (!cfg) throw new Error("Enregistrez d'abord vos réglages e-mail")
-    const transport = nodemailer.createTransport({
-      host: cfg.host,
-      port: cfg.port,
-      secure: cfg.secure,
-      auth: cfg.username ? { user: cfg.username, pass: cfg.passwordEnc ? decryptSecret(cfg.passwordEnc) : "" } : undefined,
-      connectionTimeout: 8000,
-      greetingTimeout: 8000,
-      socketTimeout: 12000,
+    await sendOrgMail(context.session.organizationId, {
+      to: data.to,
+      subject: "Flowproodz — e-mail de test / test email",
+      text: "Votre connexion e-mail fonctionne.\nYour email connection works.",
     })
-    try {
-      await transport.sendMail({
-        from: cfg.fromName ? `"${cfg.fromName.replace(/"/g, "")}" <${cfg.fromEmail}>` : cfg.fromEmail,
-        to: data.to,
-        subject: "Flowproodz — e-mail de test / test email",
-        text: "Votre connexion e-mail fonctionne.\nYour email connection works.",
-      })
-    } catch (e) {
-      throw new Error(`Envoi impossible : ${e instanceof Error ? e.message.slice(0, 200) : "erreur"}`)
-    }
     return { ok: true }
   })
 

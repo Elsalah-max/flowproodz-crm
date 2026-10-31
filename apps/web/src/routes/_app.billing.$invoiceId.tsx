@@ -1,19 +1,21 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
-import { ArrowLeftIcon, BanIcon, CheckIcon, LinkIcon, PencilIcon, PrinterIcon, SendIcon, Trash2Icon } from "lucide-react"
+import { ArrowLeftIcon, BanIcon, CheckIcon, LinkIcon, MailIcon, PencilIcon, PrinterIcon, SendIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
+import { Textarea } from "@workspace/ui/components/textarea"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
 import { ConfirmDialog, EmptyState, Field, SelectNative, useAction } from "@/components/crm/kit"
 import { InvoiceDocument } from "@/components/billing/invoice-document"
 import { StatusPill, TemplatePicker } from "@/components/billing/billing-ui"
 import { toast } from "@/components/toast"
-import { useT } from "@/i18n"
+import { useI18n, useT } from "@/i18n"
 import type { TKey } from "@/i18n"
 import { formatDate, formatMoneyExact } from "@/lib/format"
 import { PAYMENT_METHODS, localToday } from "@/lib/invoice-math"
 import type { InvoiceTemplate, PaymentMethod } from "@/lib/invoice-math"
-import { addPayment, deleteInvoice, getInvoice, removePayment, saveInvoice, setInvoiceStatus } from "@/server/billing"
+import { addPayment, deleteInvoice, getInvoice, removePayment, saveInvoice, sendInvoiceEmail, setInvoiceStatus } from "@/server/billing"
 
 export const Route = createFileRoute("/_app/billing/$invoiceId")({
   loader: ({ params }) => getInvoice({ data: { id: params.invoiceId, today: localToday() } }),
@@ -36,6 +38,7 @@ function InvoiceDetail() {
   const navigate = useNavigate()
   const { run, busy } = useAction()
   const [confirm, setConfirm] = useState<"send" | "void" | "delete" | null>(null)
+  const [mailOpen, setMailOpen] = useState(false)
   const [template, setTemplate] = useState<string>(inv.template)
   const cur = inv.currency
   const m = (v: number) => formatMoneyExact(v, cur)
@@ -82,6 +85,11 @@ function InvoiceDetail() {
           {inv.storedStatus === "sent" && (
             <Button variant="outline" onClick={() => setConfirm("void")}>
               <BanIcon /> {t("bill.action.void")}
+            </Button>
+          )}
+          {inv.storedStatus === "sent" && (
+            <Button variant="outline" onClick={() => setMailOpen(true)}>
+              <MailIcon /> {inv.status === "overdue" ? t("bill.mail.remind") : t("bill.mail.send")}
             </Button>
           )}
           {inv.storedStatus !== "draft" && (
@@ -159,6 +167,7 @@ function InvoiceDetail() {
         </aside>
       </div>
 
+      <EmailInvoiceDialog open={mailOpen} onOpenChange={setMailOpen} invoiceId={inv.id} number={inv.number} defaultTo={inv.clientEmail ?? ""} overdue={inv.status === "overdue"} emailedAt={inv.emailedAt} />
       <ConfirmDialog
         open={confirm === "send"}
         onOpenChange={(o) => !o && setConfirm(null)}
@@ -210,6 +219,7 @@ async function persistTemplate(id: string, template: string) {
       clientName: inv.clientName,
       clientAddress: inv.clientAddress,
       clientTaxId: inv.clientTaxId,
+      clientEmail: inv.clientEmail,
       issueDate: inv.issueDate,
       dueDate: inv.dueDate,
       template: template as InvoiceTemplate,
@@ -270,5 +280,62 @@ function PaymentForm({ invoiceId, balance, currency }: { invoiceId: string; bala
         <CheckIcon /> {t("bill.pay.add")}
       </Button>
     </form>
+  )
+}
+
+function EmailInvoiceDialog({
+  open,
+  onOpenChange,
+  invoiceId,
+  number,
+  defaultTo,
+  overdue,
+  emailedAt,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  invoiceId: string
+  number: string
+  defaultTo: string
+  overdue: boolean
+  emailedAt: Date | string | null
+}) {
+  const { t, lang } = useI18n()
+  const { run, busy } = useAction()
+  const [to, setTo] = useState(defaultTo)
+  const [message, setMessage] = useState("")
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const done = await run(() => sendInvoiceEmail({ data: { id: invoiceId, to, message, lang, today: localToday() } }), t("bill.mail.sent"))
+    if (done) onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{overdue ? t("bill.mail.remindTitle", { number }) : t("bill.mail.title", { number })}</DialogTitle>
+            <DialogDescription>{t("bill.mail.hint")}</DialogDescription>
+          </DialogHeader>
+          <Field label={t("bill.mail.to")} htmlFor="mail-to">
+            <Input id="mail-to" type="email" required value={to} onChange={(e) => setTo(e.target.value)} />
+          </Field>
+          <Field label={t("bill.mail.message")} htmlFor="mail-msg">
+            <Textarea id="mail-msg" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />
+          </Field>
+          {emailedAt && <p className="text-xs text-muted-foreground">{t("bill.mail.last", { date: formatDate(String(emailedAt).slice(0, 10)) })}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" disabled={busy}>
+              <MailIcon /> {t("bill.mail.submit")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

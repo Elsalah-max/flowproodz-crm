@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_app/billing/new")({
     return {
       settings,
       companies: companies.map((c) => ({ id: c.id, name: c.name, address: c.address })),
-      contacts: contacts.map((c) => ({ id: c.id, name: fullName(c) })),
+      contacts: contacts.map((c) => ({ id: c.id, name: fullName(c), email: c.email })),
     }
   },
   component: NewInvoicePage,

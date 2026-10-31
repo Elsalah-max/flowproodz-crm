@@ -25,6 +25,7 @@ export type InvoiceFormInitial = {
   clientName: string
   clientAddress: string
   clientTaxId: string
+  clientEmail: string
   issueDate: string
   dueDate: string
   template: InvoiceTemplate
@@ -41,6 +42,7 @@ export function emptyInvoice(settings: BillingSettingsData): InvoiceFormInitial 
     clientName: "",
     clientAddress: "",
     clientTaxId: "",
+    clientEmail: "",
     issueDate: today,
     dueDate: addDays(today, settings.paymentTermsDays),
     template: settings.defaultTemplate as InvoiceTemplate,
@@ -55,7 +57,7 @@ type Props = {
   settings: BillingSettingsData
   currency: string
   companies: { id: string; name: string; address: string | null }[]
-  contacts: { id: string; name: string }[]
+  contacts: { id: string; name: string; email?: string | null }[]
 }
 
 const toNum = (v: string) => {
@@ -97,7 +99,7 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts }
   }
   const pickContact = (id: string) => {
     const c = contacts.find((x) => x.id === id)
-    setF((s) => ({ ...s, contactId: id, companyId: "", clientName: c ? c.name : s.clientName }))
+    setF((s) => ({ ...s, contactId: id, companyId: "", clientName: c ? c.name : s.clientName, clientEmail: c?.email ?? s.clientEmail }))
   }
 
   const submit = async (send: boolean) => {
@@ -112,6 +114,7 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts }
           clientName: f.clientName,
           clientAddress: f.clientAddress,
           clientTaxId: f.clientTaxId,
+          clientEmail: f.clientEmail,
           issueDate: f.issueDate,
           dueDate: f.dueDate,
           template: f.template,
@@ -167,6 +170,9 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts }
           </Field>
           <Field label={t("bill.form.clientName")} htmlFor="inv-name">
             <Input id="inv-name" required value={f.clientName} onChange={(e) => set("clientName", e.target.value)} />
+          </Field>
+          <Field label={t("bill.form.clientEmail")} htmlFor="inv-email">
+            <Input id="inv-email" type="email" value={f.clientEmail} onChange={(e) => set("clientEmail", e.target.value)} />
           </Field>
           <Field label={t("bill.form.clientTaxId")} htmlFor="inv-taxid">
             <Input id="inv-taxid" value={f.clientTaxId} onChange={(e) => set("clientTaxId", e.target.value)} />

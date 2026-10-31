@@ -14,6 +14,7 @@ import {
 } from "@/lib/invoice-math"
 import type { InvoiceStatus } from "@/lib/invoice-math"
 import { authed } from "./session"
+import { publicBaseUrl, sendOrgMail } from "./mailer"
 import { emitEvent } from "./webhooks"
 import { idInput, newId, optText } from "./util"
 
@@ -213,6 +214,8 @@ export const getInvoice = createServerFn({ method: "GET" })
         clientName: inv.clientName,
         clientAddress: inv.clientAddress,
         clientTaxId: inv.clientTaxId,
+        clientEmail: inv.clientEmail,
+        emailedAt: inv.emailedAt,
         issueDate: inv.issueDate,
         dueDate: inv.dueDate,
         template: inv.template,
@@ -246,6 +249,7 @@ const saveInput = z.object({
   clientName: z.string().trim().min(1, "Le client est requis").max(200),
   clientAddress: optText(300),
   clientTaxId: optText(60),
+  clientEmail: z.string().trim().toLowerCase().email("E-mail du client invalide").nullish().or(z.literal("")).transform((v) => v || null),
   issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date d'émission invalide"),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date d'échéance invalide"),
   template: z.enum(INVOICE_TEMPLATES),
@@ -279,6 +283,7 @@ export const saveInvoice = createServerFn({ method: "POST" })
       clientName: data.clientName,
       clientAddress: data.clientAddress,
       clientTaxId: data.clientTaxId,
+      clientEmail: data.clientEmail,
       issueDate: data.issueDate,
       dueDate: data.dueDate,
       template: data.template,
@@ -604,4 +609,60 @@ export const getAccountingData = createServerFn({ method: "GET" })
         reference: p.reference,
       })),
     }
+  })
+
+const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+
+export const sendInvoiceEmail = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(
+    z.object({
+      id: z.string().min(1),
+      to: z.string().trim().toLowerCase().email("Adresse e-mail invalide"),
+      message: optText(1000),
+      lang: z.enum(["fr", "en"]).default("fr"),
+      today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const orgId = (context as unknown as Ctx).session.organizationId
+    const [inv] = await db.select().from(invoice).where(and(eq(invoice.id, data.id), eq(invoice.organizationId, orgId))).limit(1)
+    if (!inv) throw new Error("Facture introuvable")
+    if (inv.status !== "sent" || !inv.shareToken) throw new Error("Marquez d'abord la facture comme envoyée pour l'envoyer par e-mail")
+    const [settings] = await db.select().from(billingSettings).where(eq(billingSettings.organizationId, orgId)).limit(1)
+    const paid = (await paidByInvoice(orgId, [inv.id])).get(inv.id) ?? 0
+    const decimals = currencyDecimals(inv.currency)
+    const balance = roundTo(num(inv.total) - paid, decimals)
+    const overdue = balance > 0 && inv.dueDate < data.today
+    const fr = data.lang === "fr"
+    const issuer = settings?.legalName || "Flowproodz"
+    const amount = new Intl.NumberFormat(fr ? "fr-FR" : "en-GB", { style: "currency", currency: inv.currency }).format(balance)
+    const link = `${publicBaseUrl()}/i/${inv.shareToken}`
+    const subject = overdue
+      ? fr ? `Relance : facture ${inv.number} de ${issuer}` : `Reminder: invoice ${inv.number} from ${issuer}`
+      : fr ? `Facture ${inv.number} de ${issuer}` : `Invoice ${inv.number} from ${issuer}`
+    const intro = overdue
+      ? fr ? `Sauf erreur de notre part, la facture ${inv.number} n'est pas encore réglée.` : `Our records show invoice ${inv.number} is still unpaid.`
+      : fr ? `Veuillez trouver votre facture ${inv.number}.` : `Please find your invoice ${inv.number}.`
+    const amountLine = fr ? `Montant à régler : ${amount}` : `Amount due: ${amount}`
+    const dueLine = fr ? `Échéance : ${inv.dueDate}` : `Due date: ${inv.dueDate}`
+    const lines = [
+      fr ? `Bonjour ${inv.clientName},` : `Hello ${inv.clientName},`,
+      "",
+      intro,
+      ...(data.message ? ["", data.message] : []),
+      "",
+      amountLine,
+      dueLine,
+      "",
+      fr ? `Consulter et imprimer la facture : ${link}` : `View and print the invoice: ${link}`,
+      "",
+      fr ? "Cordialement," : "Kind regards,",
+      issuer,
+    ]
+    const messageHtml = data.message ? `<p>${esc(data.message).split("\n").join("<br>")}</p>` : ""
+    const html = `<div style="font-family:Arial,sans-serif;color:#17212B;line-height:1.5"><p>${esc(lines[0]!)}</p><p>${esc(intro)}</p>${messageHtml}<p><strong>${esc(amountLine)}</strong><br>${esc(dueLine)}</p><p><a href="${esc(link)}" style="display:inline-block;background:#FC5F00;color:#17212B;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">${fr ? "Voir la facture" : "View invoice"}</a></p><p>${fr ? "Cordialement," : "Kind regards,"}<br>${esc(issuer)}</p></div>`
+    await sendOrgMail(orgId, { to: data.to, subject, text: lines.join("\n"), html })
+    await db.update(invoice).set({ clientEmail: inv.clientEmail ?? data.to, emailedAt: new Date() }).where(eq(invoice.id, inv.id))
+    return { ok: true }
   })
