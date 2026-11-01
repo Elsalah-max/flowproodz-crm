@@ -18,7 +18,6 @@ import {
 import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { Card, CardContent, CardHeader } from "@workspace/ui/components/card"
 import {
-  CONTACT_STATUS_LABEL,
   CONTACT_STATUS_TONE,
   ConfirmDialog,
   Pill,
@@ -37,6 +36,7 @@ import { setActivityDone } from "@/server/activities"
 import { listInvoices } from "@/server/billing"
 import { listCompanies } from "@/server/companies"
 import { archiveContact, getContact, setContactStatus } from "@/server/contacts"
+import { useI18n, useT } from "@/i18n"
 
 export const Route = createFileRoute("/_app/contacts/$contactId")({
   loader: async ({ params }) => {
@@ -52,13 +52,14 @@ export const Route = createFileRoute("/_app/contacts/$contactId")({
 })
 
 function ContactNotFound({ error }: { error: Error }) {
+  const t = useT()
   if (!/introuvable/i.test(error.message)) return <RouteError error={error} />
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
-      <h2 className="text-lg font-semibold">Contact introuvable</h2>
-      <p className="text-sm text-muted-foreground">Ce contact a peut-être été archivé ou n'existe pas.</p>
+      <h2 className="text-lg font-semibold">{t("ct.notFound")}</h2>
+      <p className="text-sm text-muted-foreground">{t("ct.notFoundHint")}</p>
       <Link to="/contacts" className={buttonVariants({ variant: "outline" })}>
-        <ArrowLeftIcon /> Retour aux contacts
+        <ArrowLeftIcon /> {t("ct.backList")}
       </Link>
     </div>
   )
@@ -83,6 +84,7 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="text-sm t
 function ContactPage() {
   const { contact: c, deals, activities, conversations, invoices, companies } = Route.useLoaderData()
   const navigate = useNavigate()
+  const { t, tv } = useI18n()
   const { run, busy } = useAction()
   const name = fullName(c)
   const [editOpen, setEditOpen] = useState(false)
@@ -95,7 +97,7 @@ function ContactPage() {
   return (
     <div className="grid gap-4">
       <Link to="/contacts" className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" /> Contacts
+        <ArrowLeftIcon className="size-4" /> {t("ct.back")}
       </Link>
 
       <Card>
@@ -103,7 +105,7 @@ function ContactPage() {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-semibold">{name}</h1>
-              <Pill tone={CONTACT_STATUS_TONE[c.status] ?? "neutral"}>{CONTACT_STATUS_LABEL[c.status] ?? c.status}</Pill>
+              <Pill tone={CONTACT_STATUS_TONE[c.status] ?? "neutral"}>{tv("status", c.status)}</Pill>
             </div>
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
               {c.companyId && c.companyName && (
@@ -121,7 +123,7 @@ function ContactPage() {
                   <PhoneIcon className="size-3.5" /> {c.phone}
                 </a>
               )}
-              <span>Ajouté le {formatDate(c.createdAt)}</span>
+              <span>{t("ct.added", { date: formatDate(c.createdAt) })}</span>
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -129,15 +131,15 @@ function ContactPage() {
               <Button
                 variant="outline"
                 disabled={busy}
-                onClick={() => run(() => setContactStatus({ data: { id: c.id, status: "actif" } }), `${name} est maintenant client`)}
+                onClick={() => run(() => setContactStatus({ data: { id: c.id, status: "actif" } }), t("leads.converted", { name }))}
               >
-                <UserCheckIcon /> Convertir en client
+                <UserCheckIcon /> {t("leads.convert")}
               </Button>
             )}
             <Button variant="outline" onClick={() => setEditOpen(true)}>
-              <PencilIcon /> Modifier le contact
+              <PencilIcon /> {t("ct.edit")}
             </Button>
-            <Button variant="ghost" size="icon" aria-label={`Archiver ${name}`} onClick={() => setArchiveOpen(true)}>
+            <Button variant="ghost" size="icon" aria-label={t("leads.archiveAria", { name })} onClick={() => setArchiveOpen(true)}>
               <ArchiveIcon />
             </Button>
           </div>
@@ -147,16 +149,16 @@ function ContactPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="grid content-start gap-4 lg:col-span-2">
           <Section
-            title="Opportunités"
+            title={t("ct.deals")}
             count={deals.length}
             action={
               <Button size="sm" variant="outline" onClick={() => void navigate({ to: "/deals", search: { vue: "liste", contact: c.id } })}>
-                <HandshakeIcon /> Nouvelle opportunité
+                <HandshakeIcon /> {t("ct.newDeal")}
               </Button>
             }
           >
             {deals.length === 0 ? (
-              <Empty>Aucune opportunité avec ce contact.</Empty>
+              <Empty>{t("ct.noDeals")}</Empty>
             ) : (
               <ul className="divide-y">
                 {deals.map((d) => (
@@ -164,7 +166,7 @@ function ContactPage() {
                     <span className="font-medium">{d.name}</span>
                     <span className="flex items-center gap-3">
                       <span className="tabular-nums">{formatMoney(Number(d.amount))}</span>
-                      <Pill tone={STAGE_TONE[d.stage] ?? "neutral"}>{d.stage}</Pill>
+                      <Pill tone={STAGE_TONE[d.stage] ?? "neutral"}>{tv("stage", d.stage)}</Pill>
                     </span>
                   </li>
                 ))}
@@ -173,16 +175,16 @@ function ContactPage() {
           </Section>
 
           <Section
-            title="Activités"
+            title={t("ct.activities")}
             count={activities.length}
             action={
               <Button size="sm" variant="outline" onClick={newTask}>
-                <PlusIcon /> Nouvelle activité
+                <PlusIcon /> {t("ct.newActivity")}
               </Button>
             }
           >
             {activities.length === 0 ? (
-              <Empty>Aucune activité. Planifiez un appel ou une relance.</Empty>
+              <Empty>{t("ct.noActivities")}</Empty>
             ) : (
               <ul className="divide-y">
                 {activities.map((a) => (
@@ -191,17 +193,17 @@ function ContactPage() {
                       variant="ghost"
                       size="icon-sm"
                       disabled={busy}
-                      aria-label={a.done ? `Rouvrir ${a.title}` : `Terminer ${a.title}`}
+                      aria-label={a.done ? t("ct.reopenAria", { title: a.title }) : t("ct.doneAria", { title: a.title })}
                       onClick={() =>
-                        run(() => setActivityDone({ data: { id: a.id, done: !a.done } }), a.done ? "Activité rouverte" : "Activité terminée")
+                        run(() => setActivityDone({ data: { id: a.id, done: !a.done } }), a.done ? t("ct.reopened") : t("ct.doneToast"))
                       }
                     >
                       {a.done ? <RotateCcwIcon /> : <CheckIcon />}
                     </Button>
                     <span className={`flex-1 ${a.done ? "text-muted-foreground line-through" : ""}`}>{a.title}</span>
-                    <Pill tone="neutral">{a.type}</Pill>
+                    <Pill tone="neutral">{tv("actType", a.type)}</Pill>
                     <span className="w-32 text-right text-xs text-muted-foreground">
-                      {a.dueDate ? formatDateTime(a.dueDate) : "Sans échéance"}
+                      {a.dueDate ? formatDateTime(a.dueDate) : t("ct.noDue")}
                     </span>
                   </li>
                 ))}
@@ -209,9 +211,9 @@ function ContactPage() {
             )}
           </Section>
 
-          <Section title="Conversations" count={conversations.length}>
+          <Section title={t("ct.conversations")} count={conversations.length}>
             {conversations.length === 0 ? (
-              <Empty>Aucune conversation. Les messages WhatsApp, e-mail ou formulaire de ce contact apparaîtront ici.</Empty>
+              <Empty>{t("ct.noConversations")}</Empty>
             ) : (
               <ul className="divide-y">
                 {conversations.map((v) => (
@@ -220,8 +222,8 @@ function ContactPage() {
                     <Link to="/inbox" search={{ id: v.id }} className="flex-1 truncate hover:underline">
                       {v.subject}
                     </Link>
-                    <Pill tone="neutral">{v.channel}</Pill>
-                    <Pill tone={v.status === "open" ? "blue" : "green"}>{v.status === "open" ? "Ouverte" : "Résolue"}</Pill>
+                    <Pill tone="neutral">{tv("channel", v.channel)}</Pill>
+                    <Pill tone={v.status === "open" ? "blue" : "green"}>{v.status === "open" ? t("ct.open") : t("ct.resolved")}</Pill>
                   </li>
                 ))}
               </ul>
@@ -229,16 +231,16 @@ function ContactPage() {
           </Section>
 
           <Section
-            title="Factures"
+            title={t("ct.invoices")}
             count={invoices.length}
             action={
               <Link to="/billing/new" className={buttonVariants({ size: "sm", variant: "outline" })}>
-                <FileTextIcon /> Nouvelle facture
+                <FileTextIcon /> {t("ct.newInvoice")}
               </Link>
             }
           >
             {invoices.length === 0 ? (
-              <Empty>Aucune facture pour ce contact.</Empty>
+              <Empty>{t("ct.noInvoices")}</Empty>
             ) : (
               <ul className="divide-y">
                 {invoices.map((i) => (
@@ -280,7 +282,7 @@ function ContactPage() {
       />
       <ActivitySheet
         open={task.open}
-        onOpenChange={(open) => setTask((t) => ({ ...t, open }))}
+        onOpenChange={(open) => setTask((s) => ({ ...s, open }))}
         initial={task.draft}
         contacts={[{ id: c.id, name }]}
         companies={companies}
@@ -289,11 +291,11 @@ function ContactPage() {
       <ConfirmDialog
         open={archiveOpen}
         onOpenChange={setArchiveOpen}
-        title="Archiver ce contact ?"
-        description={`${name} sera retiré de vos listes. Ses factures et conversations sont conservées.`}
-        confirmLabel="Archiver"
+        title={t("ct.archiveTitle")}
+        description={t("ct.archiveText", { name })}
+        confirmLabel={t("common.archive")}
         onConfirm={async () => {
-          if (await run(() => archiveContact({ data: { id: c.id } }), "Contact archivé")) void navigate({ to: "/contacts" })
+          if (await run(() => archiveContact({ data: { id: c.id } }), t("ct.archived"))) void navigate({ to: "/contacts" })
         }}
       />
     </div>

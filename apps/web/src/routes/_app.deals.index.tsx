@@ -39,6 +39,7 @@ import { listCompanies } from "@/server/companies"
 import { listContacts } from "@/server/contacts"
 import { DEAL_STAGES  } from "@/server/util"
 import type {DealStage} from "@/server/util";
+import { useI18n } from "@/i18n"
 
 export const Route = createFileRoute("/_app/deals/")({
   validateSearch: z.object({
@@ -76,6 +77,7 @@ const EMPTY: Draft = { name: "", amount: "", stage: "Prospect", expectedCloseAt:
 
 function DealsPage() {
   const { deals, contacts, companies } = Route.useLoaderData()
+  const { t, tp, tv } = useI18n()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const view = search.vue ?? "pipeline"
@@ -89,7 +91,7 @@ function DealsPage() {
   useEffect(() => {
     if (!search.contact) return
     const c = contacts.find((x) => x.id === search.contact)
-    setSheet({ open: true, draft: { ...EMPTY, contactId: search.contact, name: c ? `Opportunité ${c.name}` : "" } })
+    setSheet({ open: true, draft: { ...EMPTY, contactId: search.contact, name: c ? t("deals.prefill", { name: c.name }) : "" } })
     void navigate({ search: (s) => ({ ...s, contact: undefined }), replace: true })
   }, [search.contact])
 
@@ -113,37 +115,37 @@ function DealsPage() {
       },
     })
 
-  const move = (id: string, stage: DealStage) => run(() => moveDeal({ data: { id, stage } }), `Déplacée vers « ${stage} »`)
+  const move = (id: string, stage: DealStage) => run(() => moveDeal({ data: { id, stage } }), t("deals.moved", { stage: tv("stage", stage) }))
 
   const setView = (vue: "pipeline" | "liste") => void navigate({ search: (s) => ({ ...s, vue }) })
 
   return (
     <div className="grid gap-4">
       <PageHeader
-        title="Opportunités"
-        description={`${deals.length} opportunité${deals.length > 1 ? "s" : ""}`}
+        title={t("deals.title")}
+        description={tp("deals.count", deals.length)}
         actions={
           <>
-            <div className="flex rounded-lg border p-0.5" role="group" aria-label="Affichage">
+            <div className="flex rounded-lg border p-0.5" role="group" aria-label={t("deals.view")}>
               <Button variant={view === "pipeline" ? "secondary" : "ghost"} size="sm" onClick={() => setView("pipeline")}>
-                <KanbanIcon /> Pipeline
+                <KanbanIcon /> {t("deals.pipeline")}
               </Button>
               <Button variant={view === "liste" ? "secondary" : "ghost"} size="sm" onClick={() => setView("liste")}>
-                <LayoutListIcon /> Liste
+                <LayoutListIcon /> {t("deals.list")}
               </Button>
             </div>
             <Button onClick={() => setSheet({ open: true, draft: EMPTY })}>
-              <PlusIcon /> Nouvelle opportunité
+              <PlusIcon /> {t("deals.new")}
             </Button>
           </>
         }
       />
-      <SearchInput value={q} onChange={onSearch} placeholder="Rechercher titre, contact, entreprise…" />
+      <SearchInput value={q} onChange={onSearch} placeholder={t("deals.search")} />
 
       {deals.length === 0 && view === "liste" ? (
         <EmptyState
-          title={search.q ? "Aucune opportunité ne correspond" : "Aucune opportunité pour le moment"}
-          hint={search.q ? "Modifiez votre recherche." : "Créez votre première opportunité."}
+          title={search.q ? t("deals.noMatch") : t("deals.empty")}
+          hint={search.q ? t("deals.noMatchHint") : t("deals.emptyHint")}
         />
       ) : view === "pipeline" ? (
         <Pipeline deals={deals} onMove={move} onEdit={edit} />
@@ -152,12 +154,12 @@ function DealsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Titre</TableHead>
-                <TableHead>Entreprise</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead className="text-right">Montant</TableHead>
-                <TableHead>Étape</TableHead>
-                <TableHead>Clôture</TableHead>
+                <TableHead>{t("deals.col.title")}</TableHead>
+                <TableHead>{t("deals.col.company")}</TableHead>
+                <TableHead>{t("deals.col.contact")}</TableHead>
+                <TableHead className="text-right">{t("deals.col.amount")}</TableHead>
+                <TableHead>{t("deals.col.stage")}</TableHead>
+                <TableHead>{t("deals.col.close")}</TableHead>
                 <TableHead className="w-24" />
               </TableRow>
             </TableHeader>
@@ -186,20 +188,20 @@ function DealsPage() {
                   <TableCell className="text-right tabular-nums">{formatMoney(d.amount)}</TableCell>
                   <TableCell>
                     <SelectNative
-                      ariaLabel={`Étape de ${d.name}`}
+                      ariaLabel={t("deals.stageAria", { name: d.name })}
                       className="w-36"
                       value={d.stage}
-                      options={DEAL_STAGES.map((s) => ({ value: s, label: s }))}
+                      options={DEAL_STAGES.map((s) => ({ value: s, label: tv("stage", s) }))}
                       onChange={(v) => void move(d.id, v as DealStage)}
                     />
                   </TableCell>
                   <TableCell>{formatDate(d.expectedCloseAt)}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon-sm" aria-label={`Modifier ${d.name}`} onClick={() => edit(d)}>
+                      <Button variant="ghost" size="icon-sm" aria-label={t("deals.editAria", { name: d.name })} onClick={() => edit(d)}>
                         <PencilIcon />
                       </Button>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Archiver ${d.name}`} onClick={() => setToArchive(d)}>
+                      <Button variant="ghost" size="icon-sm" aria-label={t("deals.archiveAria", { name: d.name })} onClick={() => setToArchive(d)}>
                         <ArchiveIcon />
                       </Button>
                     </div>
@@ -221,11 +223,11 @@ function DealsPage() {
       <ConfirmDialog
         open={toArchive !== null}
         onOpenChange={(open) => !open && setToArchive(null)}
-        title="Archiver cette opportunité ?"
-        description={toArchive ? `« ${toArchive.name} » sera retirée du pipeline.` : ""}
-        confirmLabel="Archiver"
+        title={t("deals.archiveTitle")}
+        description={toArchive ? t("deals.archiveText", { name: toArchive.name }) : ""}
+        confirmLabel={t("common.archive")}
         onConfirm={async () => {
-          if (toArchive) await run(() => archiveDeal({ data: { id: toArchive.id } }), "Opportunité archivée")
+          if (toArchive) await run(() => archiveDeal({ data: { id: toArchive.id } }), t("deals.archived"))
         }}
       />
     </div>
@@ -241,6 +243,7 @@ function Pipeline({
   onMove: (id: string, stage: DealStage) => Promise<boolean>
   onEdit: (d: DealRow) => void
 }) {
+  const { t, tv } = useI18n()
   const [over, setOver] = useState<string | null>(null)
   return (
     <div className="grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2">
@@ -250,7 +253,7 @@ function Pipeline({
         return (
           <section
             key={stage}
-            aria-label={`Colonne ${stage}`}
+            aria-label={t("deals.column", { stage: tv("stage", stage) })}
             onDragOver={(e) => {
               e.preventDefault()
               setOver(stage)
@@ -266,7 +269,7 @@ function Pipeline({
             className={`flex min-h-64 flex-col gap-2 rounded-xl border bg-muted/30 p-2 ${over === stage ? "ring-2 ring-ring" : ""}`}
           >
             <header className="flex items-center justify-between px-1 pt-1">
-              <Pill tone={STAGE_TONE[stage]}>{stage}</Pill>
+              <Pill tone={STAGE_TONE[stage]}>{tv("stage", stage)}</Pill>
               <span className="text-xs text-muted-foreground" data-testid={`total-${stage}`}>
                 {items.length} · {formatMoney(total)}
               </span>
@@ -284,31 +287,31 @@ function Pipeline({
                   </button>
                   <span className="text-xs text-muted-foreground">{d.probability}%</span>
                 </div>
-                <p className="text-xs text-muted-foreground">{d.companyName ?? d.contactName ?? "Sans entreprise"}</p>
+                <p className="text-xs text-muted-foreground">{d.companyName ?? d.contactName ?? t("deals.noCompany")}</p>
                 <p className="font-semibold tabular-nums">{formatMoney(d.amount)}</p>
                 <div className="mt-1 flex items-center gap-1">
                   <SelectNative
-                    ariaLabel={`Déplacer ${d.name}`}
+                    ariaLabel={t("deals.moveAria", { name: d.name })}
                     className="h-7 flex-1 text-xs"
                     value=""
-                    placeholder="Déplacer vers…"
-                    options={DEAL_STAGES.filter((s) => s !== d.stage).map((s) => ({ value: s, label: s }))}
+                    placeholder={t("deals.moveTo")}
+                    options={DEAL_STAGES.filter((s) => s !== d.stage).map((s) => ({ value: s, label: tv("stage", s) }))}
                     onChange={(v) => v && void onMove(d.id, v as DealStage)}
                   />
                   {d.stage !== "Gagnée" && (
-                    <Button variant="ghost" size="icon-sm" aria-label={`Marquer ${d.name} gagnée`} title="Marquer gagnée" onClick={() => void onMove(d.id, "Gagnée")}>
+                    <Button variant="ghost" size="icon-sm" aria-label={t("deals.wonAria", { name: d.name })} title={t("deals.won")} onClick={() => void onMove(d.id, "Gagnée")}>
                       <TrophyIcon />
                     </Button>
                   )}
                   {d.stage !== "Perdue" && (
-                    <Button variant="ghost" size="icon-sm" aria-label={`Marquer ${d.name} perdue`} title="Marquer perdue" onClick={() => void onMove(d.id, "Perdue")}>
+                    <Button variant="ghost" size="icon-sm" aria-label={t("deals.lostAria", { name: d.name })} title={t("deals.lost")} onClick={() => void onMove(d.id, "Perdue")}>
                       <XIcon />
                     </Button>
                   )}
                 </div>
               </article>
             ))}
-            {items.length === 0 && <p className="px-1 py-6 text-center text-xs text-muted-foreground">Aucune opportunité</p>}
+            {items.length === 0 && <p className="px-1 py-6 text-center text-xs text-muted-foreground">{t("deals.none")}</p>}
           </section>
         )
       })}
@@ -329,6 +332,7 @@ function DealSheet({
   contacts: { id: string; name: string }[]
   companies: { id: string; name: string }[]
 }) {
+  const { t, tv } = useI18n()
   const [form, setForm] = useState(initial)
   const { run, busy } = useAction()
   useEffect(() => {
@@ -350,7 +354,7 @@ function DealSheet({
             companyId: form.companyId || null,
           },
         }),
-      form.id ? "Opportunité enregistrée" : "Opportunité créée",
+      form.id ? t("deals.saved") : t("deals.created"),
     )
     if (ok) onOpenChange(false)
   }
@@ -360,14 +364,14 @@ function DealSheet({
       <SheetContent>
         <form onSubmit={submit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>{form.id ? "Modifier l'opportunité" : "Nouvelle opportunité"}</SheetTitle>
-            <SheetDescription>Seul le titre est obligatoire.</SheetDescription>
+            <SheetTitle>{form.id ? t("deals.edit") : t("deals.new")}</SheetTitle>
+            <SheetDescription>{t("deals.hint")}</SheetDescription>
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 overflow-y-auto px-4">
-            <Field label="Titre *" htmlFor="d-name">
+            <Field label={t("deals.f.title")} htmlFor="d-name">
               <Input id="d-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </Field>
-            <Field label="Montant" htmlFor="d-amount">
+            <Field label={t("deals.f.amount")} htmlFor="d-amount">
               <Input
                 id="d-amount"
                 type="number"
@@ -377,33 +381,33 @@ function DealSheet({
                 onChange={(e) => setForm({ ...form, amount: e.target.value })}
               />
             </Field>
-            <Field label="Étape" htmlFor="d-stage">
+            <Field label={t("deals.f.stage")} htmlFor="d-stage">
               <SelectNative
                 id="d-stage"
                 value={form.stage}
                 onChange={(v) => setForm({ ...form, stage: v as DealStage })}
-                options={DEAL_STAGES.map((s) => ({ value: s, label: s }))}
+                options={DEAL_STAGES.map((s) => ({ value: s, label: tv("stage", s) }))}
               />
             </Field>
-            <Field label="Entreprise" htmlFor="d-company">
+            <Field label={t("deals.f.company")} htmlFor="d-company">
               <SelectNative
                 id="d-company"
                 value={form.companyId}
                 onChange={(v) => setForm({ ...form, companyId: v })}
-                placeholder="Aucune"
+                placeholder={t("kit.noneF")}
                 options={companies.map((c) => ({ value: c.id, label: c.name }))}
               />
             </Field>
-            <Field label="Contact" htmlFor="d-contact">
+            <Field label={t("deals.f.contact")} htmlFor="d-contact">
               <SelectNative
                 id="d-contact"
                 value={form.contactId}
                 onChange={(v) => setForm({ ...form, contactId: v })}
-                placeholder="Aucun"
+                placeholder={t("kit.none")}
                 options={contacts.map((c) => ({ value: c.id, label: c.name }))}
               />
             </Field>
-            <Field label="Date de clôture prévue" htmlFor="d-close">
+            <Field label={t("deals.f.close")} htmlFor="d-close">
               <Input
                 id="d-close"
                 type="date"
@@ -414,7 +418,7 @@ function DealSheet({
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>
-              {busy ? "Enregistrement…" : form.id ? "Enregistrer" : "Créer l'opportunité"}
+              {busy ? t("kit.saving") : form.id ? t("common.save") : t("deals.create")}
             </Button>
           </SheetFooter>
         </form>

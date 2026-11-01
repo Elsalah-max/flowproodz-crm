@@ -16,6 +16,7 @@ import { CompanySheet, EMPTY_COMPANY  } from "@/components/crm/company-sheet"
 import type {CompanyDraft} from "@/components/crm/company-sheet";
 import { archiveCompany, listCompanies  } from "@/server/companies"
 import type {CompanyRow} from "@/server/companies";
+import { useI18n } from "@/i18n"
 
 export const Route = createFileRoute("/_app/companies/")({
   validateSearch: z.object({ q: z.string().optional() }),
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/_app/companies/")({
 
 function CompaniesPage() {
   const companies = Route.useLoaderData()
+  const { t, tp } = useI18n()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const [q, setQ] = useState(search.q ?? "")
@@ -60,24 +62,24 @@ function CompaniesPage() {
   return (
     <div className="grid gap-4">
       <PageHeader
-        title="Entreprises"
-        description={`${companies.length} entreprise${companies.length > 1 ? "s" : ""}`}
+        title={t("co.title")}
+        description={tp("co.count", companies.length)}
         actions={
           <Button onClick={() => setSheet({ open: true, draft: EMPTY_COMPANY })}>
-            <PlusIcon /> Nouvelle entreprise
+            <PlusIcon /> {t("co.new")}
           </Button>
         }
       />
-      <SearchInput value={q} onChange={onSearch} placeholder="Rechercher nom, site, adresse…" />
+      <SearchInput value={q} onChange={onSearch} placeholder={t("co.search")} />
 
       {companies.length === 0 ? (
         <EmptyState
-          title={search.q ? "Aucune entreprise ne correspond" : "Aucune entreprise pour le moment"}
-          hint={search.q ? "Modifiez votre recherche." : "Ajoutez votre première entreprise."}
+          title={search.q ? t("co.noMatch") : t("co.empty")}
+          hint={search.q ? t("co.noMatchHint") : t("co.emptyHint")}
           action={
             !search.q ? (
               <Button onClick={() => setSheet({ open: true, draft: EMPTY_COMPANY })}>
-                <PlusIcon /> Nouvelle entreprise
+                <PlusIcon /> {t("co.new")}
               </Button>
             ) : undefined
           }
@@ -87,12 +89,12 @@ function CompaniesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Nom</TableHead>
-                <TableHead>Site web</TableHead>
-                <TableHead>Téléphone</TableHead>
-                <TableHead>Adresse</TableHead>
-                <TableHead className="text-right">Contacts</TableHead>
-                <TableHead className="text-right">Opportunités</TableHead>
+                <TableHead>{t("co.col.name")}</TableHead>
+                <TableHead>{t("co.col.website")}</TableHead>
+                <TableHead>{t("co.col.phone")}</TableHead>
+                <TableHead>{t("co.col.address")}</TableHead>
+                <TableHead className="text-right">{t("co.col.contacts")}</TableHead>
+                <TableHead className="text-right">{t("co.col.deals")}</TableHead>
                 <TableHead className="w-24" />
               </TableRow>
             </TableHeader>
@@ -111,10 +113,10 @@ function CompaniesPage() {
                   <TableCell className="text-right tabular-nums">{c.dealCount}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon-sm" aria-label={`Modifier ${c.name}`} onClick={() => openEdit(c)}>
+                      <Button variant="ghost" size="icon-sm" aria-label={t("co.editAria", { name: c.name })} onClick={() => openEdit(c)}>
                         <PencilIcon />
                       </Button>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Archiver ${c.name}`} onClick={() => setToArchive(c)}>
+                      <Button variant="ghost" size="icon-sm" aria-label={t("co.archiveAria", { name: c.name })} onClick={() => setToArchive(c)}>
                         <ArchiveIcon />
                       </Button>
                     </div>
@@ -130,15 +132,13 @@ function CompaniesPage() {
       <ConfirmDialog
         open={toArchive !== null}
         onOpenChange={(open) => !open && setToArchive(null)}
-        title="Archiver cette entreprise ?"
+        title={t("co.archiveTitle")}
         description={
-          toArchive
-            ? `${toArchive.name} sera retirée de la liste. Ses contacts sont conservés, simplement détachés.`
-            : ""
+          toArchive ? t("co.archiveText", { name: toArchive.name }) : ""
         }
-        confirmLabel="Archiver"
+        confirmLabel={t("common.archive")}
         onConfirm={async () => {
-          if (toArchive) await run(() => archiveCompany({ data: { id: toArchive.id } }), "Entreprise archivée")
+          if (toArchive) await run(() => archiveCompany({ data: { id: toArchive.id } }), t("co.archived"))
         }}
       />
     </div>

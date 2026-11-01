@@ -10,7 +10,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet"
-import { Field, SelectNative, useAction, CONTACT_STATUS_LABEL } from "@/components/crm/kit"
+import { CONTACT_STATUSES, Field, SelectNative, useAction } from "@/components/crm/kit"
+import { useI18n } from "@/i18n"
 import { saveContact } from "@/server/contacts"
 
 export type ContactDraft = {
@@ -45,6 +46,7 @@ export function ContactSheet({
   companies: { id: string; name: string }[]
   onSaved?: (id: string) => void
 }) {
+  const { t, tv } = useI18n()
   const [form, setForm] = useState(initial)
   const { run, busy } = useAction()
 
@@ -73,7 +75,7 @@ export function ContactSheet({
         })
         savedId = res.id
       },
-      form.id ? "Contact enregistré" : "Contact créé",
+      form.id ? t("ctSheet.saved") : t("ctSheet.created"),
     )
     if (ok) {
       onOpenChange(false)
@@ -86,45 +88,45 @@ export function ContactSheet({
       <SheetContent>
         <form onSubmit={submit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>{form.id ? "Modifier le contact" : "Nouveau contact"}</SheetTitle>
-            <SheetDescription>Les champs marqués d'un astérisque sont obligatoires.</SheetDescription>
+            <SheetTitle>{form.id ? t("ctSheet.edit") : t("ctSheet.new")}</SheetTitle>
+            <SheetDescription>{t("kit.required")}</SheetDescription>
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 overflow-y-auto px-4">
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Prénom *" htmlFor="c-first">
+              <Field label={t("ctSheet.first")} htmlFor="c-first">
                 <Input id="c-first" required value={form.firstName} onChange={set("firstName")} />
               </Field>
-              <Field label="Nom" htmlFor="c-last">
+              <Field label={t("ctSheet.last")} htmlFor="c-last">
                 <Input id="c-last" value={form.lastName} onChange={set("lastName")} />
               </Field>
             </div>
-            <Field label="E-mail" htmlFor="c-email">
+            <Field label={t("ctSheet.email")} htmlFor="c-email">
               <Input id="c-email" type="email" value={form.email} onChange={set("email")} />
             </Field>
-            <Field label="Téléphone" htmlFor="c-phone">
+            <Field label={t("ctSheet.phone")} htmlFor="c-phone">
               <Input id="c-phone" type="tel" value={form.phone} onChange={set("phone")} />
             </Field>
-            <Field label="Entreprise" htmlFor="c-company">
+            <Field label={t("ctSheet.company")} htmlFor="c-company">
               <SelectNative
                 id="c-company"
                 value={form.companyId}
                 onChange={(v) => setForm((f) => ({ ...f, companyId: v }))}
-                placeholder="Aucune"
+                placeholder={t("kit.noneF")}
                 options={companies.map((c) => ({ value: c.id, label: c.name }))}
               />
             </Field>
-            <Field label="Statut" htmlFor="c-status">
+            <Field label={t("ctSheet.status")} htmlFor="c-status">
               <SelectNative
                 id="c-status"
                 value={form.status}
                 onChange={(v) => setForm((f) => ({ ...f, status: v }))}
-                options={Object.entries(CONTACT_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
+                options={CONTACT_STATUSES.map((value) => ({ value, label: tv("status", value) }))}
               />
             </Field>
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>
-              {busy ? "Enregistrement…" : form.id ? "Enregistrer" : "Créer le contact"}
+              {busy ? t("kit.saving") : form.id ? t("common.save") : t("ctSheet.create")}
             </Button>
           </SheetFooter>
         </form>

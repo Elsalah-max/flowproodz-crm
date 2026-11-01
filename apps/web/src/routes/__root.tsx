@@ -4,7 +4,7 @@ import appCss from "@workspace/ui/globals.css?url"
 
 import { ThemeProvider } from "@workspace/ui/components/theme-provider"
 import { Toaster } from "@/components/toast"
-import { I18nProvider } from "@/i18n"
+import { I18nProvider, useT } from "@/i18n"
 
 const themeInitScript = `
 (function() {
@@ -60,16 +60,21 @@ export const Route = createRootRoute({
     ],
   }),
 
-  notFoundComponent: () => (
-    <main className="container mx-auto p-4 pt-16">
-      <h1 className="text-xl font-semibold">Page introuvable</h1>
-      <p className="text-muted-foreground">La page demandée n'existe pas.</p>
-      <a href="/dashboard" className="text-primary underline">Retour au tableau de bord</a>
-    </main>
-  ),
+  notFoundComponent: NotFound,
 
   shellComponent: RootDocument,
 })
+
+function NotFound() {
+  const t = useT()
+  return (
+    <main className="container mx-auto p-4 pt-16">
+      <h1 className="text-xl font-semibold">{t("notFound.title")}</h1>
+      <p className="text-muted-foreground">{t("notFound.text")}</p>
+      <a href="/dashboard" className="text-primary underline">{t("notFound.back")}</a>
+    </main>
+  )
+}
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (

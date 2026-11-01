@@ -8,14 +8,15 @@ import { Button } from "@workspace/ui/components/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@workspace/ui/components/dropdown-menu"
 import { PERIODS, useDashboardSearch } from "./dashboard-data"
 import { exportDealsCsv } from "./export-csv"
-import { useT } from "@/i18n"
+import { useI18n } from "@/i18n"
 
 const PERIOD_KEY = { mois: "dash.period.month", "30j": "dash.period.30d", trimestre: "dash.period.quarter", annee: "dash.period.year" } as const
 
 export function DashboardHeader() {
   const { periode } = useSearch({ from: "/_app/dashboard" })
   const { setPeriod } = useDashboardSearch()
-  const t = useT()
+  const i18n = useI18n()
+  const t = i18n.t
   const [busy, setBusy] = React.useState(false)
   const current = PERIODS.find((p) => p.value === (periode ?? "mois")) ?? PERIODS[0]
 
@@ -49,7 +50,7 @@ export function DashboardHeader() {
           disabled={busy}
           onClick={async () => {
             setBusy(true)
-            await exportDealsCsv()
+            await exportDealsCsv(i18n)
             setBusy(false)
           }}
         >

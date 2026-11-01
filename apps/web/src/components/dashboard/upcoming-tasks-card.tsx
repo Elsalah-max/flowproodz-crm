@@ -9,7 +9,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
 import { Card, CardContent, CardFooter, CardHeader } from "@workspace/ui/components/card"
 import { toast } from "@/components/toast"
-import { errorMessage } from "@/lib/format"
+import { errorMessage, getFormatLocale } from "@/lib/format"
 import { setActivityDone } from "@/server/activities"
 import { useDashboard } from "./dashboard-data"
 import { useT } from "@/i18n"
@@ -21,7 +21,6 @@ const KIND: Record<string, { icon: React.ElementType; className: string }> = {
   Note: { icon: CheckCircle2Icon, className: "text-slate-600 bg-slate-100 dark:bg-slate-500/10" },
 }
 
-const time = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" })
 
 export function UpcomingTasksCard() {
   const t = useT()
@@ -64,7 +63,7 @@ export function UpcomingTasksCard() {
                   <p className="truncate text-xs text-muted-foreground">{item.type}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-xs text-muted-foreground">{item.dueDate ? time.format(new Date(item.dueDate)) : ""}</span>
+                  <span className="text-xs text-muted-foreground">{item.dueDate ? new Date(item.dueDate).toLocaleTimeString(getFormatLocale(), { hour: "2-digit", minute: "2-digit" }) : ""}</span>
                   <Checkbox checked={item.done} aria-label={item.title} onCheckedChange={(v) => void toggle(item.id, !!v)} />
                 </div>
               </div>

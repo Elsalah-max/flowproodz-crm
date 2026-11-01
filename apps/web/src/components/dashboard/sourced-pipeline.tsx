@@ -19,11 +19,12 @@ const COLORS: Record<string, string> = {
 
 function DonutTooltip({ active, payload }: { active?: boolean; payload?: { name: string; value: number }[] }) {
   if (!active || !payload?.length) return null
+  const t = useT()
   const item = payload[0]
   if (!item) return null
   return (
     <div className="rounded-lg border bg-popover px-3 py-2 shadow-md">
-      <p className="text-xs font-medium">{item.name}</p>
+      <p className="text-xs font-medium">{item.name === "-" ? t("dash.noData2") : t(`source.${item.name}` as TKey)}</p>
       <p className="text-xs text-muted-foreground">{compactMoney(item.value)}</p>
     </div>
   )
@@ -35,7 +36,7 @@ export function SourcedPipeline() {
   const total = channels.reduce((n, c) => n + c.value, 0)
   const top = [...channels].sort((a, b) => b.value - a.value)[0]
   const pct = (v: number) => (total > 0 ? Math.round((v / total) * 100) : 0)
-  const chartData = total > 0 ? channels : [{ name: "Aucune donnée", value: 1, delta: 0 }]
+  const chartData = total > 0 ? channels : [{ name: "-", value: 1, delta: 0 }]
 
   return (
     <Card>

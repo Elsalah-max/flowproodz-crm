@@ -13,6 +13,7 @@ import {
 import { Textarea } from "@workspace/ui/components/textarea"
 import { Field, SelectNative, useAction } from "@/components/crm/kit"
 import { toLocalInput } from "@/lib/format"
+import { useI18n } from "@/i18n"
 import { ACTIVITY_TYPES, saveActivity } from "@/server/activities"
 import type { ActivityRow } from "@/server/activities"
 
@@ -63,6 +64,7 @@ export function ActivitySheet({
   companies: { id: string; name: string }[]
   deals: { id: string; name: string }[]
 }) {
+  const { t, tv } = useI18n()
   const [form, setForm] = useState(initial)
   const { run, busy } = useAction()
   useEffect(() => {
@@ -85,7 +87,7 @@ export function ActivitySheet({
             dealId: form.dealId || null,
           },
         }),
-      form.id ? "Activité enregistrée" : "Activité créée",
+      form.id ? t("actSheet.saved") : t("actSheet.created"),
     )
     if (ok) onOpenChange(false)
   }
@@ -95,58 +97,58 @@ export function ActivitySheet({
       <SheetContent>
         <form onSubmit={submit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>{form.id ? "Modifier l'activité" : "Nouvelle activité"}</SheetTitle>
-            <SheetDescription>Seul le titre est obligatoire.</SheetDescription>
+            <SheetTitle>{form.id ? t("actSheet.edit") : t("actSheet.new")}</SheetTitle>
+            <SheetDescription>{t("actSheet.hint")}</SheetDescription>
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 overflow-y-auto px-4">
-            <Field label="Type" htmlFor="a-type">
+            <Field label={t("actSheet.type")} htmlFor="a-type">
               <SelectNative
                 id="a-type"
                 value={form.type}
                 onChange={(v) => setForm({ ...form, type: v })}
-                options={ACTIVITY_TYPES.map((t) => ({ value: t, label: t }))}
+                options={ACTIVITY_TYPES.map((v) => ({ value: v, label: tv("actType", v) }))}
               />
             </Field>
-            <Field label="Titre *" htmlFor="a-title">
+            <Field label={t("actSheet.title")} htmlFor="a-title">
               <Input id="a-title" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             </Field>
-            <Field label="Échéance" htmlFor="a-due">
+            <Field label={t("actSheet.due")} htmlFor="a-due">
               <Input id="a-due" type="datetime-local" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
             </Field>
-            <Field label="Description" htmlFor="a-desc">
+            <Field label={t("actSheet.description")} htmlFor="a-desc">
               <Textarea id="a-desc" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </Field>
-            <Field label="Contact" htmlFor="a-contact">
+            <Field label={t("actSheet.contact")} htmlFor="a-contact">
               <SelectNative
                 id="a-contact"
                 value={form.contactId}
                 onChange={(v) => setForm({ ...form, contactId: v })}
-                placeholder="Aucun"
+                placeholder={t("kit.none")}
                 options={contacts.map((c) => ({ value: c.id, label: c.name }))}
               />
             </Field>
-            <Field label="Entreprise" htmlFor="a-company">
+            <Field label={t("actSheet.company")} htmlFor="a-company">
               <SelectNative
                 id="a-company"
                 value={form.companyId}
                 onChange={(v) => setForm({ ...form, companyId: v })}
-                placeholder="Aucune"
+                placeholder={t("kit.noneF")}
                 options={companies.map((c) => ({ value: c.id, label: c.name }))}
               />
             </Field>
-            <Field label="Opportunité" htmlFor="a-deal">
+            <Field label={t("actSheet.deal")} htmlFor="a-deal">
               <SelectNative
                 id="a-deal"
                 value={form.dealId}
                 onChange={(v) => setForm({ ...form, dealId: v })}
-                placeholder="Aucune"
+                placeholder={t("kit.noneF")}
                 options={deals.map((d) => ({ value: d.id, label: d.name }))}
               />
             </Field>
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>
-              {busy ? "Enregistrement…" : form.id ? "Enregistrer" : "Créer l'activité"}
+              {busy ? t("kit.saving") : form.id ? t("common.save") : t("actSheet.create")}
             </Button>
           </SheetFooter>
         </form>

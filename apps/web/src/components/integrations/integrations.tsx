@@ -819,22 +819,22 @@ function ImportCard() {
   )
 }
 
-function leadSnippet(origin: string, token: string) {
+function leadSnippet(origin: string, token: string, t: (k: TKey) => string) {
   return [
     '<form id="flowproodz-lead">',
-    '  <input name="firstName" placeholder="Prénom" required>',
-    '  <input name="lastName" placeholder="Nom">',
-    '  <input name="email" type="email" placeholder="E-mail" required>',
-    '  <input name="phone" placeholder="Téléphone">',
+    `  <input name="firstName" placeholder="${t("lead.firstName")}" required>`,
+    `  <input name="lastName" placeholder="${t("lead.lastName")}">`,
+    `  <input name="email" type="email" placeholder="${t("lead.email")}" required>`,
+    `  <input name="phone" placeholder="${t("lead.phone")}">`,
     '  <input name="hp" style="display:none" tabindex="-1" autocomplete="off">',
-    "  <button>Envoyer</button>",
+    `  <button>${t("lead.send")}</button>`,
     "</form>",
     "<script>",
     '(function(){var f=document.getElementById("flowproodz-lead"),q=new URLSearchParams(location.search);',
     'f.addEventListener("submit",function(e){e.preventDefault();var d=Object.fromEntries(new FormData(f));',
     '["utm_source","utm_medium","utm_campaign","gclid","fbclid","ttclid"].forEach(function(k){if(q.get(k))d[k]=q.get(k)});',
     `fetch("${origin}/api/lead/${token}",{method:"POST",body:JSON.stringify(d)})`,
-    '.then(function(r){f.innerHTML=r.ok?"Merci !":"Erreur, réessayez."})})})();',
+    `.then(function(r){f.innerHTML=r.ok?${JSON.stringify(t("lead.thanks"))}:${JSON.stringify(t("lead.error"))}})})})();`,
     "</script>",
   ].join("\n")
 }
@@ -843,7 +843,7 @@ function LeadFormCard({ data }: { data: Data }) {
   const { t } = useI18n()
   const { run, busy } = useAction()
   const origin = typeof window !== "undefined" ? window.location.origin : ""
-  const snippet = data.leadToken ? leadSnippet(origin, data.leadToken) : ""
+  const snippet = data.leadToken ? leadSnippet(origin, data.leadToken, t) : ""
   return (
     <Card
       title={t("mkt.lead.title")}

@@ -27,8 +27,8 @@ import {
 } from "@/server/inbox"
 import { listContacts } from "@/server/contacts"
 import { listMembers } from "@/server/team"
+import { useI18n } from "@/i18n"
 
-const PRIORITY_LABEL = { low: "Basse", normal: "Normale", high: "Haute" } as const
 
 export const Route = createFileRoute("/_app/inbox")({
   validateSearch: z.object({ statut: z.enum(["open", "resolved"]).optional(), id: z.string().optional() }),
@@ -48,6 +48,7 @@ export const Route = createFileRoute("/_app/inbox")({
 
 function InboxPage() {
   const { conversations, detail, contacts, members } = Route.useLoaderData()
+  const { t, tv } = useI18n()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const [creating, setCreating] = useState(false)
@@ -65,11 +66,11 @@ function InboxPage() {
   return (
     <div className="grid gap-4">
       <PageHeader
-        title="Inbox"
-        description="Journal des échanges avec vos contacts et notes d'équipe. Les canaux externes (e-mail, WhatsApp) ne sont pas connectés : vous consignez ici les échanges."
+        title={t("inbox.title")}
+        description={t("inbox.subtitle")}
         actions={
           <Button onClick={() => setCreating(true)}>
-            <PlusIcon /> Nouvelle conversation
+            <PlusIcon /> {t("inbox.new")}
           </Button>
         }
       />
@@ -82,13 +83,13 @@ function InboxPage() {
             size="sm"
             onClick={() => void navigate({ search: { statut: s } })}
           >
-            {s === "open" ? "Ouvertes" : s === "resolved" ? "Résolues" : "Toutes"}
+            {s === "open" ? t("inbox.filter.open") : s === "resolved" ? t("inbox.filter.resolved") : t("inbox.filter.all")}
           </Button>
         ))}
       </div>
 
       {conversations.length === 0 ? (
-        <EmptyState title="Aucune conversation" hint="Démarrez une conversation pour consigner un échange avec un contact." />
+        <EmptyState title={t("inbox.empty")} hint={t("inbox.emptyHint")} />
       ) : (
         <div className="grid min-h-96 gap-4 lg:grid-cols-[320px_1fr]">
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
@@ -101,10 +102,10 @@ function InboxPage() {
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium">{c.subject}</span>
-                    {c.status === "resolved" && <Pill tone="green">Résolue</Pill>}
+                    {c.status === "resolved" && <Pill tone="green">{t("inbox.resolvedPill")}</Pill>}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">
-                    {[c.contactName, c.channel].filter(Boolean).join(" · ")}
+                    {[c.contactName, c.channel && tv("channel", c.channel)].filter(Boolean).join(" · ")}
                   </span>
                   {c.lastMessage && <span className="truncate text-xs text-muted-foreground">{c.lastMessage}</span>}
                 </button>
@@ -117,19 +118,19 @@ function InboxPage() {
               <header className="flex flex-wrap items-center gap-2 border-b p-3">
                 <h2 className="mr-auto font-medium">{conv.subject}</h2>
                 <SelectNative
-                  ariaLabel="Priorité"
+                  ariaLabel={t("inbox.priority")}
                   className="w-32"
                   value={conv.priority}
-                  options={CONVERSATION_PRIORITIES.map((p) => ({ value: p, label: `Priorité ${PRIORITY_LABEL[p].toLowerCase()}` }))}
+                  options={CONVERSATION_PRIORITIES.map((p) => ({ value: p, label: t("inbox.priorityLabel", { level: tv("priority", p).toLowerCase() }) }))}
                   onChange={(v) =>
-                    run(() => updateConversation({ data: { id: conv.id, priority: v as keyof typeof PRIORITY_LABEL } }))
+                    run(() => updateConversation({ data: { id: conv.id, priority: v as (typeof CONVERSATION_PRIORITIES)[number] } }))
                   }
                 />
                 <SelectNative
-                  ariaLabel="Assigné à"
+                  ariaLabel={t("inbox.assigned")}
                   className="w-40"
                   value={conv.assignedTo ?? ""}
-                  placeholder="Non assignée"
+                  placeholder={t("inbox.unassigned")}
                   options={members.map((m) => ({ value: m.userId, label: m.name }))}
                   onChange={(v) => run(() => updateConversation({ data: { id: conv.id, assignedTo: v || null } }))}
                 />
@@ -138,18 +139,18 @@ function InboxPage() {
                     variant="outline"
                     size="sm"
                     disabled={busy}
-                    onClick={() => run(() => updateConversation({ data: { id: conv.id, status: "resolved" } }), "Conversation résolue")}
+                    onClick={() => run(() => updateConversation({ data: { id: conv.id, status: "resolved" } }), t("inbox.resolvedToast"))}
                   >
-                    <CheckCheckIcon /> Résoudre
+                    <CheckCheckIcon /> {t("inbox.resolve")}
                   </Button>
                 ) : (
                   <Button
                     variant="outline"
                     size="sm"
                     disabled={busy}
-                    onClick={() => run(() => updateConversation({ data: { id: conv.id, status: "open" } }), "Conversation rouverte")}
+                    onClick={() => run(() => updateConversation({ data: { id: conv.id, status: "open" } }), t("inbox.reopenedToast"))}
                   >
-                    <RotateCcwIcon /> Rouvrir
+                    <RotateCcwIcon /> {t("inbox.reopen")}
                   </Button>
                 )}
               </header>
@@ -165,19 +166,19 @@ function InboxPage() {
               </div>
               <form onSubmit={send} className="flex gap-2 border-t p-3">
                 <Textarea
-                  aria-label="Votre message"
+                  aria-label={t("inbox.message")}
                   rows={2}
                   value={reply}
-                  placeholder="Écrire un message ou une note…"
+                  placeholder={t("inbox.messagePh")}
                   onChange={(e) => setReply(e.target.value)}
                 />
-                <Button type="submit" disabled={busy || !reply.trim()} aria-label="Envoyer">
-                  <SendIcon /> Envoyer
+                <Button type="submit" disabled={busy || !reply.trim()} aria-label={t("inbox.send")}>
+                  <SendIcon /> {t("inbox.send")}
                 </Button>
               </form>
             </section>
           ) : (
-            <EmptyState title="Sélectionnez une conversation" />
+            <EmptyState title={t("inbox.select")} />
           )}
         </div>
       )}
@@ -205,6 +206,7 @@ function NewConversationSheet({
   contacts: { id: string; name: string }[]
   onCreated: (id: string) => void
 }) {
+  const { t, tv } = useI18n()
   const [form, setForm] = useState(BLANK_CONVERSATION)
   const { run, busy } = useAction()
   useEffect(() => {
@@ -224,7 +226,7 @@ function NewConversationSheet({
         },
       })
       id = res.id
-    }, "Conversation créée")
+    }, t("inbox.created"))
     if (ok) {
       onOpenChange(false)
       onCreated(id)
@@ -236,37 +238,37 @@ function NewConversationSheet({
       <SheetContent>
         <form onSubmit={submit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>Nouvelle conversation</SheetTitle>
-            <SheetDescription>Consignez un échange ou une note liée à un contact.</SheetDescription>
+            <SheetTitle>{t("inbox.new")}</SheetTitle>
+            <SheetDescription>{t("inbox.newHint")}</SheetDescription>
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 overflow-y-auto px-4">
-            <Field label="Objet *" htmlFor="i-subject">
+            <Field label={t("inbox.f.subject")} htmlFor="i-subject">
               <Input id="i-subject" required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} />
             </Field>
-            <Field label="Canal" htmlFor="i-channel">
+            <Field label={t("inbox.f.channel")} htmlFor="i-channel">
               <SelectNative
                 id="i-channel"
                 value={form.channel}
                 onChange={(v) => setForm({ ...form, channel: v })}
-                options={CONVERSATION_CHANNELS.map((c) => ({ value: c, label: c }))}
+                options={CONVERSATION_CHANNELS.map((c) => ({ value: c, label: tv("channel", c) }))}
               />
             </Field>
-            <Field label="Contact" htmlFor="i-contact">
+            <Field label={t("inbox.f.contact")} htmlFor="i-contact">
               <SelectNative
                 id="i-contact"
                 value={form.contactId}
                 onChange={(v) => setForm({ ...form, contactId: v })}
-                placeholder="Aucun"
+                placeholder={t("kit.none")}
                 options={contacts.map((c) => ({ value: c.id, label: c.name }))}
               />
             </Field>
-            <Field label="Premier message *" htmlFor="i-content">
+            <Field label={t("inbox.f.first")} htmlFor="i-content">
               <Textarea id="i-content" required rows={5} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} />
             </Field>
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>
-              {busy ? "Création…" : "Créer la conversation"}
+              {busy ? t("inbox.creating") : t("inbox.create")}
             </Button>
           </SheetFooter>
         </form>

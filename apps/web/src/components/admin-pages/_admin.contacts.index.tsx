@@ -7,6 +7,7 @@ import { ContactsToolbar } from "@/components/contacts/contacts-toolbar"
 import { useContactsTable } from "@/components/contacts/use-contacts-table"
 import { getContacts, createContact, updateContact, deleteContact } from "@/lib/legacy-api"
 import { getCompanies } from "@/lib/legacy-api"
+import { useI18n } from "@/i18n"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
@@ -37,6 +38,7 @@ import {
 } from "@workspace/ui/components/select"
 
 export function ContactsPage() {
+  const { t, tp } = useI18n()
   const [data, setData] = useState<any[]>([])
   const [editOpen, setEditOpen] = useState(false)
   const [editForm, setEditForm] = useState<any>({ id: '', firstName: '', lastName: '', name: '', email: '', phone: '', company: '', companyId: null, status: 'prospect' })
@@ -66,7 +68,7 @@ export function ContactsPage() {
       setData(res as any[])
       setCompanies(comps as any[])
     } catch (e: any) {
-      setError(e?.message || 'Erreur lors du chargement des contacts')
+      setError(e?.message || t("contacts.loadError"))
       setData([])
     } finally {
       setLoading(false)
@@ -86,7 +88,7 @@ export function ContactsPage() {
       await createContact({ data: { firstName, lastName, name, email: contact.email, phone: contact.phone, status: contact.status || 'prospect', companyId: contact.companyId || null } })
       await load()
     } catch (e: any) {
-      alert(e?.message || "Erreur lors de la création du contact")
+      alert(e?.message || t("contacts.createError"))
     }
   }
 
@@ -96,7 +98,7 @@ export function ContactsPage() {
       setEditOpen(false)
       await load()
     } catch (e: any) {
-      alert(e?.message || "Erreur lors de la mise à jour du contact")
+      alert(e?.message || t("contacts.updateError"))
     }
   }
 
@@ -109,7 +111,7 @@ export function ContactsPage() {
       contacts.dialog.onOpenChange(false)
       await load()
     } catch (e: any) {
-      alert(e?.message || "Erreur lors de l'archivage du contact")
+      alert(e?.message || t("contacts.archiveError"))
     }
   }
 
@@ -117,11 +119,11 @@ export function ContactsPage() {
     <div className="flex flex-1 flex-col gap-6">
       <ContactsHeader onAddContact={handleAdd} />
 
-      {loading && <div className="text-sm text-muted-foreground">Chargement des contacts…</div>}
+      {loading && <div className="text-sm text-muted-foreground">{t("contacts.loading")}</div>}
       {error && (
         <div className="flex items-center justify-between rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           <span>{error}</span>
-          <Button variant="outline" size="sm" onClick={load}>Réessayer</Button>
+          <Button variant="outline" size="sm" onClick={load}>{t("common.retry")}</Button>
         </div>
       )}
 
@@ -145,15 +147,15 @@ export function ContactsPage() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Archiver les contacts ?</AlertDialogTitle>
+            <AlertDialogTitle>{t("contacts.archiveTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Êtes-vous sûr de vouloir archiver {contacts.dialog.targets.length} contact(s) ?
+              {tp("contacts.archiveText", contacts.dialog.targets.length)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction onClick={confirmDelete} variant="destructive">
-              Archiver
+              {t("common.archive")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -162,34 +164,34 @@ export function ContactsPage() {
       <Sheet open={editOpen} onOpenChange={setEditOpen}>
         <SheetContent side="right" className="w-full p-6 overflow-y-auto sm:max-w-lg">
           <SheetHeader className="p-0">
-            <SheetTitle>Modifier le contact</SheetTitle>
-            <SheetDescription>Modifier le contact</SheetDescription>
+            <SheetTitle>{t("contacts.edit")}</SheetTitle>
+            <SheetDescription>{t("contacts.editHint")}</SheetDescription>
           </SheetHeader>
           <div className="mt-6 flex flex-col gap-5">
             <div className="space-y-2">
-              <Label htmlFor="edit-first">Prénom</Label>
+              <Label htmlFor="edit-first">{t("contacts.first")}</Label>
               <Input id="edit-first" value={editForm.firstName || ''} onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-last">Nom</Label>
+              <Label htmlFor="edit-last">{t("contacts.last")}</Label>
               <Input id="edit-last" value={editForm.lastName || ''} onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-email">Email</Label>
+              <Label htmlFor="edit-email">{t("contacts.email")}</Label>
               <Input id="edit-email" value={editForm.email || ''} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-phone">Téléphone</Label>
+              <Label htmlFor="edit-phone">{t("contacts.phone")}</Label>
               <Input id="edit-phone" value={editForm.phone || ''} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
             </div>
             <div className="space-y-2">
-              <Label>Entreprise</Label>
+              <Label>{t("contacts.company")}</Label>
               <Select value={editForm.companyId || 'none'} onValueChange={(v) => setEditForm({ ...editForm, companyId: v === 'none' ? null : v })}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Sélectionner une entreprise" />
+                  <SelectValue placeholder={t("contacts.pickCompany")}>{(v: string) => (v === "none" ? t("contacts.noCompany") : companies.find((c: any) => c.id === v)?.name)}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Aucune entreprise</SelectItem>
+                  <SelectItem value="none">{t("contacts.noCompany")}</SelectItem>
                   {companies.map((c: any) => (
                     <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
                   ))}
@@ -197,8 +199,8 @@ export function ContactsPage() {
               </Select>
             </div>
             <div className="flex justify-end gap-2 border-t pt-4">
-              <Button variant="outline" onClick={() => setEditOpen(false)}>Annuler</Button>
-              <Button onClick={saveEdit}>Enregistrer</Button>
+              <Button variant="outline" onClick={() => setEditOpen(false)}>{t("common.cancel")}</Button>
+              <Button onClick={saveEdit}>{t("common.save")}</Button>
             </div>
           </div>
         </SheetContent>

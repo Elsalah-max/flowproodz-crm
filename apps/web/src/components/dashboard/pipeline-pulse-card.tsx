@@ -9,7 +9,7 @@ import { Badge } from "@workspace/ui/components/badge"
 import { Card, CardContent, CardFooter } from "@workspace/ui/components/card"
 import { compactMoney, useDashboard } from "./dashboard-data"
 import { exportDealsCsv } from "./export-csv"
-import { useT } from "@/i18n"
+import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
 
 const STAGE_CLASS: Record<string, string> = {
@@ -62,7 +62,8 @@ function Trend({ value, suffix }: { value: number; suffix: string }) {
 }
 
 export function PipelinePulseCard() {
-  const t = useT()
+  const i18n = useI18n()
+  const t = i18n.t
   const { pulse } = useDashboard()
   const stats = [
     { label: t("dash.pipelineValue"), value: compactMoney(pulse.pipelineValue) },
@@ -117,7 +118,7 @@ export function PipelinePulseCard() {
         </div>
       </CardContent>
       <CardFooter className="gap-2 border-t">
-        <Button variant="outline" className="flex-1" onClick={() => void exportDealsCsv()}>
+        <Button variant="outline" className="flex-1" onClick={() => void exportDealsCsv(i18n)}>
           {t("dash.exportCsv")}
         </Button>
         <Button className="flex-1" nativeButton={false} render={<Link to="/deals" search={{ vue: "pipeline" }} />}>

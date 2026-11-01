@@ -15,9 +15,9 @@ import { listCompanies } from "@/server/companies"
 import { listContacts } from "@/server/contacts"
 import { listDeals } from "@/server/deals"
 import { getIntegrations } from "@/server/integrations"
+import { useI18n } from "@/i18n"
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
-const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
 
 const currentMonth = () => {
   const d = new Date()
@@ -59,6 +59,8 @@ export const Route = createFileRoute("/_app/calendar")({
 
 function CalendarPage() {
   const { activities, contacts, companies, deals, integrations } = Route.useLoaderData()
+  const { t, tv, lang } = useI18n()
+  const locale = lang === "en" ? "en-GB" : "fr-FR"
   const [sync, setSync] = useState(false)
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
@@ -71,10 +73,11 @@ function CalendarPage() {
   const mois = search.mois ?? currentMonth()
   const [year, month] = mois.split("-").map(Number)
   const first = new Date(year, month - 1, 1)
-  const title = first.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })
+  const title = first.toLocaleDateString(locale, { month: "long", year: "numeric" })
   const gridStart = new Date(year, month - 1, 1 - ((first.getDay() + 6) % 7))
   const days = Array.from({ length: 42 }, (_, i) => new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i))
   const weeks = days[35].getMonth() === month - 1 ? 6 : 5
+  const weekdays = days.slice(0, 7).map((d) => d.toLocaleDateString(locale, { weekday: "short" }))
 
   const byDay = new Map<string, ActivityRow[]>()
   for (const a of activities) {
@@ -92,29 +95,29 @@ function CalendarPage() {
   return (
     <div className="grid gap-4">
       <PageHeader
-        title="Calendrier"
-        description="Vos tâches, appels et rendez-vous datés"
+        title={t("cal.title")}
+        description={t("cal.subtitle")}
         actions={
           <>
             <Button variant="outline" onClick={() => setSync(true)}>
-              Synchroniser avec mon agenda
+              {t("cal.sync")}
             </Button>
             <Button onClick={() => createOn(new Date())}>
-              <PlusIcon /> Nouveau rendez-vous
+              <PlusIcon /> {t("cal.newMeeting")}
             </Button>
           </>
         }
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="icon-sm" aria-label="Mois précédent" onClick={() => go(shiftMonth(mois, -1))}>
+        <Button variant="outline" size="icon-sm" aria-label={t("cal.prev")} onClick={() => go(shiftMonth(mois, -1))}>
           <ChevronLeftIcon />
         </Button>
-        <Button variant="outline" size="icon-sm" aria-label="Mois suivant" onClick={() => go(shiftMonth(mois, 1))}>
+        <Button variant="outline" size="icon-sm" aria-label={t("cal.next")} onClick={() => go(shiftMonth(mois, 1))}>
           <ChevronRightIcon />
         </Button>
         <Button variant="ghost" size="sm" onClick={() => go(undefined)}>
-          Aujourd'hui
+          {t("cal.today")}
         </Button>
         <h2 className="text-lg font-semibold capitalize" aria-live="polite">
           {title}
@@ -124,7 +127,7 @@ function CalendarPage() {
       {mounted ? (
         <div className="overflow-hidden rounded-xl border bg-card">
           <div className="grid grid-cols-7 border-b bg-muted/40 text-center text-xs font-medium text-muted-foreground">
-            {WEEKDAYS.map((w) => (
+            {weekdays.map((w) => (
               <div key={w} className="py-2">
                 {w}
               </div>
@@ -139,8 +142,8 @@ function CalendarPage() {
                 <div key={k} className={`min-h-24 border-r border-b p-1 last:border-r-0 ${other ? "bg-muted/20" : ""}`}>
                   <button
                     type="button"
-                    aria-label={`Ajouter le ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`}
-                    title="Ajouter une activité ce jour"
+                    aria-label={t("cal.addOn", { date: d.toLocaleDateString(locale, { day: "numeric", month: "long" }) })}
+                    title={t("cal.addHint")}
                     onClick={() => createOn(d)}
                     className={`mb-1 flex size-6 items-center justify-center rounded-full text-xs hover:bg-muted ${
                       k === today ? "bg-primary font-semibold text-primary-foreground hover:bg-primary/90" : other ? "text-muted-foreground" : ""
@@ -158,10 +161,10 @@ function CalendarPage() {
                           a.done ? "text-muted-foreground line-through" : "bg-primary/10 text-primary hover:bg-primary/20"
                         }`}
                       >
-                        {new Date(a.dueDate!).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} {a.title}
+                        {new Date(a.dueDate!).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })} {a.title}
                       </button>
                     ))}
-                    {list.length > 3 && <span className="px-1 text-xs text-muted-foreground">+{list.length - 3} autres</span>}
+                    {list.length > 3 && <span className="px-1 text-xs text-muted-foreground">{t("cal.more", { count: list.length - 3 })}</span>}
                   </div>
                 </div>
               )
@@ -173,9 +176,9 @@ function CalendarPage() {
       )}
 
       <section className="grid gap-2">
-        <h3 className="text-sm font-semibold">Ce mois-ci</h3>
+        <h3 className="text-sm font-semibold">{t("cal.thisMonth")}</h3>
         {inMonth.length === 0 ? (
-          <EmptyState title="Rien de prévu ce mois-ci" hint="Cliquez sur un jour du calendrier pour ajouter un rendez-vous." />
+          <EmptyState title={t("cal.empty")} hint={t("cal.emptyHint")} />
         ) : (
           <ul className="divide-y rounded-xl border bg-card">
             {inMonth.map((a) => (
@@ -189,16 +192,16 @@ function CalendarPage() {
                   {a.title}
                   {a.contactName && <span className="font-normal text-muted-foreground"> · {a.contactName}</span>}
                 </button>
-                <Pill tone="neutral">{a.type}</Pill>
+                <Pill tone="neutral">{tv("actType", a.type)}</Pill>
                 <Button
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  aria-label={a.done ? `Rouvrir ${a.title}` : `Terminer ${a.title}`}
-                  onClick={() => run(() => setActivityDone({ data: { id: a.id, done: !a.done } }), a.done ? "Activité rouverte" : "Activité terminée")}
+                  aria-label={a.done ? t("ct.reopenAria", { title: a.title }) : t("ct.doneAria", { title: a.title })}
+                  onClick={() => run(() => setActivityDone({ data: { id: a.id, done: !a.done } }), a.done ? t("ct.reopened") : t("ct.doneToast"))}
                 >
                   {a.done ? <RotateCcwIcon /> : <CheckIcon />}
-                  {a.done ? "Rouvrir" : "Terminer"}
+                  {a.done ? t("act.reopen") : t("cal.finish")}
                 </Button>
               </li>
             ))}
@@ -209,8 +212,8 @@ function CalendarPage() {
       <Sheet open={sync} onOpenChange={setSync}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle>Synchroniser avec mon agenda</SheetTitle>
-            <SheetDescription>Vos activités datées apparaissent dans Google Agenda, Outlook ou l'agenda de votre téléphone.</SheetDescription>
+            <SheetTitle>{t("cal.sync")}</SheetTitle>
+            <SheetDescription>{t("cal.syncHint")}</SheetDescription>
           </SheetHeader>
           <div className="px-4">
             <CalendarCard data={integrations} />

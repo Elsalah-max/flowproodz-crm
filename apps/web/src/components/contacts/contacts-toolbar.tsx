@@ -11,6 +11,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select"
+import { useT } from "@/i18n"
+import type { TKey } from "@/i18n"
 
 type ContactsToolbarProps = {
   search: string
@@ -29,6 +31,7 @@ export function ContactsToolbar({
   selectedCount,
   onBulkDelete,
 }: ContactsToolbarProps) {
+  const t = useT()
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -36,7 +39,8 @@ export function ContactsToolbar({
           <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 
           <Input
-            placeholder="Rechercher un contact..."
+            aria-label={t("contacts.search")}
+            placeholder={t("contacts.search")}
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             className="pl-9"
@@ -48,14 +52,16 @@ export function ContactsToolbar({
             onValueChange={(value) => onStatusChange(value ?? "all")}
             >
           <SelectTrigger className="w-full sm:w-40">
-            <SelectValue placeholder="Filtrer par statut" />
+            <SelectValue placeholder={t("contacts.filterStatus")}>
+              {(v: string) => t(`contacts.filter.${v || "all"}` as TKey)}
+            </SelectValue>
           </SelectTrigger>
 
           <SelectContent>
-            <SelectItem value="all">Tous</SelectItem>
-            <SelectItem value="Prospects">Prospects</SelectItem>
-            <SelectItem value="Actifs">Actifs</SelectItem>
-            <SelectItem value="Inactifs">Inactifs</SelectItem>
+            <SelectItem value="all">{t("contacts.filter.all")}</SelectItem>
+            <SelectItem value="prospect">{t("contacts.filter.prospect")}</SelectItem>
+            <SelectItem value="actif">{t("contacts.filter.actif")}</SelectItem>
+            <SelectItem value="inactif">{t("contacts.filter.inactif")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -68,7 +74,7 @@ export function ContactsToolbar({
           className="gap-1.5"
         >
           <Trash2Icon className="size-4" />
-          Archiver ({selectedCount})
+          {t("contacts.archiveCount", { count: selectedCount })}
         </Button>
       )}
     </div>

@@ -26,6 +26,7 @@ import { CurrencySelect } from "@/components/crm/currency-select"
 import { formatDate, formatDateTime } from "@/lib/format"
 import { createClient, getAdminOverview, resetClientPassword } from "@/server/admin"
 import type { ClientRow } from "@/server/admin"
+import { useT } from "@/i18n"
 
 export const Route = createFileRoute("/_app/admin")({
   beforeLoad: ({ context }) => {
@@ -48,43 +49,44 @@ function Stat({ label, value, testId }: { label: string; value: number; testId: 
 
 function AdminPage() {
   const { totals, clients } = Route.useLoaderData()
+  const t = useT()
   const [adding, setAdding] = useState(false)
   const [toReset, setToReset] = useState<ClientRow | null>(null)
 
   return (
     <div className="grid gap-6">
       <PageHeader
-        title="Administration"
-        description="Vos clients et leur activité sur Flowproodz"
+        title={t("adm.title")}
+        description={t("adm.subtitle")}
         actions={
           <Button onClick={() => setAdding(true)}>
-            <PlusIcon /> Ajouter un client
+            <PlusIcon /> {t("adm.add")}
           </Button>
         }
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat testId="adm-clients" label="Clients (espaces)" value={totals.organizations} />
-        <Stat testId="adm-users" label="Utilisateurs" value={totals.users} />
-        <Stat testId="adm-week" label="Nouveaux clients, 7 jours" value={totals.week} />
-        <Stat testId="adm-month" label="Nouveaux clients, 30 jours" value={totals.month} />
+        <Stat testId="adm-clients" label={t("adm.stat.clients")} value={totals.organizations} />
+        <Stat testId="adm-users" label={t("adm.stat.users")} value={totals.users} />
+        <Stat testId="adm-week" label={t("adm.stat.week")} value={totals.week} />
+        <Stat testId="adm-month" label={t("adm.stat.month")} value={totals.month} />
       </div>
 
       {clients.length === 0 ? (
-        <EmptyState title="Aucun client" hint="Ajoutez votre premier client." />
+        <EmptyState title={t("adm.empty")} hint={t("adm.emptyHint")} />
       ) : (
         <div className="rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Client</TableHead>
-                <TableHead>Responsable</TableHead>
-                <TableHead className="text-right">Utilisateurs</TableHead>
-                <TableHead className="text-right">Contacts</TableHead>
-                <TableHead className="text-right">Opportunités</TableHead>
-                <TableHead>Monnaie</TableHead>
-                <TableHead>Créé le</TableHead>
-                <TableHead>Dernière connexion</TableHead>
+                <TableHead>{t("adm.col.client")}</TableHead>
+                <TableHead>{t("adm.col.owner")}</TableHead>
+                <TableHead className="text-right">{t("adm.col.users")}</TableHead>
+                <TableHead className="text-right">{t("adm.col.contacts")}</TableHead>
+                <TableHead className="text-right">{t("adm.col.deals")}</TableHead>
+                <TableHead>{t("adm.col.currency")}</TableHead>
+                <TableHead>{t("adm.col.created")}</TableHead>
+                <TableHead>{t("adm.col.login")}</TableHead>
                 <TableHead className="w-12" />
               </TableRow>
             </TableHeader>
@@ -101,13 +103,13 @@ function AdminPage() {
                   <TableCell className="text-right tabular-nums">{c.deals}</TableCell>
                   <TableCell>{c.currency}</TableCell>
                   <TableCell>{formatDate(c.createdAt)}</TableCell>
-                  <TableCell>{c.lastLogin ? formatDateTime(c.lastLogin) : "Jamais"}</TableCell>
+                  <TableCell>{c.lastLogin ? formatDateTime(c.lastLogin) : t("adm.never")}</TableCell>
                   <TableCell>
                     {c.ownerId && (
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={`Réinitialiser le mot de passe de ${c.name}`}
+                        aria-label={t("adm.resetAria", { name: c.name })}
                         onClick={() => setToReset(c)}
                       >
                         <KeyRoundIcon />
@@ -129,11 +131,12 @@ function AdminPage() {
 
 function AddClientSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const blank = { organizationName: "", ownerName: "", ownerEmail: "", password: "", currency: "TND" }
+  const t = useT()
   const [form, setForm] = useState(blank)
   const { run, busy } = useAction()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const ok = await run(() => createClient({ data: { ...form, currency: form.currency as "TND" } }), "Client créé")
+    const ok = await run(() => createClient({ data: { ...form, currency: form.currency as "TND" } }), t("adm.created"))
     if (ok) {
       setForm(blank)
       onOpenChange(false)
@@ -144,32 +147,29 @@ function AddClientSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (
       <SheetContent>
         <form onSubmit={submit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>Ajouter un client</SheetTitle>
-            <SheetDescription>
-              Crée l'espace du client et le compte de son responsable. Communiquez-lui son e-mail et ce mot de passe
-              provisoire : il pourra les modifier dans Paramètres.
-            </SheetDescription>
+            <SheetTitle>{t("adm.add")}</SheetTitle>
+            <SheetDescription>{t("adm.addHint")}</SheetDescription>
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 overflow-y-auto px-4">
-            <Field label="Nom de l'entreprise *" htmlFor="cl-org">
+            <Field label={t("adm.f.org")} htmlFor="cl-org">
               <Input id="cl-org" required value={form.organizationName} onChange={(e) => setForm({ ...form, organizationName: e.target.value })} />
             </Field>
-            <Field label="Nom du responsable *" htmlFor="cl-name">
+            <Field label={t("adm.f.owner")} htmlFor="cl-name">
               <Input id="cl-name" required value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} />
             </Field>
-            <Field label="E-mail du responsable *" htmlFor="cl-email">
+            <Field label={t("adm.f.email")} htmlFor="cl-email">
               <Input id="cl-email" type="email" required value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
             </Field>
-            <Field label="Monnaie" htmlFor="cl-currency">
+            <Field label={t("adm.f.currency")} htmlFor="cl-currency">
               <CurrencySelect id="cl-currency" value={form.currency} onChange={(v) => setForm({ ...form, currency: v })} />
             </Field>
-            <Field label="Mot de passe provisoire * (8 caractères min.)" htmlFor="cl-pass">
+            <Field label={t("team.f.password")} htmlFor="cl-pass">
               <PasswordInput id="cl-pass" required minLength={8} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </Field>
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>
-              {busy ? "Création…" : "Créer le client"}
+              {busy ? t("adm.creating") : t("adm.create")}
             </Button>
           </SheetFooter>
         </form>
@@ -179,13 +179,14 @@ function AddClientSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (
 }
 
 function ResetSheet({ client, onClose }: { client: ClientRow | null; onClose: () => void }) {
+  const t = useT()
   const [password, setPassword] = useState("")
   const { run, busy } = useAction()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!client?.ownerId) return
     const ownerId = client.ownerId
-    const ok = await run(() => resetClientPassword({ data: { userId: ownerId, password } }), "Mot de passe réinitialisé")
+    const ok = await run(() => resetClientPassword({ data: { userId: ownerId, password } }), t("team.resetDone"))
     if (ok) {
       setPassword("")
       onClose()
@@ -196,17 +197,17 @@ function ResetSheet({ client, onClose }: { client: ClientRow | null; onClose: ()
       <SheetContent>
         <form onSubmit={submit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>Réinitialiser le mot de passe</SheetTitle>
-            <SheetDescription>{client ? `Responsable de ${client.name} : ${client.ownerEmail}` : ""}</SheetDescription>
+            <SheetTitle>{t("team.resetTitle")}</SheetTitle>
+            <SheetDescription>{client ? t("adm.resetFor", { name: client.name, email: client.ownerEmail ?? "" }) : ""}</SheetDescription>
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 px-4">
-            <Field label="Nouveau mot de passe * (8 caractères min.)" htmlFor="rs-pass">
+            <Field label={t("team.f.newPassword")} htmlFor="rs-pass">
               <PasswordInput id="rs-pass" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </Field>
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>
-              Réinitialiser
+              {t("team.reset")}
             </Button>
           </SheetFooter>
         </form>

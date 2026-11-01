@@ -8,6 +8,8 @@ import { EmptyState, PageHeader } from "@/components/crm/kit"
 import { formatMoneyExact } from "@/lib/format"
 import { localToday } from "@/lib/invoice-math"
 import { getResults } from "@/server/expenses"
+import { useI18n, useT } from "@/i18n"
+import { OwnerOnly } from "@/components/crm/owner-only"
 
 const thisYear = () => Number(localToday().slice(0, 4))
 
@@ -27,13 +29,13 @@ export const Route = createFileRoute("/_app/billing/results")({
 const pct = (now: number, before: number) => (before === 0 ? null : Math.round(((now - before) / Math.abs(before)) * 100))
 
 function Evolution({ now, before, inverse = false }: { now: number; before: number; inverse?: boolean }) {
+  const t = useT()
   const p = pct(now, before)
-  if (p === null) return <span className="text-xs text-muted-foreground">pas de comparaison</span>
+  if (p === null) return <span className="text-xs text-muted-foreground">{t("res.noCompare")}</span>
   const good = inverse ? p <= 0 : p >= 0
   return (
     <span className={`text-xs font-medium ${good ? "text-emerald-600" : "text-destructive"}`}>
-      {p > 0 ? "+" : ""}
-      {p} % vs N-1
+      {t("res.vsPrev", { sign: p > 0 ? "+" : "", pct: p })}
     </span>
   )
 }
@@ -54,14 +56,10 @@ function ResultsPage() {
   const data = Route.useLoaderData()
   const { session } = Route.useRouteContext()
   const navigate = useNavigate({ from: Route.fullPath })
+  const { t, tv, lang } = useI18n()
 
   if (data === null) {
-    return (
-      <EmptyState
-        title="Réservé au propriétaire de l'espace"
-        hint="Les dépenses et les résultats (salaires, bénéfice) ne sont visibles que par le propriétaire."
-      />
-    )
+    return <OwnerOnly />
   }
 
   const cur = session.currency
@@ -77,8 +75,8 @@ function ResultsPage() {
   const prevProfit = prevCollected - prevSpent
   const margin = collected > 0 ? Math.round((profit / collected) * 100) : null
   const monthName = (m: string, style: "long" | "short" = "long") =>
-    new Date(`${m}-01T12:00:00`).toLocaleDateString("fr-FR", { month: style })
-  const label = upTo < 12 ? `de janvier à ${monthName(months[upTo - 1].month)} ${year}` : `en ${year}`
+    new Date(`${m}-01T12:00:00`).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { month: style })
+  const label = upTo < 12 ? t("res.periodPartial", { month: monthName(months[upTo - 1].month), year }) : t("res.periodYear", { year })
   const active = period.filter((m) => m.collected > 0 || m.spent > 0)
   const best = active.length ? active.reduce((a, b) => (b.profit > a.profit ? b : a)) : null
   const top = categories[0]
@@ -88,14 +86,19 @@ function ResultsPage() {
   const sentences: string[] = []
   if (collected > 0 || spent > 0) {
     sentences.push(
-      `${label.charAt(0).toUpperCase()}${label.slice(1)}, vous avez encaissé ${money(collected)} et dépensé ${money(spent)} : ${
-        profit >= 0 ? `bénéfice de ${money(profit)}` : `perte de ${money(-profit)}`
-      }${margin !== null ? ` (marge ${margin} %)` : ""}.`,
+      t("res.s.main", {
+        period: label,
+        collected: money(collected),
+        spent: money(spent),
+        result: profit >= 0 ? t("res.s.profit", { amount: money(profit) }) : t("res.s.loss", { amount: money(-profit) }),
+        margin: margin !== null ? t("res.s.margin", { pct: margin }) : "",
+      }),
     )
     const p = pct(profit, prevProfit)
-    if (p !== null) sentences.push(`Par rapport à la même période de ${year - 1}, le bénéfice est ${p >= 0 ? "en hausse" : "en baisse"} de ${Math.abs(p)} %.`)
-    if (best && best.profit > 0) sentences.push(`Meilleur mois : ${monthName(best.month)} (${money(best.profit)}).`)
-    if (top && spent > 0) sentences.push(`Premier poste de dépense : ${top.category} (${Math.round((top.amount / spent) * 100)} % des dépenses).`)
+    if (p !== null) sentences.push(t(p >= 0 ? "res.s.up" : "res.s.down", { year: year - 1, pct: Math.abs(p) }))
+    if (best && best.profit > 0) sentences.push(t("res.s.best", { month: monthName(best.month), amount: money(best.profit) }))
+    if (top && spent > 0)
+      sentences.push(t("res.s.top", { category: tv("expCat", top.category), pct: Math.round((top.amount / spent) * 100) }))
   }
 
   const chart = months.map((m) => ({ ...m, label: monthName(m.month, "short") }))
@@ -104,33 +107,33 @@ function ResultsPage() {
   return (
     <div className="grid gap-5">
       <PageHeader
-        title="Résultats"
-        description="Encaissé − dépenses = bénéfice, comparé à l'année précédente"
+        title={t("res.title")}
+        description={t("res.subtitle")}
         actions={
           <Link to="/billing/expenses" className={buttonVariants({ variant: "outline" })}>
-            Gérer les dépenses
+            {t("res.manage")}
           </Link>
         }
       />
 
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="icon-sm" aria-label="Année précédente" onClick={() => go(year - 1)}>
+        <Button variant="outline" size="icon-sm" aria-label={t("res.prevYear")} onClick={() => go(year - 1)}>
           <ChevronLeftIcon />
         </Button>
-        <Button variant="outline" size="icon-sm" aria-label="Année suivante" disabled={year >= thisYear()} onClick={() => go(year + 1)}>
+        <Button variant="outline" size="icon-sm" aria-label={t("res.nextYear")} disabled={year >= thisYear()} onClick={() => go(year + 1)}>
           <ChevronRightIcon />
         </Button>
         <h2 className="text-lg font-semibold">{year}</h2>
-        {upTo < 12 && <span className="text-sm text-muted-foreground">(janvier → {monthName(months[upTo - 1].month)}, comparé à la même période de {year - 1})</span>}
+        {upTo < 12 && <span className="text-sm text-muted-foreground">{t("res.partial", { month: monthName(months[upTo - 1].month), year: year - 1 })}</span>}
       </div>
 
       {!hasData ? (
         <EmptyState
-          title={`Aucun chiffre pour ${year}`}
-          hint="Les paiements reçus sur vos factures et les dépenses enregistrées apparaîtront ici."
+          title={t("res.empty", { year })}
+          hint={t("res.emptyHint")}
           action={
             <Link to="/billing/expenses" className={buttonVariants()}>
-              Ajouter une dépense
+              {t("res.addExpense")}
             </Link>
           }
         />
@@ -143,31 +146,31 @@ function ResultsPage() {
           )}
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Kpi testId="res-collected" label="Encaissé" value={money(collected)}>
+            <Kpi testId="res-collected" label={t("res.collected")} value={money(collected)}>
               <Evolution now={collected} before={prevCollected} />
             </Kpi>
-            <Kpi testId="res-spent" label="Dépenses" value={money(spent)}>
+            <Kpi testId="res-spent" label={t("res.spent")} value={money(spent)}>
               <Evolution now={spent} before={prevSpent} inverse />
             </Kpi>
-            <Kpi testId="res-profit" label="Bénéfice" value={money(profit)}>
+            <Kpi testId="res-profit" label={t("res.profit")} value={money(profit)}>
               <Evolution now={profit} before={prevProfit} />
             </Kpi>
-            <Kpi testId="res-margin" label="Marge" value={margin === null ? "—" : `${margin} %`}>
-              <span className="text-xs text-muted-foreground">bénéfice ÷ encaissé</span>
+            <Kpi testId="res-margin" label={t("res.margin")} value={margin === null ? "—" : `${margin} %`}>
+              <span className="text-xs text-muted-foreground">{t("res.marginHint")}</span>
             </Kpi>
           </div>
 
           <section className="rounded-xl border bg-card p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="font-medium">Mois par mois</h3>
+              <h3 className="font-medium">{t("res.byMonth")}</h3>
               <div className="flex items-center gap-4 text-xs text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                   <span className="size-2 rounded-full bg-primary" />
-                  Encaissé
+                  {t("res.collected")}
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="size-2 rounded-full bg-[#17212B] dark:bg-[#F6F4F1]" />
-                  Dépenses
+                  {t("res.spent")}
                 </span>
               </div>
             </div>
@@ -178,8 +181,8 @@ function ResultsPage() {
                   <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} width={70} />
                   <Tooltip formatter={(v) => money(Number(v))} />
-                  <Bar dataKey="collected" name="Encaissé" fill="var(--primary)" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="spent" name="Dépenses" fill="#17212B" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="collected" name={t("res.collected")} fill="var(--primary)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="spent" name={t("res.spent")} fill="#17212B" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -187,11 +190,11 @@ function ResultsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Mois</TableHead>
-                    <TableHead className="text-right">Encaissé</TableHead>
-                    <TableHead className="text-right">Dépenses</TableHead>
-                    <TableHead className="text-right">Bénéfice</TableHead>
-                    <TableHead className="text-right">Bénéfice {year - 1}</TableHead>
+                    <TableHead>{t("res.month")}</TableHead>
+                    <TableHead className="text-right">{t("res.collected")}</TableHead>
+                    <TableHead className="text-right">{t("res.spent")}</TableHead>
+                    <TableHead className="text-right">{t("res.profit")}</TableHead>
+                    <TableHead className="text-right">{t("res.profitYear", { year: year - 1 })}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -210,23 +213,23 @@ function ResultsPage() {
           </section>
 
           <section className="rounded-xl border bg-card p-5">
-            <h3 className="mb-3 font-medium">Dépenses par catégorie</h3>
+            <h3 className="mb-3 font-medium">{t("res.byCategory")}</h3>
             {categories.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Aucune dépense enregistrée sur la période.</p>
+              <p className="text-sm text-muted-foreground">{t("res.noCategory")}</p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Catégorie</TableHead>
+                    <TableHead>{t("res.category")}</TableHead>
                     <TableHead className="text-right">{year}</TableHead>
                     <TableHead className="text-right">{year - 1}</TableHead>
-                    <TableHead className="text-right">Évolution</TableHead>
+                    <TableHead className="text-right">{t("res.evolution")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {categories.map((c) => (
                     <TableRow key={c.category}>
-                      <TableCell>{c.category}</TableCell>
+                      <TableCell>{tv("expCat", c.category)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(c.amount)}</TableCell>
                       <TableCell className="text-right tabular-nums text-muted-foreground">{money(c.previous)}</TableCell>
                       <TableCell className="text-right">

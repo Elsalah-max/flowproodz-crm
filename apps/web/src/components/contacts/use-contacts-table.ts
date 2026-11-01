@@ -2,6 +2,7 @@ import React from "react"
 import { useTable } from "@tanstack/react-table"
 
 import { createContactsColumns, features } from "./contacts-columns"
+import { useI18n } from "@/i18n"
 import type {Contact} from "./contacts-data";
 
 export type ContactsTableInstance = any
@@ -24,9 +25,10 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
     setDialogOpen(true)
   }, [])
 
+  const { t, tv } = useI18n()
   const columns = React.useMemo(
-    () => createContactsColumns(requestDelete, onEdit),
-    [requestDelete, onEdit],
+    () => createContactsColumns(requestDelete, onEdit, { t, tv }),
+    [requestDelete, onEdit, t, tv],
   )
 
   const table: any = useTable({
@@ -61,7 +63,7 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
   }
 
   const statusOptions = React.useMemo(
-    () => ['all', 'Prospects', 'Actifs', 'Inactifs'] as string[],
+    () => ['all', 'prospect', 'actif', 'inactif'] as string[],
     [],
   )
 

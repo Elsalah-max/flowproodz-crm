@@ -142,19 +142,12 @@ export const getDashboard = createServerFn({ method: "GET" })
 
     // Séries par tranche de temps : opportunités créées par étape actuelle, et chiffre d'affaires gagné.
     const count = data.unit === "week" ? 8 : data.unit === "month" ? 12 : 5
-    const buckets: { start: Date; label: string; qualified: number; proposal: number; negotiation: number; revenue: number }[] = []
+    const buckets: { start: Date; qualified: number; proposal: number; negotiation: number; revenue: number }[] = []
     let cursor = bucketStart(new Date(), data.unit)
     for (let i = 0; i < count; i++) {
-      buckets.unshift({ start: new Date(cursor), label: "", qualified: 0, proposal: 0, negotiation: 0, revenue: 0 })
+      buckets.unshift({ start: new Date(cursor), qualified: 0, proposal: 0, negotiation: 0, revenue: 0 })
       cursor = stepBack(cursor, data.unit)
     }
-    const fmt =
-      data.unit === "year"
-        ? new Intl.DateTimeFormat("fr-FR", { year: "numeric" })
-        : data.unit === "month"
-          ? new Intl.DateTimeFormat("fr-FR", { month: "short" })
-          : new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short" })
-    for (const b of buckets) b.label = fmt.format(b.start)
     const bucketOf = (d: Date) => [...buckets].reverse().find((x) => d >= x.start)
     for (const d of deals) {
       const b = bucketOf(d.createdAt)
@@ -168,7 +161,8 @@ export const getDashboard = createServerFn({ method: "GET" })
         if (w) w.revenue += amountOf(d)
       }
     }
-    const series = buckets.map(({ label, qualified, proposal, negotiation, revenue }) => ({ label, qualified, proposal, negotiation, revenue }))
+    // Le libellé de chaque tranche est formaté côté navigateur, dans la langue de l'interface.
+    const series = buckets.map(({ start, qualified, proposal, negotiation, revenue }) => ({ start: start.toISOString(), qualified, proposal, negotiation, revenue }))
     const speed = { rate: winRate, rateDelta: winRate - winRatePrev }
 
     // Pipeline par source (valeur des opportunités créées sur la période, comparée à la précédente).
@@ -219,6 +213,7 @@ export const getDashboard = createServerFn({ method: "GET" })
       kpis,
       pulse,
       series,
+      seriesUnit: data.unit,
       speed,
       channels,
       byStage,

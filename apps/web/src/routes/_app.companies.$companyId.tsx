@@ -8,27 +8,34 @@ import { ContactSheet, EMPTY_CONTACT } from "@/components/crm/contact-sheet"
 import { formatDateTime, formatMoney, fullName } from "@/lib/format"
 import { archiveCompany, getCompany, linkContact } from "@/server/companies"
 import { listContacts } from "@/server/contacts"
+import { useI18n, useT } from "@/i18n"
 
 export const Route = createFileRoute("/_app/companies/$companyId")({
   loader: async ({ params }) => {
     const [detail, allContacts] = await Promise.all([getCompany({ data: { id: params.companyId } }), listContacts({})])
     return { ...detail, allContacts }
   },
-  errorComponent: ({ error }) => (
-    <EmptyState
-      title="Entreprise introuvable"
-      hint={error.message}
-      action={
-        <Button variant="outline" nativeButton={false} render={<Link to="/companies" />}>
-          Retour aux entreprises
-        </Button>
-      }
-    />
-  ),
+  errorComponent: CompanyNotFound,
   component: CompanyDetail,
 })
 
+function CompanyNotFound({ error }: { error: Error }) {
+  const t = useT()
+  return (
+    <EmptyState
+      title={t("co.notFound")}
+      hint={error.message}
+      action={
+        <Button variant="outline" nativeButton={false} render={<Link to="/companies" />}>
+          {t("co.backList")}
+        </Button>
+      }
+    />
+  )
+}
+
 function CompanyDetail() {
+  const { t, tv } = useI18n()
   const { company, contacts, deals, activities, allContacts } = Route.useLoaderData()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
@@ -42,17 +49,17 @@ function CompanyDetail() {
   return (
     <div className="grid gap-6">
       <Button variant="ghost" size="sm" className="w-fit" nativeButton={false} render={<Link to="/companies" />}>
-        <ArrowLeftIcon /> Entreprises
+        <ArrowLeftIcon /> {t("co.title")}
       </Button>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">{company.name}</h1>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setEditing(true)}>
-            <PencilIcon /> Modifier
+            <PencilIcon /> {t("common.edit")}
           </Button>
           <Button variant="outline" onClick={() => setArchiving(true)}>
-            <ArchiveIcon /> Archiver
+            <ArchiveIcon /> {t("common.archive")}
           </Button>
         </div>
       </div>
@@ -60,10 +67,10 @@ function CompanyDetail() {
       <section className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         {(
           [
-            ["Site web", company.website],
-            ["E-mail", company.email],
-            ["Téléphone", company.phone],
-            ["Adresse", company.address],
+            [t("co.col.website"), company.website],
+            [t("co.email"), company.email],
+            [t("co.col.phone"), company.phone],
+            [t("co.col.address"), company.address],
           ] as const
         ).map(([label, value]) => (
           <div key={label}>
@@ -75,33 +82,33 @@ function CompanyDetail() {
 
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-medium">Contacts ({contacts.length})</h2>
+          <h2 className="font-medium">{t("co.contacts", { count: contacts.length })}</h2>
           <div className="flex flex-wrap items-center gap-2">
             <SelectNative
-              ariaLabel="Associer un contact existant"
+              ariaLabel={t("co.attach")}
               className="w-56"
               value={pick}
               onChange={setPick}
-              placeholder="Associer un contact existant…"
+              placeholder={t("co.attachPh")}
               options={attachable.map((c) => ({ value: c.id, label: fullName(c) }))}
             />
             <Button
               variant="outline"
               disabled={!pick || busy}
               onClick={async () => {
-                const ok = await run(() => linkContact({ data: { contactId: pick, companyId: company.id } }), "Contact associé")
+                const ok = await run(() => linkContact({ data: { contactId: pick, companyId: company.id } }), t("co.attached"))
                 if (ok) setPick("")
               }}
             >
-              Associer
+              {t("co.attachBtn")}
             </Button>
             <Button onClick={() => setCreating(true)}>
-              <PlusIcon /> Créer un contact
+              <PlusIcon /> {t("co.createContact")}
             </Button>
           </div>
         </div>
         {contacts.length === 0 ? (
-          <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Aucun contact rattaché.</p>
+          <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t("co.noContacts")}</p>
         ) : (
           <ul className="divide-y rounded-xl border bg-card">
             {contacts.map((c) => (
@@ -115,10 +122,11 @@ function CompanyDetail() {
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label={t("co.detachAria", { name: fullName(c) })}
                   disabled={busy}
-                  onClick={() => run(() => linkContact({ data: { contactId: c.id, companyId: null } }), "Contact détaché")}
+                  onClick={() => run(() => linkContact({ data: { contactId: c.id, companyId: null } }), t("co.detached"))}
                 >
-                  <UnlinkIcon /> Détacher
+                  <UnlinkIcon /> {t("co.detach")}
                 </Button>
               </li>
             ))}
@@ -128,9 +136,9 @@ function CompanyDetail() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="grid content-start gap-2">
-          <h2 className="font-medium">Opportunités</h2>
+          <h2 className="font-medium">{t("co.deals")}</h2>
           {deals.length === 0 ? (
-            <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Aucune opportunité.</p>
+            <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t("co.noDeals")}</p>
           ) : (
             <ul className="divide-y rounded-xl border bg-card">
               {deals.map((d) => (
@@ -138,7 +146,7 @@ function CompanyDetail() {
                   <span className="font-medium">{d.name}</span>
                   <span className="flex items-center gap-2">
                     {formatMoney(Number(d.amount))}
-                    <Pill tone={STAGE_TONE[d.stage]}>{d.stage}</Pill>
+                    <Pill tone={STAGE_TONE[d.stage]}>{tv("stage", d.stage)}</Pill>
                   </span>
                 </li>
               ))}
@@ -146,16 +154,16 @@ function CompanyDetail() {
           )}
         </section>
         <section className="grid content-start gap-2">
-          <h2 className="font-medium">Activités</h2>
+          <h2 className="font-medium">{t("co.activities")}</h2>
           {activities.length === 0 ? (
-            <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Aucune activité.</p>
+            <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t("co.noActivities")}</p>
           ) : (
             <ul className="divide-y rounded-xl border bg-card">
               {activities.map((a) => (
                 <li key={a.id} className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
                   <span className={a.done ? "text-muted-foreground line-through" : "font-medium"}>{a.title}</span>
                   <span className="text-xs text-muted-foreground">
-                    {a.type} · {formatDateTime(a.dueDate)}
+                    {tv("actType", a.type)} · {formatDateTime(a.dueDate)}
                   </span>
                 </li>
               ))}
@@ -185,11 +193,11 @@ function CompanyDetail() {
       <ConfirmDialog
         open={archiving}
         onOpenChange={setArchiving}
-        title="Archiver cette entreprise ?"
-        description="Ses contacts sont conservés, simplement détachés."
-        confirmLabel="Archiver"
+        title={t("co.archiveTitle")}
+        description={t("co.archiveHint")}
+        confirmLabel={t("common.archive")}
         onConfirm={async () => {
-          const ok = await run(() => archiveCompany({ data: { id: company.id } }), "Entreprise archivée")
+          const ok = await run(() => archiveCompany({ data: { id: company.id } }), t("co.archived"))
           if (ok) await navigate({ to: "/companies" })
         }}
       />

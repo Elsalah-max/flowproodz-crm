@@ -16,6 +16,7 @@ import { ConfirmDialog, Field, PageHeader, Pill, SelectNative, useAction } from 
 import { formatDate } from "@/lib/format"
 import { addMember, listMembers, removeMember, resetMemberPassword  } from "@/server/team"
 import type {TeamMember} from "@/server/team";
+import { useI18n, useT } from "@/i18n"
 
 export const Route = createFileRoute("/_app/team")({
   loader: () => listMembers(),
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/_app/team")({
 
 function TeamPage() {
   const members = Route.useLoaderData()
+  const { t, tp } = useI18n()
   const { session } = Route.useRouteContext()
   const isOwner = session.role === "owner"
   const [adding, setAdding] = useState(false)
@@ -34,12 +36,12 @@ function TeamPage() {
   return (
     <div className="grid gap-4">
       <PageHeader
-        title="Équipe"
-        description={`${members.length} membre${members.length > 1 ? "s" : ""}`}
+        title={t("team.title")}
+        description={tp("team.count", members.length)}
         actions={
           isOwner && (
             <Button onClick={() => setAdding(true)}>
-              <PlusIcon /> Ajouter un membre
+              <PlusIcon /> {t("team.add")}
             </Button>
           )
         }
@@ -52,18 +54,18 @@ function TeamPage() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-medium">
-                {m.name} {m.userId === session.userId && <span className="text-muted-foreground">(vous)</span>}
+                {m.name} {m.userId === session.userId && <span className="text-muted-foreground">{t("team.you")}</span>}
               </p>
               <p className="truncate text-xs text-muted-foreground">{m.email}</p>
             </div>
-            <Pill tone={m.role === "owner" ? "violet" : "neutral"}>{m.role === "owner" ? "Propriétaire" : "Membre"}</Pill>
-            <span className="text-xs text-muted-foreground">Depuis {formatDate(m.createdAt)}</span>
+            <Pill tone={m.role === "owner" ? "violet" : "neutral"}>{m.role === "owner" ? t("user.owner") : t("user.member")}</Pill>
+            <span className="text-xs text-muted-foreground">{t("team.since", { date: formatDate(m.createdAt) })}</span>
             {isOwner && m.userId !== session.userId && (
               <div className="flex gap-1">
-                <Button variant="ghost" size="icon-sm" aria-label={`Réinitialiser le mot de passe de ${m.name}`} onClick={() => setToReset(m)}>
+                <Button variant="ghost" size="icon-sm" aria-label={t("team.resetAria", { name: m.name })} onClick={() => setToReset(m)}>
                   <KeyRoundIcon />
                 </Button>
-                <Button variant="ghost" size="icon-sm" aria-label={`Retirer ${m.name}`} onClick={() => setToRemove(m)}>
+                <Button variant="ghost" size="icon-sm" aria-label={t("team.removeAria", { name: m.name })} onClick={() => setToRemove(m)}>
                   <Trash2Icon />
                 </Button>
               </div>
@@ -77,11 +79,11 @@ function TeamPage() {
       <ConfirmDialog
         open={toRemove !== null}
         onOpenChange={(open) => !open && setToRemove(null)}
-        title="Retirer ce membre ?"
-        description={toRemove ? `${toRemove.name} perdra l'accès au CRM. Cette action est définitive.` : ""}
-        confirmLabel="Retirer"
+        title={t("team.removeTitle")}
+        description={toRemove ? t("team.removeText", { name: toRemove.name }) : ""}
+        confirmLabel={t("team.remove")}
         onConfirm={async () => {
-          if (toRemove) await run(() => removeMember({ data: { userId: toRemove.userId } }), "Membre retiré")
+          if (toRemove) await run(() => removeMember({ data: { userId: toRemove.userId } }), t("team.removed"))
         }}
       />
     </div>
@@ -89,13 +91,14 @@ function TeamPage() {
 }
 
 function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useT()
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "member" })
   const { run, busy } = useAction()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const ok = await run(
       () => addMember({ data: { ...form, role: form.role as "owner" | "member" } }),
-      "Membre ajouté",
+      t("team.added"),
     )
     if (ok) {
       setForm({ name: "", email: "", password: "", role: "member" })
@@ -107,34 +110,34 @@ function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (
       <SheetContent>
         <form onSubmit={submit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>Ajouter un membre</SheetTitle>
-            <SheetDescription>Communiquez-lui son e-mail et ce mot de passe provisoire. Il pourra le changer dans Paramètres.</SheetDescription>
+            <SheetTitle>{t("team.add")}</SheetTitle>
+            <SheetDescription>{t("team.addHint")}</SheetDescription>
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 px-4">
-            <Field label="Nom *" htmlFor="m-name">
+            <Field label={t("team.f.name")} htmlFor="m-name">
               <Input id="m-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </Field>
-            <Field label="E-mail *" htmlFor="m-email">
+            <Field label={t("team.f.email")} htmlFor="m-email">
               <Input id="m-email" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </Field>
-            <Field label="Mot de passe provisoire * (8 caractères min.)" htmlFor="m-pass">
+            <Field label={t("team.f.password")} htmlFor="m-pass">
               <Input id="m-pass" type="password" required minLength={8} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </Field>
-            <Field label="Rôle" htmlFor="m-role">
+            <Field label={t("team.f.role")} htmlFor="m-role">
               <SelectNative
                 id="m-role"
                 value={form.role}
                 onChange={(v) => setForm({ ...form, role: v })}
                 options={[
-                  { value: "member", label: "Membre" },
-                  { value: "owner", label: "Propriétaire" },
+                  { value: "member", label: t("user.member") },
+                  { value: "owner", label: t("user.owner") },
                 ]}
               />
             </Field>
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>
-              {busy ? "Ajout…" : "Ajouter le membre"}
+              {busy ? t("team.adding") : t("team.addSubmit")}
             </Button>
           </SheetFooter>
         </form>
@@ -144,12 +147,13 @@ function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (
 }
 
 function ResetPasswordSheet({ member, onClose }: { member: TeamMember | null; onClose: () => void }) {
+  const t = useT()
   const [password, setPassword] = useState("")
   const { run, busy } = useAction()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!member) return
-    const ok = await run(() => resetMemberPassword({ data: { userId: member.userId, password } }), "Mot de passe réinitialisé")
+    const ok = await run(() => resetMemberPassword({ data: { userId: member.userId, password } }), t("team.resetDone"))
     if (ok) {
       setPassword("")
       onClose()
@@ -160,17 +164,17 @@ function ResetPasswordSheet({ member, onClose }: { member: TeamMember | null; on
       <SheetContent>
         <form onSubmit={submit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>Réinitialiser le mot de passe</SheetTitle>
-            <SheetDescription>{member ? `Nouveau mot de passe pour ${member.name}.` : ""}</SheetDescription>
+            <SheetTitle>{t("team.resetTitle")}</SheetTitle>
+            <SheetDescription>{member ? t("team.resetFor", { name: member.name }) : ""}</SheetDescription>
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 px-4">
-            <Field label="Nouveau mot de passe * (8 caractères min.)" htmlFor="r-pass">
+            <Field label={t("team.f.newPassword")} htmlFor="r-pass">
               <Input id="r-pass" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </Field>
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>
-              {busy ? "Enregistrement…" : "Réinitialiser"}
+              {busy ? t("kit.saving") : t("team.reset")}
             </Button>
           </SheetFooter>
         </form>

@@ -19,6 +19,7 @@ import { Checkbox } from "@workspace/ui/components/checkbox"
 import { Badge } from "@workspace/ui/components/badge"
 import type { Contact, ContactStatus } from "./contacts-data"
 import { contactStatusStyles } from "./contacts-data"
+import type { useI18n } from "@/i18n"
 
 // const columnHelper = createColumnHelper() as any
 
@@ -35,7 +36,8 @@ export const features = tableFeatures({
 
 export function createContactsColumns(
   onDelete: (contact: Contact) => void,
-  onEdit?: (contact: Contact) => void,
+  onEdit: ((contact: Contact) => void) | undefined,
+  { t, tv }: Pick<ReturnType<typeof useI18n>, "t" | "tv">,
 ) {
   return [
     {
@@ -44,20 +46,20 @@ export function createContactsColumns(
         <Checkbox
           checked={table.getIsAllPageRowsSelected?.() || (table.getIsSomePageRowsSelected?.() && "indeterminate")}
           onCheckedChange={(value: any) => table.toggleAllPageRowsSelected?.(!!value)}
-          aria-label="Select all"
+          aria-label={t("contacts.selectAll")}
         />
       ),
       cell: ({ row }: any) => (
         <Checkbox
           checked={row.getIsSelected?.()}
           onCheckedChange={(value: any) => row.toggleSelected?.(!!value)}
-          aria-label="Select row"
+          aria-label={t("contacts.selectRow")}
         />
       ),
     },
     {
       accessorKey: "name",
-      header: "Nom",
+      header: () => t("contacts.col.name"),
       cell: ({ row }: any) => (
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-medium">
@@ -74,56 +76,54 @@ export function createContactsColumns(
     },
     {
       accessorKey: "company",
-      header: "Entreprise",
+      header: () => t("contacts.col.company"),
       cell: (info: any) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
     },
     {
       accessorKey: "email",
-      header: "Email",
+      header: () => t("contacts.col.email"),
       cell: (info: any) => <span className="text-muted-foreground">{info.getValue()}</span>,
     },
     {
       accessorKey: "phone",
-      header: "Téléphone",
+      header: () => t("contacts.col.phone"),
       cell: (info: any) => <span className="text-muted-foreground">{info.getValue()}</span>,
     },
     {
       accessorKey: "status",
-      header: "Statut",
+      header: () => t("contacts.col.status"),
       cell: (info: any) => {
         const status = info.getValue() as ContactStatus
-        const labelMap: any = { prospect: 'Prospect', actif: 'Actif', inactif: 'Inactif', Lead: 'Prospect' }
         return (
           <Badge variant="outline" className={"font-medium " + (contactStatusStyles[status] || "")}>
-            {labelMap[status] || status}
+            {tv("status", status === "Lead" ? "prospect" : status)}
           </Badge>
         )
       },
       filterFn: (row: any, _columnId: string, filterValue: any) => {
-        if (!filterValue || filterValue === "all" || filterValue === "Tous") return true
-        const map: any = { Prospects: 'prospect', Actifs: 'actif', Inactifs: 'inactif' }
-        return row.original.status === map[filterValue] || row.original.status === filterValue
+        if (!filterValue || filterValue === "all") return true
+        return row.original.status === filterValue
       },
     },
     {
       accessorKey: "lastContacted",
-      header: "Dernier contact",
-      cell: (info: any) => <span className="text-muted-foreground">{info.getValue() || 'Non contacté'}</span>,
+      header: () => t("contacts.col.last"),
+      cell: (info: any) => <span className="text-muted-foreground">{info.getValue() || t("contacts.never")}</span>,
     },
     {
       id: "actions",
-      header: () => <span className="sr-only">Actions</span>,
+      header: () => <span className="sr-only">{t("contacts.col.actions")}</span>,
       cell: ({ row }: any) => (
         <div className="flex items-center justify-end gap-1">
-          <Link to="/contacts/$contactId" params={{ contactId: row.original.id }} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-sm transition-colors hover:bg-accent hover:text-accent-foreground">
+          <Link to="/contacts/$contactId" params={{ contactId: row.original.id }} aria-label={t("contacts.viewAria", { name: row.original.name })} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-sm transition-colors hover:bg-accent hover:text-accent-foreground">
             <Eye className="size-4" />
           </Link>
           {onEdit && (
-            <Button variant="ghost" size="icon" onClick={() => onEdit(row.original)}>
+            <Button variant="ghost" size="icon" aria-label={t("contacts.editAria", { name: row.original.name })} onClick={() => onEdit(row.original)}>
               <Pencil className="size-4" />
             </Button>
           )}
-          <Button variant="ghost" size="icon" onClick={() => onDelete(row.original)}>
+          <Button variant="ghost" size="icon" aria-label={t("contacts.archiveAria", { name: row.original.name })} onClick={() => onDelete(row.original)}>
             <Trash2 className="size-4" />
           </Button>
         </div>

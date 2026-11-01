@@ -2,6 +2,8 @@
 import { billingFr } from "./billing.fr"
 import { settingsFr } from "./settings.fr"
 import { integrationsFr } from "./integrations.fr"
+import { landingFr } from "./landing.fr"
+import { crmFr } from "./crm.fr"
 
 const core = {
   // Général
@@ -181,6 +183,6 @@ const core = {
   "source.Autre": "Autre",
 } as const
 
-export const fr = { ...core, ...billingFr, ...settingsFr, ...integrationsFr } as const
+export const fr = { ...core, ...billingFr, ...settingsFr, ...integrationsFr, ...landingFr, ...crmFr } as const
 
 export type TKey = keyof typeof fr

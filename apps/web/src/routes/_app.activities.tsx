@@ -12,15 +12,8 @@ import type {ActivityRow} from "@/server/activities";
 import { listCompanies } from "@/server/companies"
 import { listContacts } from "@/server/contacts"
 import { listDeals } from "@/server/deals"
+import { useI18n } from "@/i18n"
 
-const VIEW_LABELS: Record<(typeof ACTIVITY_VIEWS)[number], string> = {
-  todo: "À faire",
-  today: "Aujourd'hui",
-  upcoming: "À venir",
-  late: "En retard",
-  done: "Terminées",
-  all: "Toutes",
-}
 
 export const Route = createFileRoute("/_app/activities")({
   validateSearch: z.object({ vue: z.enum(ACTIVITY_VIEWS).optional() }),
@@ -45,6 +38,7 @@ export const Route = createFileRoute("/_app/activities")({
 
 function ActivitiesPage() {
   const { activities, contacts, companies, deals } = Route.useLoaderData()
+  const { t, tv } = useI18n()
   const search = Route.useSearch()
   const view = search.vue ?? "todo"
   const navigate = useNavigate({ from: Route.fullPath })
@@ -57,16 +51,16 @@ function ActivitiesPage() {
   return (
     <div className="grid gap-4">
       <PageHeader
-        title="Activités"
-        description="Tâches, appels, rendez-vous et notes"
+        title={t("act.title")}
+        description={t("act.subtitle")}
         actions={
           <Button onClick={() => setSheet({ open: true, draft: EMPTY_ACTIVITY })}>
-            <PlusIcon /> Nouvelle activité
+            <PlusIcon /> {t("act.new")}
           </Button>
         }
       />
 
-      <div role="tablist" aria-label="Filtrer les activités" className="flex flex-wrap gap-1">
+      <div role="tablist" aria-label={t("act.filter")} className="flex flex-wrap gap-1">
         {ACTIVITY_VIEWS.map((v) => (
           <Button
             key={v}
@@ -76,13 +70,13 @@ function ActivitiesPage() {
             size="sm"
             onClick={() => void navigate({ search: { vue: v } })}
           >
-            {VIEW_LABELS[v]}
+            {t(`act.view.${v}`)}
           </Button>
         ))}
       </div>
 
       {activities.length === 0 ? (
-        <EmptyState title="Aucune activité ici" hint="Créez une tâche, un appel ou un rendez-vous pour ne rien oublier." />
+        <EmptyState title={t("act.empty")} hint={t("act.emptyHint")} />
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {activities.map((a) => {
@@ -94,34 +88,34 @@ function ActivitiesPage() {
                   size="sm"
                   disabled={busy}
                   onClick={() =>
-                    run(() => setActivityDone({ data: { id: a.id, done: !a.done } }), a.done ? "Activité rouverte" : "Activité terminée")
+                    run(() => setActivityDone({ data: { id: a.id, done: !a.done } }), a.done ? t("ct.reopened") : t("ct.doneToast"))
                   }
                 >
                   {a.done ? (
                     <>
-                      <RotateCcwIcon /> Rouvrir
+                      <RotateCcwIcon /> {t("act.reopen")}
                     </>
                   ) : (
                     <>
-                      <CheckIcon /> Marquer terminée
+                      <CheckIcon /> {t("act.markDone")}
                     </>
                   )}
                 </Button>
                 <div className="min-w-0 flex-1">
                   <p className={a.done ? "text-muted-foreground line-through" : "font-medium"}>{a.title}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {[a.contactName, a.companyName, a.dealName].filter(Boolean).join(" · ") || "Aucune association"}
+                    {[a.contactName, a.companyName, a.dealName].filter(Boolean).join(" · ") || t("act.noLink")}
                   </p>
                 </div>
-                <Pill tone="neutral">{a.type}</Pill>
+                <Pill tone="neutral">{tv("actType", a.type)}</Pill>
                 <span className={`text-xs ${late ? "font-medium text-destructive" : "text-muted-foreground"}`}>
-                  {a.done ? `Terminée ${formatDateTime(a.completedAt)}` : a.dueDate ? formatDateTime(a.dueDate) : "Sans échéance"}
+                  {a.done ? t("act.doneAt", { date: formatDateTime(a.completedAt) }) : a.dueDate ? formatDateTime(a.dueDate) : t("ct.noDue")}
                 </span>
                 <div className="flex gap-1">
-                  <Button variant="ghost" size="icon-sm" aria-label={`Modifier ${a.title}`} onClick={() => edit(a)}>
+                  <Button variant="ghost" size="icon-sm" aria-label={t("act.editAria", { title: a.title })} onClick={() => edit(a)}>
                     <PencilIcon />
                   </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label={`Supprimer ${a.title}`} onClick={() => setToDelete(a)}>
+                  <Button variant="ghost" size="icon-sm" aria-label={t("act.deleteAria", { title: a.title })} onClick={() => setToDelete(a)}>
                     <Trash2Icon />
                   </Button>
                 </div>
@@ -142,11 +136,11 @@ function ActivitiesPage() {
       <ConfirmDialog
         open={toDelete !== null}
         onOpenChange={(open) => !open && setToDelete(null)}
-        title="Supprimer cette activité ?"
-        description={toDelete ? `« ${toDelete.title} » sera définitivement supprimée.` : ""}
-        confirmLabel="Supprimer"
+        title={t("act.deleteTitle")}
+        description={toDelete ? t("act.deleteText", { title: toDelete.title }) : ""}
+        confirmLabel={t("common.delete")}
         onConfirm={async () => {
-          if (toDelete) await run(() => deleteActivity({ data: { id: toDelete.id } }), "Activité supprimée")
+          if (toDelete) await run(() => deleteActivity({ data: { id: toDelete.id } }), t("act.deleted"))
         }}
       />
     </div>

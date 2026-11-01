@@ -1,12 +1,16 @@
 import { billingEn } from "./billing.en"
 import { settingsEn } from "./settings.en"
 import { integrationsEn } from "./integrations.en"
+import { landingEn } from "./landing.en"
+import { crmEn } from "./crm.en"
 import type { TKey } from "./fr"
 import type { billingFr } from "./billing.fr"
 import type { settingsFr } from "./settings.fr"
 import type { integrationsFr } from "./integrations.fr"
+import type { landingFr } from "./landing.fr"
+import type { crmFr } from "./crm.fr"
 
-type CoreKey = Exclude<TKey, keyof typeof billingFr | keyof typeof settingsFr | keyof typeof integrationsFr>
+type CoreKey = Exclude<TKey, keyof typeof billingFr | keyof typeof settingsFr | keyof typeof integrationsFr | keyof typeof landingFr | keyof typeof crmFr>
 
 const core: Record<CoreKey, string> = {
   // General
@@ -110,7 +114,7 @@ const core: Record<CoreKey, string> = {
   "dash.period.30d": "Last 30 days",
   "dash.period.quarter": "This quarter",
   "dash.period.year": "This year",
-  "dash.kpi.prospects": "Total prospects",
+  "dash.kpi.prospects": "Total leads",
   "dash.kpi.openDeals": "Open deals",
   "dash.kpi.pipeline": "Pipeline value",
   "dash.kpi.won": "Won revenue",
@@ -173,7 +177,7 @@ const core: Record<CoreKey, string> = {
   "settings.currency": "Currency",
 
   // Stages and statuses
-  "stage.Prospect": "Prospect",
+  "stage.Prospect": "Lead",
   "stage.Qualification": "Qualification",
   "stage.Proposition": "Proposal",
   "stage.Négociation": "Negotiation",
@@ -186,4 +190,4 @@ const core: Record<CoreKey, string> = {
   "source.Autre": "Other",
 }
 
-export const en: Record<TKey, string> = { ...core, ...billingEn, ...settingsEn, ...integrationsEn }
+export const en: Record<TKey, string> = { ...core, ...billingEn, ...settingsEn, ...integrationsEn, ...landingEn, ...crmEn }

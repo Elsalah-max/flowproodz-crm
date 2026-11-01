@@ -1,5 +1,6 @@
 import { useLoaderData, useNavigate } from "@tanstack/react-router"
 import type { getDashboard } from "@/server/dashboard"
+import { getFormatLocale } from "@/lib/format"
 
 export type DashboardData = Awaited<ReturnType<typeof getDashboard>>
 
@@ -23,6 +24,17 @@ export function periodBounds(p: Period, now = new Date()) {
 
 export function useDashboard() {
   return useLoaderData({ from: "/_app/dashboard" })
+}
+
+/** Séries du tableau de bord avec un libellé de période dans la langue de l'interface. */
+export function useSeries() {
+  const { series, seriesUnit } = useDashboard()
+  const locale = getFormatLocale()
+  const fmt = new Intl.DateTimeFormat(
+    locale,
+    seriesUnit === "year" ? { year: "numeric" } : seriesUnit === "month" ? { month: "short" } : { day: "2-digit", month: "short" },
+  )
+  return series.map((s) => ({ ...s, label: fmt.format(new Date(s.start)) }))
 }
 
 export function useDashboardSearch() {

@@ -3,16 +3,19 @@ import { Link } from "@tanstack/react-router"
 import { motion } from "motion/react"
 import { ArrowRight, LayoutDashboard, Mail, Users } from "lucide-react"
 import { buttonVariants } from "@workspace/ui/components/button"
+import { useT } from "@/i18n"
+import type { TKey } from "@/i18n"
 import { HeroBackground } from "./hero-background"
 import { pressable, step } from "./motion"
 
-const TABS = [
-  { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-  { id: "contacts", label: "Contacts", icon: Users },
-  { id: "inbox", label: "Inbox", icon: Mail },
+const TABS: { id: string; label: TKey; icon: typeof Users }[] = [
+  { id: "dashboard", label: "lp.hero.tab.dashboard", icon: LayoutDashboard },
+  { id: "contacts", label: "lp.hero.tab.contacts", icon: Users },
+  { id: "inbox", label: "lp.hero.tab.inbox", icon: Mail },
 ]
 
 export function Hero() {
+  const t = useT()
   const [tab, setTab] = useState(TABS[0])
 
   return (
@@ -25,33 +28,32 @@ export function Hero() {
             style={step(0)}
           >
             <span className="size-2 rounded-full bg-[#FC5F00]" />
-            CRM pour les équipes commerciales
+            {t("lp.hero.badge")}
           </p>
           <h1
             className="hero-in text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] text-[#17212B] sm:text-5xl lg:text-6xl dark:text-white"
             style={step(1)}
           >
-            Simple. Fluide.
+            {t("lp.hero.title1")}
             <br />
-            <span className="text-primary">Humaine.</span>
+            <span className="text-primary">{t("lp.hero.title2")}</span>
           </h1>
           <p
             className="hero-in mx-auto mt-6 max-w-2xl text-pretty text-base leading-7 text-muted-foreground sm:text-lg"
             style={step(2)}
           >
-            Flowproodz rassemble vos contacts, vos entreprises, vos opportunités et vos échanges dans une interface
-            claire. Votre équipe sait toujours qui relancer, quand, et où en est chaque affaire.
+            {t("lp.hero.text")}
           </p>
           <div className="hero-in mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row" style={step(3)}>
             <motion.div {...pressable}>
               <Link to="/signup" className={`${buttonVariants({ size: "lg" })} h-11 gap-2 px-6`}>
-                Créer mon espace
+                {t("lp.hero.cta")}
                 <ArrowRight className="size-4" />
               </Link>
             </motion.div>
             <motion.div {...pressable}>
               <a href="#fonctionnalites" className={`${buttonVariants({ size: "lg", variant: "outline" })} h-11 px-6`}>
-                Découvrir les fonctionnalités
+                {t("lp.hero.secondary")}
               </a>
             </motion.div>
           </div>
@@ -61,18 +63,19 @@ export function Hero() {
           <div className="mb-4 flex justify-center">
             <div
               role="tablist"
-              aria-label="Aperçu du produit"
+              aria-label={t("lp.hero.preview")}
               className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border bg-card p-1.5 [scrollbar-width:none]"
             >
-              {TABS.map((t) => {
-                const active = tab.id === t.id
+              {TABS.map((item) => {
+                const active = tab.id === item.id
+                const label = t(item.label)
                 return (
                   <button
-                    key={t.id}
+                    key={item.id}
                     role="tab"
                     aria-selected={active}
-                    aria-label={t.label}
-                    onClick={() => setTab(t)}
+                    aria-label={label}
+                    onClick={() => setTab(item)}
                     className={`relative flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs font-medium transition-colors sm:px-4 ${
                       active ? "text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                     }`}
@@ -84,8 +87,8 @@ export function Hero() {
                         className="absolute inset-0 rounded-full bg-primary"
                       />
                     )}
-                    <t.icon className="relative size-3.5" />
-                    <span className={`relative ${active ? "" : "hidden sm:inline"}`}>{t.label}</span>
+                    <item.icon className="relative size-3.5" />
+                    <span className={`relative ${active ? "" : "hidden sm:inline"}`}>{label}</span>
                   </button>
                 )
               })}
@@ -98,11 +101,11 @@ export function Hero() {
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.35 }}
               src={`/screenshots/${tab.id}.png`}
-              alt={`Capture de Flowproodz : ${tab.label}`}
+              alt={t("lp.hero.alt", { name: t(tab.label) })}
               className="block h-auto w-full"
             />
           </div>
-          <p className="mt-3 text-center text-xs text-muted-foreground">Captures réalisées avec des données d'exemple.</p>
+          <p className="mt-3 text-center text-xs text-muted-foreground">{t("lp.hero.sample")}</p>
         </div>
       </div>
     </section>

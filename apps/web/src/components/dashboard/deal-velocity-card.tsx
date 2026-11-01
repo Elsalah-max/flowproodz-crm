@@ -5,7 +5,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts"
 
 import { Card, CardContent, CardHeader } from "@workspace/ui/components/card"
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
-import { useDashboard, useDashboardSearch } from "./dashboard-data"
+import { useDashboard, useDashboardSearch, useSeries } from "./dashboard-data"
 import { useT } from "@/i18n"
 import type { TKey } from "@/i18n"
 
@@ -43,7 +43,8 @@ function StageTooltipInner({ active, payload, label, t }: { active?: boolean; pa
 
 export function DealVelocityCard() {
   const t = useT()
-  const { series, speed } = useDashboard()
+  const { speed } = useDashboard()
+  const series = useSeries()
   const { echelle } = useSearch({ from: "/_app/dashboard" })
   const { setUnit } = useDashboardSearch()
   const range = echelle ?? "month"

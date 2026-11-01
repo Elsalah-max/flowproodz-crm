@@ -17,6 +17,7 @@ import {
 } from "@workspace/ui/components/alert-dialog"
 import { toast } from "@/components/toast"
 import { errorMessage } from "@/lib/format"
+import { useT } from "@/i18n"
 
 export function PageHeader({
   title,
@@ -51,23 +52,25 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 /** Affiché par le errorComponent des routes : message clair + réessayer. */
 export function RouteError({ error }: { error: Error }) {
   const router = useRouter()
+  const t = useT()
   return (
     <div className="flex flex-col items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-6 py-12 text-center">
       <AlertTriangleIcon className="size-6 text-destructive" />
-      <p className="font-medium">Impossible de charger cette page</p>
+      <p className="font-medium">{t("kit.loadError")}</p>
       <p className="max-w-md text-sm text-muted-foreground">{errorMessage(error)}</p>
       <Button variant="outline" onClick={() => router.invalidate()}>
-        Réessayer
+        {t("common.retry")}
       </Button>
     </div>
   )
 }
 
 export function RoutePending() {
+  const t = useT()
   return (
     <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
       <Loader2Icon className="size-4 animate-spin" />
-      Chargement…
+      {t("common.loading")}
     </div>
   )
 }
@@ -172,6 +175,7 @@ export function ConfirmDialog({
   onConfirm: () => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
+  const t = useT()
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
@@ -180,7 +184,7 @@ export function ConfirmDialog({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Annuler</AlertDialogCancel>
+          <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
           <AlertDialogAction
             disabled={busy}
             onClick={async (e) => {
@@ -196,7 +200,7 @@ export function ConfirmDialog({
               }
             }}
           >
-            {busy ? "En cours…" : confirmLabel}
+            {busy ? t("kit.busy") : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -230,11 +234,7 @@ export const STAGE_TONE: Record<string, keyof typeof BADGE_TONES> = {
   Perdue: "red",
 }
 
-export const CONTACT_STATUS_LABEL: Record<string, string> = {
-  prospect: "Prospect",
-  actif: "Actif",
-  inactif: "Inactif",
-}
+export const CONTACT_STATUSES = ["prospect", "actif", "inactif"] as const
 
 export const CONTACT_STATUS_TONE: Record<string, keyof typeof BADGE_TONES> = {
   prospect: "blue",

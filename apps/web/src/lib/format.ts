@@ -1,3 +1,5 @@
+import { translateError } from "@/i18n/errors"
+
 let locale = "fr-FR"
 let currency = "TND"
 
@@ -58,6 +60,8 @@ export function dayBounds(now = new Date()) {
 
 export const fullName = (c: { firstName: string; lastName: string }) => `${c.firstName} ${c.lastName}`.trim()
 
+/** Message lisible d'une erreur, dans la langue de l'interface. */
 export function errorMessage(e: unknown) {
-  return e instanceof Error && e.message ? e.message : "Une erreur est survenue. Réessayez."
+  const message = e instanceof Error && e.message ? e.message : "Une erreur est survenue. Réessayez."
+  return translateError(message, locale.startsWith("en") ? "en" : "fr")
 }

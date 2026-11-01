@@ -18,6 +18,7 @@ import { formatDate, fullName } from "@/lib/format"
 import { archiveContact, listContacts, setContactStatus } from "@/server/contacts"
 import type { ContactRow } from "@/server/contacts"
 import { listCompanies } from "@/server/companies"
+import { useI18n } from "@/i18n"
 
 /** Prospects = contacts au statut « prospect ». Convertis, ils deviennent des clients (statut « actif »). */
 export const Route = createFileRoute("/_app/leads/")({
@@ -37,6 +38,7 @@ const NEW_LEAD: ContactDraft = { ...EMPTY_CONTACT, status: "prospect" }
 
 function LeadsPage() {
   const { leads, companies } = Route.useLoaderData()
+  const { t, tp } = useI18n()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const [q, setQ] = useState(search.q ?? "")
@@ -66,30 +68,28 @@ function LeadsPage() {
     })
 
   const convert = (c: ContactRow) =>
-    run(() => setContactStatus({ data: { id: c.id, status: "actif" } }), `${fullName(c)} est maintenant client`)
+    run(() => setContactStatus({ data: { id: c.id, status: "actif" } }), t("leads.converted", { name: fullName(c) }))
 
   const newButton = (
     <Button onClick={() => setSheet({ open: true, draft: NEW_LEAD })}>
-      <PlusIcon /> Nouveau prospect
+      <PlusIcon /> {t("leads.new")}
     </Button>
   )
 
   return (
     <div className="grid gap-4">
       <PageHeader
-        title="Prospects"
-        description={`${leads.length} prospect${leads.length > 1 ? "s" : ""} à convertir en clients`}
+        title={t("leads.title")}
+        description={tp("leads.count", leads.length)}
         actions={newButton}
       />
-      <SearchInput value={q} onChange={onSearch} placeholder="Rechercher nom, e-mail, téléphone, entreprise…" />
+      <SearchInput value={q} onChange={onSearch} placeholder={t("leads.search")} />
 
       {leads.length === 0 ? (
         <EmptyState
-          title={search.q ? "Aucun prospect ne correspond" : "Aucun prospect pour le moment"}
+          title={search.q ? t("leads.noMatch") : t("leads.empty")}
           hint={
-            search.q
-              ? "Modifiez votre recherche."
-              : "Ajoutez un prospect ou recevez-en via WhatsApp, le formulaire de votre site ou l'API."
+            search.q ? t("leads.noMatchHint") : t("leads.emptyHint")
           }
           action={!search.q ? newButton : undefined}
         />
@@ -98,12 +98,12 @@ function LeadsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Nom</TableHead>
-                <TableHead>E-mail</TableHead>
-                <TableHead>Téléphone</TableHead>
-                <TableHead>Entreprise</TableHead>
-                <TableHead>Ajouté le</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>{t("leads.col.name")}</TableHead>
+                <TableHead>{t("leads.col.email")}</TableHead>
+                <TableHead>{t("leads.col.phone")}</TableHead>
+                <TableHead>{t("leads.col.company")}</TableHead>
+                <TableHead>{t("leads.col.added")}</TableHead>
+                <TableHead className="text-right">{t("leads.col.actions")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -122,22 +122,22 @@ function LeadsPage() {
                     <TableCell>{formatDate(c.createdAt)}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">
-                        <Button variant="outline" size="sm" aria-label={`Convertir ${name} en client`} onClick={() => convert(c)}>
-                          <UserCheckIcon /> Convertir en client
+                        <Button variant="outline" size="sm" aria-label={t("leads.convertAria", { name })} onClick={() => convert(c)}>
+                          <UserCheckIcon /> {t("leads.convert")}
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`Créer une opportunité pour ${name}`}
-                          title="Créer une opportunité"
+                          aria-label={t("leads.dealAria", { name })}
+                          title={t("leads.deal")}
                           onClick={() => void navigate({ to: "/deals", search: { vue: "liste", contact: c.id } })}
                         >
                           <HandshakeIcon />
                         </Button>
-                        <Button variant="ghost" size="icon-sm" aria-label={`Modifier ${name}`} onClick={() => edit(c)}>
+                        <Button variant="ghost" size="icon-sm" aria-label={t("leads.editAria", { name })} onClick={() => edit(c)}>
                           <PencilIcon />
                         </Button>
-                        <Button variant="ghost" size="icon-sm" aria-label={`Archiver ${name}`} onClick={() => setToArchive(c)}>
+                        <Button variant="ghost" size="icon-sm" aria-label={t("leads.archiveAria", { name })} onClick={() => setToArchive(c)}>
                           <ArchiveIcon />
                         </Button>
                       </div>
@@ -159,11 +159,11 @@ function LeadsPage() {
       <ConfirmDialog
         open={toArchive !== null}
         onOpenChange={(open) => !open && setToArchive(null)}
-        title="Archiver ce prospect ?"
-        description={toArchive ? `${fullName(toArchive)} sera retiré de la liste.` : ""}
-        confirmLabel="Archiver"
+        title={t("leads.archiveTitle")}
+        description={toArchive ? t("leads.archiveText", { name: fullName(toArchive) }) : ""}
+        confirmLabel={t("common.archive")}
         onConfirm={async () => {
-          if (toArchive) await run(() => archiveContact({ data: { id: toArchive.id } }), "Prospect archivé")
+          if (toArchive) await run(() => archiveContact({ data: { id: toArchive.id } }), t("leads.archived"))
         }}
       />
     </div>

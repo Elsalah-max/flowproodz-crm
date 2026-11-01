@@ -23,6 +23,8 @@ import { deleteExpense, listExpenses, saveExpense } from "@/server/expenses"
 import type { ExpenseRow } from "@/server/expenses"
 import { EXPENSE_CATEGORIES } from "@/server/util"
 import type { ExpenseCategory } from "@/server/util"
+import { useI18n } from "@/i18n"
+import { OwnerOnly } from "@/components/crm/owner-only"
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -70,17 +72,10 @@ function csvCell(v: string | number | null | undefined) {
   return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-function OwnerOnly() {
-  return (
-    <EmptyState
-      title="Réservé au propriétaire de l'espace"
-      hint="Les dépenses et les résultats (salaires, bénéfice) ne sont visibles que par le propriétaire."
-    />
-  )
-}
 
 function ExpensesPage() {
   const expenses = Route.useLoaderData()
+  const { t, tp, tv } = useI18n()
   const search = Route.useSearch()
   const { session } = Route.useRouteContext()
   const navigate = useNavigate({ from: Route.fullPath })
@@ -104,9 +99,9 @@ function ExpensesPage() {
   const setPeriod = (p: { from: string; to: string }) => void navigate({ search: (s) => ({ ...s, de: p.from, a: p.to }) })
   const year = localToday().slice(0, 4)
   const presets = [
-    { label: "Ce mois", ...monthRange(0) },
-    { label: "Mois dernier", ...monthRange(-1) },
-    { label: "Cette année", from: `${year}-01-01`, to: `${year}-12-31` },
+    { label: t("exp.thisMonth"), ...monthRange(0) },
+    { label: t("exp.lastMonth"), ...monthRange(-1) },
+    { label: t("exp.thisYear"), from: `${year}-01-01`, to: `${year}-12-31` },
   ]
 
   const onSearch = (value: string) => {
@@ -126,38 +121,38 @@ function ExpensesPage() {
   })
 
   const exportCsv = () => {
-    if (expenses.length === 0) return toast.error("Aucune dépense sur cette période")
+    if (expenses.length === 0) return toast.error(t("exp.empty"))
     const n = (v: number) => v.toFixed(3).replace(".", ",")
     const rows = [
-      ["Date", "Catégorie", "Libellé", "Fournisseur", "Montant", "Notes"],
-      ...expenses.map((e) => [e.spentAt, e.category, e.label, e.supplier, n(e.amount), e.notes]),
+      [t("exp.col.date"), t("exp.col.category"), t("exp.col.label"), t("exp.col.supplier"), t("exp.col.amount"), t("exp.col.notes")],
+      ...expenses.map((e) => [e.spentAt, tv("expCat", e.category), e.label, e.supplier, n(e.amount), e.notes]),
     ]
     const csv = "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n")
     const a = document.createElement("a")
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }))
-    a.download = `depenses-${from}_${to}.csv`
+    a.download = `${t("exp.file")}-${from}_${to}.csv`
     a.click()
     URL.revokeObjectURL(a.href)
   }
 
   const newButton = (
     <Button onClick={() => setSheet({ open: true, draft: emptyDraft() })}>
-      <PlusIcon /> Nouvelle dépense
+      <PlusIcon /> {t("exp.new")}
     </Button>
   )
 
   return (
     <div className="grid gap-4">
       <PageHeader
-        title="Dépenses"
-        description="Salaires, loyer, fournisseurs… pour connaître votre vrai bénéfice"
+        title={t("exp.title")}
+        description={t("exp.subtitle")}
         actions={
           <>
             <Link to="/billing/results" className={buttonVariants({ variant: "outline" })}>
-              Voir les résultats
+              {t("exp.results")}
             </Link>
             <Button variant="outline" onClick={exportCsv}>
-              <DownloadIcon /> Exporter (CSV)
+              <DownloadIcon /> {t("exp.export")}
             </Button>
             {newButton}
           </>
@@ -175,46 +170,46 @@ function ExpensesPage() {
             {p.label}
           </Button>
         ))}
-        <Field label="Du" htmlFor="e-from">
+        <Field label={t("exp.from")} htmlFor="e-from">
           <Input id="e-from" type="date" value={from} onChange={(e) => e.target.value && setPeriod({ from: e.target.value, to })} />
         </Field>
-        <Field label="Au" htmlFor="e-to">
+        <Field label={t("exp.to")} htmlFor="e-to">
           <Input id="e-to" type="date" value={to} onChange={(e) => e.target.value && setPeriod({ from, to: e.target.value })} />
         </Field>
         <SelectNative
-          ariaLabel="Catégorie"
+          ariaLabel={t("exp.category")}
           className="w-56"
           value={search.categorie ?? ""}
-          placeholder="Toutes les catégories"
+          placeholder={t("exp.allCategories")}
           onChange={(v) => void navigate({ search: (s) => ({ ...s, categorie: (v || undefined) as ExpenseCategory | undefined }) })}
-          options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+          options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: tv("expCat", c) }))}
         />
       </div>
-      <SearchInput value={q} onChange={onSearch} placeholder="Rechercher libellé, fournisseur…" />
+      <SearchInput value={q} onChange={onSearch} placeholder={t("exp.search")} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border bg-card p-4">
-          <p className="text-xs text-muted-foreground">Total de la période</p>
+          <p className="text-xs text-muted-foreground">{t("exp.total")}</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums" data-testid="expense-total">
             {formatMoneyExact(total, cur)}
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {expenses.length} dépense{expenses.length > 1 ? "s" : ""}
+            {tp("exp.count", expenses.length)}
           </p>
         </div>
         {topCats.slice(0, 3).map(([c, v]) => (
           <div key={c} className="rounded-xl border bg-card p-4">
-            <p className="truncate text-xs text-muted-foreground">{c}</p>
+            <p className="truncate text-xs text-muted-foreground">{tv("expCat", c)}</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoneyExact(v, cur)}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{total > 0 ? Math.round((v / total) * 100) : 0} % du total</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t("exp.share", { pct: total > 0 ? Math.round((v / total) * 100) : 0 })}</p>
           </div>
         ))}
       </div>
 
       {expenses.length === 0 ? (
         <EmptyState
-          title="Aucune dépense sur cette période"
-          hint="Enregistrez vos salaires, loyer et factures fournisseurs pour calculer votre bénéfice."
+          title={t("exp.empty")}
+          hint={t("exp.emptyHint")}
           action={newButton}
         />
       ) : (
@@ -222,11 +217,11 @@ function ExpensesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Libellé</TableHead>
-                <TableHead>Catégorie</TableHead>
-                <TableHead>Fournisseur</TableHead>
-                <TableHead className="text-right">Montant</TableHead>
+                <TableHead>{t("exp.col.date")}</TableHead>
+                <TableHead>{t("exp.col.label")}</TableHead>
+                <TableHead>{t("exp.col.category")}</TableHead>
+                <TableHead>{t("exp.col.supplier")}</TableHead>
+                <TableHead className="text-right">{t("exp.col.amount")}</TableHead>
                 <TableHead className="w-28" />
               </TableRow>
             </TableHeader>
@@ -235,7 +230,7 @@ function ExpensesPage() {
                 <TableRow key={e.id}>
                   <TableCell>{formatDate(e.spentAt)}</TableCell>
                   <TableCell className="font-medium">{e.label}</TableCell>
-                  <TableCell>{e.category}</TableCell>
+                  <TableCell>{tv("expCat", e.category)}</TableCell>
                   <TableCell>{e.supplier ?? <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoneyExact(e.amount, cur)}</TableCell>
                   <TableCell>
@@ -243,16 +238,16 @@ function ExpensesPage() {
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={`Dupliquer ${e.label}`}
-                        title="Dupliquer (ex. salaire du mois suivant)"
+                        aria-label={t("exp.dupAria", { label: e.label })}
+                        title={t("exp.dup")}
                         onClick={() => setSheet({ open: true, draft: fromRow(e, true) })}
                       >
                         <CopyIcon />
                       </Button>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Modifier ${e.label}`} onClick={() => setSheet({ open: true, draft: fromRow(e) })}>
+                      <Button variant="ghost" size="icon-sm" aria-label={t("exp.editAria", { label: e.label })} onClick={() => setSheet({ open: true, draft: fromRow(e) })}>
                         <PencilIcon />
                       </Button>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Supprimer ${e.label}`} onClick={() => setToDelete(e)}>
+                      <Button variant="ghost" size="icon-sm" aria-label={t("exp.deleteAria", { label: e.label })} onClick={() => setToDelete(e)}>
                         <Trash2Icon />
                       </Button>
                     </div>
@@ -268,11 +263,11 @@ function ExpensesPage() {
       <ConfirmDialog
         open={toDelete !== null}
         onOpenChange={(open) => !open && setToDelete(null)}
-        title="Supprimer cette dépense ?"
-        description={toDelete ? `« ${toDelete.label} » (${formatMoneyExact(toDelete.amount, cur)}) sera définitivement supprimée.` : ""}
-        confirmLabel="Supprimer"
+        title={t("exp.deleteTitle")}
+        description={toDelete ? t("exp.deleteText", { label: toDelete.label, amount: formatMoneyExact(toDelete.amount, cur) }) : ""}
+        confirmLabel={t("common.delete")}
         onConfirm={async () => {
-          if (toDelete) await run(() => deleteExpense({ data: { id: toDelete.id } }), "Dépense supprimée")
+          if (toDelete) await run(() => deleteExpense({ data: { id: toDelete.id } }), t("exp.deleted"))
         }}
       />
     </div>
@@ -280,6 +275,7 @@ function ExpensesPage() {
 }
 
 function ExpenseSheet({ open, onOpenChange, initial }: { open: boolean; onOpenChange: (open: boolean) => void; initial: Draft }) {
+  const { t, tv } = useI18n()
   const [form, setForm] = useState(initial)
   const { run, busy } = useAction()
   useEffect(() => {
@@ -289,7 +285,7 @@ function ExpenseSheet({ open, onOpenChange, initial }: { open: boolean; onOpenCh
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const amount = Number(form.amount.replace(/\s/g, "").replace(",", "."))
-    if (!(amount > 0)) return toast.error("Le montant doit être supérieur à 0")
+    if (!(amount > 0)) return toast.error(t("exp.amountError"))
     const ok = await run(
       () =>
         saveExpense({
@@ -303,7 +299,7 @@ function ExpenseSheet({ open, onOpenChange, initial }: { open: boolean; onOpenCh
             notes: form.notes,
           },
         }),
-      form.id ? "Dépense enregistrée" : "Dépense ajoutée",
+      form.id ? t("exp.saved") : t("exp.added"),
     )
     if (ok) onOpenChange(false)
   }
@@ -313,31 +309,31 @@ function ExpenseSheet({ open, onOpenChange, initial }: { open: boolean; onOpenCh
       <SheetContent>
         <form onSubmit={submit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>{form.id ? "Modifier la dépense" : "Nouvelle dépense"}</SheetTitle>
-            <SheetDescription>Les champs marqués d'un astérisque sont obligatoires.</SheetDescription>
+            <SheetTitle>{form.id ? t("exp.edit") : t("exp.new")}</SheetTitle>
+            <SheetDescription>{t("kit.required")}</SheetDescription>
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 overflow-y-auto px-4">
-            <Field label="Date *" htmlFor="x-date">
+            <Field label={t("exp.f.date")} htmlFor="x-date">
               <Input id="x-date" type="date" required value={form.spentAt} onChange={(e) => setForm({ ...form, spentAt: e.target.value })} />
             </Field>
-            <Field label="Catégorie *" htmlFor="x-cat">
+            <Field label={t("exp.f.category")} htmlFor="x-cat">
               <SelectNative
                 id="x-cat"
                 value={form.category}
                 onChange={(v) => setForm({ ...form, category: v as ExpenseCategory })}
-                options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: tv("expCat", c) }))}
               />
             </Field>
-            <Field label="Libellé *" htmlFor="x-label">
+            <Field label={t("exp.f.label")} htmlFor="x-label">
               <Input
                 id="x-label"
                 required
-                placeholder="Ex. Salaire Ahmed — octobre"
+                placeholder={t("exp.f.labelPh")}
                 value={form.label}
                 onChange={(e) => setForm({ ...form, label: e.target.value })}
               />
             </Field>
-            <Field label="Montant *" htmlFor="x-amount">
+            <Field label={t("exp.f.amount")} htmlFor="x-amount">
               <Input
                 id="x-amount"
                 required
@@ -346,16 +342,16 @@ function ExpenseSheet({ open, onOpenChange, initial }: { open: boolean; onOpenCh
                 onChange={(e) => setForm({ ...form, amount: e.target.value })}
               />
             </Field>
-            <Field label="Fournisseur / bénéficiaire" htmlFor="x-supplier">
+            <Field label={t("exp.f.supplier")} htmlFor="x-supplier">
               <Input id="x-supplier" value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} />
             </Field>
-            <Field label="Notes" htmlFor="x-notes">
+            <Field label={t("exp.f.notes")} htmlFor="x-notes">
               <Textarea id="x-notes" rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
             </Field>
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>
-              {busy ? "Enregistrement…" : form.id ? "Enregistrer" : "Ajouter la dépense"}
+              {busy ? t("kit.saving") : form.id ? t("common.save") : t("exp.add")}
             </Button>
           </SheetFooter>
         </form>

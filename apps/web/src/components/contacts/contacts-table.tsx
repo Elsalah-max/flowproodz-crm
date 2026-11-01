@@ -19,6 +19,7 @@ import {
   TableRow,
 } from "@workspace/ui/components/table"
 
+import { useT } from "@/i18n"
 import type { ContactsTableInstance } from "./use-contacts-table"
 
 type ContactsTableProps = {
@@ -30,6 +31,7 @@ export function ContactsTable({
   table,
   totalCount,
 }: ContactsTableProps) {
+  const t = useT()
   const selectedCount = (table.getSelectedRowModel()).rows.length
   const state: any = (table).getState?.() || (table).state
   const pageSize = state?.pagination?.pageSize || 10
@@ -73,7 +75,7 @@ export function ContactsTable({
           ) : (
             <TableRow>
               <TableCell colSpan={table.getAllColumns().length} className="h-24 text-center">
-                Aucun résultat.
+                {t("common.noResults")}
               </TableCell>
             </TableRow>
           )}
@@ -82,12 +84,12 @@ export function ContactsTable({
 
       <div className="flex items-center justify-between gap-4 border-t px-4 py-3">
         <p className="text-sm text-muted-foreground">
-          {selectedCount} sur {totalCount} ligne(s) sélectionnée(s).
+          {t("common.selectedRows", { count: selectedCount, total: totalCount })}
         </p>
 
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
-            <p className="text-sm text-muted-foreground">Lignes par page</p>
+            <p className="text-sm text-muted-foreground">{t("common.rowsPerPage")}</p>
             <Select
               value={String(pageSize)}
               onValueChange={(value) => {
@@ -108,7 +110,7 @@ export function ContactsTable({
           </div>
 
           <p className="text-sm text-muted-foreground">
-            Page {pageIndex + 1} sur {table.getPageCount()}
+            {t("common.pageOf", { page: pageIndex + 1, total: table.getPageCount() })}
           </p>
 
           <div className="flex items-center gap-1">
@@ -118,7 +120,7 @@ export function ContactsTable({
               onClick={() => table.previousPage()}
               disabled={!table.getCanPreviousPage()}
             >
-              Précédent
+              {t("common.previous")}
             </Button>
             <Button
               variant="outline"
@@ -126,7 +128,7 @@ export function ContactsTable({
               onClick={() => table.nextPage()}
               disabled={!table.getCanNextPage()}
             >
-              Suivant
+              {t("common.next")}
             </Button>
           </div>
         </div>

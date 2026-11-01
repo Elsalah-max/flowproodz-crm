@@ -12,6 +12,7 @@ import {
 } from "@workspace/ui/components/sheet"
 import { Field, useAction } from "@/components/crm/kit"
 import { saveCompany } from "@/server/companies"
+import { useT } from "@/i18n"
 
 export type CompanyDraft = {
   id?: string
@@ -35,6 +36,7 @@ export function CompanySheet({
   initial: CompanyDraft
   onSaved?: (id: string) => void
 }) {
+  const t = useT()
   const [form, setForm] = useState(initial)
   const { run, busy } = useAction()
 
@@ -53,7 +55,7 @@ export function CompanySheet({
         const res = await saveCompany({ data: { ...form } })
         savedId = res.id
       },
-      form.id ? "Entreprise enregistrée" : "Entreprise créée",
+      form.id ? t("coSheet.saved") : t("coSheet.created"),
     )
     if (ok) {
       onOpenChange(false)
@@ -66,29 +68,29 @@ export function CompanySheet({
       <SheetContent>
         <form onSubmit={submit} className="flex h-full flex-col">
           <SheetHeader>
-            <SheetTitle>{form.id ? "Modifier l'entreprise" : "Nouvelle entreprise"}</SheetTitle>
-            <SheetDescription>Seul le nom est obligatoire.</SheetDescription>
+            <SheetTitle>{form.id ? t("coSheet.edit") : t("coSheet.new")}</SheetTitle>
+            <SheetDescription>{t("coSheet.hint")}</SheetDescription>
           </SheetHeader>
           <div className="grid flex-1 content-start gap-4 overflow-y-auto px-4">
-            <Field label="Nom *" htmlFor="co-name">
+            <Field label={t("coSheet.name")} htmlFor="co-name">
               <Input id="co-name" required value={form.name} onChange={set("name")} />
             </Field>
-            <Field label="Site web" htmlFor="co-web">
-              <Input id="co-web" value={form.website} onChange={set("website")} placeholder="exemple.com" />
+            <Field label={t("coSheet.website")} htmlFor="co-web">
+              <Input id="co-web" value={form.website} onChange={set("website")} placeholder={t("coSheet.websitePh")} />
             </Field>
-            <Field label="E-mail" htmlFor="co-email">
+            <Field label={t("coSheet.email")} htmlFor="co-email">
               <Input id="co-email" type="email" value={form.email} onChange={set("email")} />
             </Field>
-            <Field label="Téléphone" htmlFor="co-phone">
+            <Field label={t("coSheet.phone")} htmlFor="co-phone">
               <Input id="co-phone" type="tel" value={form.phone} onChange={set("phone")} />
             </Field>
-            <Field label="Adresse" htmlFor="co-address">
+            <Field label={t("coSheet.address")} htmlFor="co-address">
               <Input id="co-address" value={form.address} onChange={set("address")} />
             </Field>
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>
-              {busy ? "Enregistrement…" : form.id ? "Enregistrer" : "Créer l'entreprise"}
+              {busy ? t("kit.saving") : form.id ? t("common.save") : t("coSheet.create")}
             </Button>
           </SheetFooter>
         </form>

@@ -7,7 +7,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } f
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent, CardHeader } from "@workspace/ui/components/card"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@workspace/ui/components/dropdown-menu"
-import { compactMoney, useDashboard, useDashboardSearch } from "./dashboard-data"
+import { compactMoney, useDashboard, useDashboardSearch, useSeries } from "./dashboard-data"
 import { useT } from "@/i18n"
 
 const RANGES = [
@@ -28,7 +28,8 @@ function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: 
 
 export function SalesOverviewCard() {
   const t = useT()
-  const { series, kpis } = useDashboard()
+  const { kpis } = useDashboard()
+  const series = useSeries()
   const { echelle } = useSearch({ from: "/_app/dashboard" })
   const { setUnit } = useDashboardSearch()
   const range = RANGES.find((r) => r.value === (echelle ?? "month")) ?? RANGES[1]

@@ -1,0 +1,70 @@
+/** Messages d'erreur renvoyés par le serveur (en français) et leur version anglaise. */
+const EXACT: Record<string, string> = {
+  "2000 contacts maximum par import": "2,000 contacts maximum per import",
+  "Accès réservé à l'administrateur de la plateforme.": "Access restricted to the platform administrator.",
+  "Action réservée au propriétaire de l'espace.": "Only the workspace owner can do this.",
+  "Activité introuvable": "Activity not found",
+  "Adresse introuvable": "Address not found",
+  "Adresse invalide": "Invalid address",
+  "Cet e-mail est déjà utilisé.": "This email is already in use.",
+  "Cette adresse pointe vers un réseau interne : elle est refusée": "This address points to an internal network and is refused",
+  "Cette facture a des paiements : supprimez-les avant de l'annuler": "This invoice has payments: delete them before cancelling it",
+  "Colonnes non reconnues. Utilisez : prénom, nom, email, téléphone": "Columns not recognised. Use: first name, last name, email, phone",
+  "Compte introuvable": "Account not found",
+  "Contact introuvable": "Contact not found",
+  "Contact invalide": "Invalid contact",
+  "Conversation introuvable": "Conversation not found",
+  "Date de clôture invalide": "Invalid close date",
+  "Dépense introuvable": "Expense not found",
+  "E-mail ou mot de passe incorrect.": "Incorrect email or password.",
+  "Entreprise introuvable": "Company not found",
+  "Entreprise invalide": "Invalid company",
+  "Facture déjà annulée": "Invoice already cancelled",
+  "Facture introuvable": "Invoice not found",
+  "Gmail a refusé l'envoi : reconnectez Gmail dans Intégrations.": "Gmail refused to send: reconnect Gmail in Integrations.",
+  "Gmail n'est pas connecté : reconnectez-le dans Intégrations.": "Gmail is not connected: reconnect it in Integrations.",
+  "Impossible de joindre Gmail pour envoyer l'e-mail. Réessayez dans un instant.": "Could not reach Gmail to send the email. Try again in a moment.",
+  "Impossible de joindre Google pour envoyer l'e-mail. Réessayez dans un instant.": "Could not reach Google to send the email. Try again in a moment.",
+  "L'adresse doit commencer par https://": "The address must start with https://",
+  "L'envoi d'e-mails n'est pas configuré. Ouvrez Intégrations > E-mail.": "Email sending is not set up. Open Integrations > Email.",
+  "L'échéance doit être postérieure à la date d'émission": "The due date must be after the issue date",
+  "La connexion Gmail a expiré ou a été retirée : reconnectez Gmail dans Intégrations.": "The Gmail connection expired or was removed: reconnect Gmail in Integrations.",
+  "Le fichier doit contenir une ligne d'en-têtes et au moins un contact": "The file must contain a header row and at least one contact",
+  "Le paiement dépasse le solde restant à payer": "The payment exceeds the remaining balance",
+  "Le total doit être supérieur à zéro": "The total must be greater than zero",
+  "Les inscriptions sont fermées. Demandez un accès à l'administrateur.": "Sign-ups are closed. Ask the administrator for access.",
+  "Marquez d'abord la facture comme envoyée pour enregistrer un paiement": "Mark the invoice as sent before recording a payment",
+  "Marquez d'abord la facture comme envoyée pour l'envoyer par e-mail": "Mark the invoice as sent before emailing it",
+  "Membre introuvable": "Member not found",
+  "Membre invalide": "Invalid member",
+  "Mot de passe actuel incorrect.": "Current password is incorrect.",
+  "Mot de passe incorrect.": "Incorrect password.",
+  "Opportunité introuvable": "Deal not found",
+  "Paiement introuvable": "Payment not found",
+  "Période invalide": "Invalid period",
+  "Période trop longue": "Period too long",
+  "Réglages de facturation introuvables": "Billing settings not found",
+  "Session expirée, veuillez vous reconnecter.": "Session expired, please sign in again.",
+  "Seul un brouillon peut être marqué comme envoyé": "Only a draft can be marked as sent",
+  "Seul un brouillon peut être modifié. Annulez la facture pour en créer une nouvelle.": "Only a draft can be edited. Cancel the invoice to create a new one.",
+  "Seul un brouillon peut être supprimé. Pour une facture émise, utilisez « Annuler ».": "Only a draft can be deleted. For an issued invoice, use “Cancel”.",
+  "Trop de tentatives. Réessayez dans quelques minutes.": "Too many attempts. Try again in a few minutes.",
+  "Un compte existe déjà avec cet e-mail.": "An account already exists with this email.",
+  "Un numéro de téléphone (8 chiffres minimum) ou un e-mail est requis.": "A phone number (at least 8 digits) or an email is required.",
+  "Vous ne pouvez pas retirer votre propre compte.": "You cannot remove your own account.",
+  "Webhook introuvable": "Webhook not found",
+  "Échéance invalide": "Invalid due date",
+  "Une erreur est survenue. Réessayez.": "Something went wrong. Please try again.",
+}
+
+const PREFIXES: [string, string][] = [
+  ["Envoi impossible : ", "Could not send: "],
+  ["Échec de l'envoi : ", "Sending failed: "],
+]
+
+export function translateError(message: string, lang: "fr" | "en") {
+  if (lang === "fr") return message
+  if (EXACT[message]) return EXACT[message]
+  const p = PREFIXES.find(([fr]) => message.startsWith(fr))
+  return p ? p[1] + message.slice(p[0].length) : message
+}

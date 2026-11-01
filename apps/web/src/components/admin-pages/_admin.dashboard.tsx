@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react"
+import { useT } from "@/i18n"
 
 import { DashboardHeader } from "@/components/dashboard/dashboard-header"
 import { DashboardKpi } from "@/components/dashboard/dashboard-kpi"
@@ -58,13 +59,14 @@ function DashboardCardLoader({
 }: {
   className?: string
 }) {
+  const t = useT()
   return (
     <div
       className={`flex items-center justify-center rounded-xl border bg-muted ${className}`}
     >
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <span className="size-4 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" />
-        Chargement...
+        {t("common.loading")}
       </div>
     </div>
   )
