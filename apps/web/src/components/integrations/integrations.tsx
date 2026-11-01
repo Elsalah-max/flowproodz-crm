@@ -542,7 +542,7 @@ function EmailCard({ data }: { data: Data }) {
   )
 }
 
-function CalendarCard({ data }: { data: Data }) {
+export function CalendarCard({ data }: { data: Data }) {
   const { t } = useI18n()
   const { run, busy } = useAction()
   const url = data.calendarToken && typeof window !== "undefined" ? `${window.location.origin}/api/calendar/${data.calendarToken}.ics` : ""

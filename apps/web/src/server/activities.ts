@@ -27,7 +27,8 @@ export type ActivityRow = {
 }
 
 const listInput = z.object({
-  view: z.enum(ACTIVITY_VIEWS).default("todo"),
+  // « range » : activités dont l'échéance tombe entre dayStart et dayEnd (calendrier).
+  view: z.enum([...ACTIVITY_VIEWS, "range"]).default("todo"),
   dayStart: z.string(),
   dayEnd: z.string(),
 })
@@ -55,6 +56,10 @@ export const listActivities = createServerFn({ method: "GET" })
         break
       case "done":
         where.push(eq(activity.done, true))
+        break
+      case "range":
+        if (end.getTime() - start.getTime() > 100 * 86_400_000) throw new Error("Période trop longue")
+        where.push(isNotNull(activity.dueDate), gte(activity.dueDate, start), lte(activity.dueDate, end))
         break
     }
     const rows = await db
