@@ -120,7 +120,7 @@ export function PipelinePulseCard() {
         <Button variant="outline" className="flex-1" onClick={() => void exportDealsCsv()}>
           {t("dash.exportCsv")}
         </Button>
-        <Button className="flex-1" nativeButton={false} render={<Link to="/deals/pipeline" />}>
+        <Button className="flex-1" nativeButton={false} render={<Link to="/deals" search={{ vue: "pipeline" }} />}>
           {t("dash.openPipeline")}
         </Button>
       </CardFooter>

@@ -1,11 +1,12 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useNavigate, useRouteContext } from "@tanstack/react-router"
 import type { FormEvent, ReactNode } from "react"
 import { CalendarIcon, CheckIcon, CopyIcon, KeyRoundIcon, MailIcon, MegaphoneIcon, PlugZapIcon, SearchIcon, Trash2Icon, WebhookIcon } from "lucide-react"
-import { Button } from "@workspace/ui/components/button"
+import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
-import { FaInstagram, FaLinkedinIn, FaMicrosoft } from "react-icons/fa6"
-import { SiFacebook, SiGoogle, SiGoogleads, SiGoogleanalytics, SiGooglecalendar, SiMake, SiN8N, SiStripe, SiTiktok, SiWhatsapp, SiZapier } from "react-icons/si"
+import { FaInstagram, FaLinkedinIn } from "react-icons/fa6"
+import { SiFacebook, SiGmail, SiGoogle, SiGoogleanalytics, SiTiktok, SiWhatsapp } from "react-icons/si"
 import { Field, PageHeader, Pill, useAction } from "@/components/crm/kit"
 import { PasswordInput } from "@/components/crm/password-input"
 import { toast } from "@/components/toast"
@@ -16,6 +17,7 @@ import {
   createApiKey,
   createWebhook,
   deleteApiKey,
+  disconnectMeta,
   deleteWebhook,
   disableCalendar,
   disableLeadForm,
@@ -29,6 +31,7 @@ import {
   toggleWebhook,
 } from "@/server/integrations"
 import type { getIntegrations } from "@/server/integrations"
+import type { MetaKind } from "@/server/util"
 
 type Data = Awaited<ReturnType<typeof getIntegrations>>
 
@@ -75,7 +78,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social"
+type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp"
 
 type CatalogItem = {
   id: string
@@ -91,55 +94,31 @@ type CatalogItem = {
 const Logo = ({ children }: { children: ReactNode }) => <span className="text-white [&_svg]:size-5">{children}</span>
 
 function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
+  const lead = (id: string, name: string, desc: TKey, icon: ReactNode, color: string): CatalogItem => ({ id, name, desc, icon, color, kind: "connect", connected: !!data.leadToken, panel: "leads" })
   return [
     {
       title: "cat.group.communication",
       items: [
-        { id: "email", name: "E-mail (SMTP)", desc: "cat.desc.email", icon: <Logo><MailIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: !!data.email, panel: "email" },
-        { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "included", panel: "whatsapp" },
-        { id: "outlook", name: "Outlook / Gmail", desc: "cat.desc.inboxSync", icon: <Logo><FaMicrosoft /></Logo>, color: "bg-[#0078D4]", kind: "soon" },
-        { id: "wabusiness", name: "WhatsApp Business API", desc: "cat.desc.waApi", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#128C7E]", kind: "soon" },
+        { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: data.meta.enabled ? "connect" : "included", connected: !!data.meta.connections.whatsapp, panel: data.meta.enabled ? "metaWhatsapp" : "whatsapp" },
+        { id: "gmail", name: "Gmail", desc: "cat.desc.gmail", icon: <Logo><SiGmail /></Logo>, color: "bg-[#EA4335]", kind: "connect", connected: !!data.email, panel: "email" },
       ],
     },
     {
-      title: "cat.group.calendar",
-      items: [{ id: "calendar", name: "Calendrier (ICS)", desc: "cat.desc.calendar", icon: <Logo><SiGooglecalendar /></Logo>, color: "bg-[#4285F4]", kind: "connect", connected: !!data.calendarToken, panel: "calendar" }],
-    },
-    {
-      title: "cat.group.marketing",
+      title: "cat.group.social",
       items: [
-        { id: "gads", name: "Google Ads", desc: "cat.desc.gads", icon: <Logo><SiGoogleads /></Logo>, color: "bg-[#4285F4]", kind: "connect", connected: !!data.leadToken, panel: "leads" },
-        { id: "meta", name: "Facebook / Instagram", desc: "cat.desc.meta", icon: <Logo><SiFacebook /></Logo>, color: "bg-[#1877F2]", kind: "connect", connected: !!data.leadToken, panel: "leads" },
-        { id: "tiktok", name: "TikTok", desc: "cat.desc.tiktok", icon: <Logo><SiTiktok /></Logo>, color: "bg-black", kind: "connect", connected: !!data.leadToken, panel: "leads" },
-        { id: "linkedin", name: "LinkedIn", desc: "cat.desc.linkedin", icon: <Logo><FaLinkedinIn /></Logo>, color: "bg-[#0A66C2]", kind: "connect", connected: !!data.leadToken, panel: "leads" },
-        { id: "ga", name: "Google Analytics", desc: "cat.desc.ga", icon: <Logo><SiGoogleanalytics /></Logo>, color: "bg-[#E37400]", kind: "included", panel: "analytics" },
-        { id: "social", name: "Réseaux sociaux", desc: "cat.desc.social", icon: <Logo><FaInstagram /></Logo>, color: "bg-[#E4405F]", kind: "included", panel: "social" },
-      ],
-    },
-    {
-      title: "cat.group.automation",
-      items: [
-        { id: "webhooks", name: "Webhooks", desc: "cat.desc.webhooks", icon: <Logo><WebhookIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: data.webhooks.length > 0, panel: "webhooks" },
-        { id: "zapier", name: "Zapier", desc: "cat.desc.zapier", icon: <Logo><SiZapier /></Logo>, color: "bg-[#FF4A00]", kind: "connect", connected: data.webhooks.length > 0, panel: "webhooks" },
-        { id: "make", name: "Make", desc: "cat.desc.make", icon: <Logo><SiMake /></Logo>, color: "bg-[#6D00CC]", kind: "connect", connected: data.webhooks.length > 0, panel: "webhooks" },
-        { id: "n8n", name: "n8n", desc: "cat.desc.n8n", icon: <Logo><SiN8N /></Logo>, color: "bg-[#EA4B71]", kind: "connect", connected: data.webhooks.length > 0, panel: "webhooks" },
-      ],
-    },
-    {
-      title: "cat.group.payments",
-      items: [
-        { id: "konnect", name: "Konnect", desc: "cat.desc.konnect", icon: <Logo><span className="text-lg font-bold">K</span></Logo>, color: "bg-[#0E7C66]", kind: "soon" },
-        { id: "flouci", name: "Flouci", desc: "cat.desc.flouci", icon: <Logo><span className="text-lg font-bold">F</span></Logo>, color: "bg-[#00A650]", kind: "soon" },
-        { id: "stripe", name: "Stripe", desc: "cat.desc.stripe", icon: <Logo><SiStripe /></Logo>, color: "bg-[#635BFF]", kind: "soon" },
+        lead("linkedin", "LinkedIn", "cat.desc.linkedin", <Logo><FaLinkedinIn /></Logo>, "bg-[#0A66C2]"),
+        lead("tiktok", "TikTok", "cat.desc.tiktok", <Logo><SiTiktok /></Logo>, "bg-black"),
+        { id: "facebook", name: "Facebook", desc: "cat.desc.facebook", icon: <Logo><SiFacebook /></Logo>, color: "bg-[#1877F2]", kind: "connect", connected: data.meta.enabled ? !!data.meta.connections.facebook : !!data.leadToken, panel: data.meta.enabled ? "metaFacebook" : "leads" },
+        { id: "instagram", name: "Instagram", desc: "cat.desc.instagram", icon: <Logo><FaInstagram /></Logo>, color: "bg-[#E4405F]", kind: "connect", connected: data.meta.enabled ? !!data.meta.connections.instagram : !!data.leadToken, panel: data.meta.enabled ? "metaInstagram" : "leads" },
       ],
     },
     {
       title: "cat.group.developers",
-      items: [
-        { id: "api", name: "API & clés", desc: "cat.desc.api", icon: <Logo><KeyRoundIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: data.apiKeys.length > 0, panel: "api" },
-        { id: "csv", name: "Import CSV", desc: "cat.desc.csv", icon: <Logo><PlugZapIcon /></Logo>, color: "bg-[#6B7B86]", kind: "included", panel: "import" },
-        { id: "googlelogin", name: "Connexion Google", desc: "cat.desc.googleLogin", icon: <Logo><SiGoogle /></Logo>, color: "bg-[#EA4335]", kind: "connect", connected: data.googleLogin, panel: "googlelogin" },
-      ],
+      items: [{ id: "api", name: "API", desc: "cat.desc.api", icon: <Logo><KeyRoundIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: data.apiKeys.length > 0, panel: "api" }],
+    },
+    {
+      title: "cat.group.analytics",
+      items: [{ id: "ga", name: "Google Analytics", desc: "cat.desc.ga", icon: <Logo><SiGoogleanalytics /></Logo>, color: "bg-[#E37400]", kind: "included", panel: "analytics" }],
     },
   ]
 }
@@ -161,24 +140,48 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
   const { t } = useI18n()
   switch (id) {
     case "email":
-      return <EmailCard data={data} />
+      return <GmailPanel data={data} />
     case "calendar":
       return <CalendarCard data={data} />
     case "webhooks":
       return <WebhooksCard data={data} />
     case "api":
-      return <ApiCard data={data} />
+      return (
+        <div className="grid gap-5">
+          <ApiCard data={data} />
+          <WebhooksCard data={data} />
+        </div>
+      )
     case "import":
       return <ImportCard />
     case "leads":
       return (
         <div className="grid gap-5">
+          <InfoPanel title={t("cat.directSoon.title")} lines={[t("cat.directSoon.text")]} />
           <LeadFormCard data={data} />
           <MarketingInfoCard />
         </div>
       )
+    case "metaFacebook":
+    case "metaInstagram": {
+      const kind: MetaKind = id === "metaFacebook" ? "facebook" : "instagram"
+      return (
+        <div className="grid gap-5">
+          <MetaPanel kind={kind} data={data} />
+          <LeadFormCard data={data} />
+          <MarketingInfoCard />
+        </div>
+      )
+    }
+    case "metaWhatsapp":
+      return (
+        <div className="grid gap-5">
+          <MetaPanel kind="whatsapp" data={data} />
+          <InfoPanel title={t("mkt.wa.title")} lines={[t("mkt.wa.hint"), t("mkt.wa.where")]} />
+        </div>
+      )
     case "whatsapp":
-      return <InfoPanel title={t("mkt.wa.title")} lines={[t("mkt.wa.hint"), t("mkt.wa.where")]} />
+      return <InfoPanel title={t("mkt.wa.title")} lines={[t("cat.directSoon.wa"), t("mkt.wa.hint"), t("mkt.wa.where")]} />
     case "social":
       return <InfoPanel title={t("mkt.social.title")} lines={[t("mkt.social.hint")]} />
     case "analytics":
@@ -188,10 +191,45 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
   }
 }
 
-export function Integrations({ data }: { data: Data }) {
+export function Integrations({ data, gmailStatus, metaStatus, metaKind }: { data: Data; gmailStatus?: string; metaStatus?: string; metaKind?: string }) {
   const { t } = useI18n()
+  const navigate = useNavigate()
   const [q, setQ] = useState("")
   const [open, setOpen] = useState<CatalogItem | null>(null)
+
+  // Retour de la page de connexion Google : message, puis on ouvre Gmail pour montrer le résultat.
+  // Retour de la page de connexion de Meta : message, puis on ouvre la fenêtre de la plateforme concernée.
+  const metaHandled = useRef<string | null>(null)
+  useEffect(() => {
+    const key = metaStatus ? `${metaStatus}:${metaKind}` : null
+    if (!metaStatus || metaHandled.current === key) return
+    metaHandled.current = key
+    const kind = (metaKind && metaKind in META_LABEL ? metaKind : "facebook") as MetaKind
+    const name = META_LABEL[kind]
+    const msg: Record<string, TKey> = { connected: "int.meta.connected", denied: "int.meta.denied", error: "int.meta.error", noaccount: "int.meta.noAccount", unavailable: "int.meta.unavailable", forbidden: "int.ownerOnly" }
+    const k = msg[metaStatus]
+    if (k) (metaStatus === "connected" ? toast.ok : toast.error)(t(k, { name }))
+    if (metaStatus === "connected") setOpen(buildCatalog(data).flatMap((g) => g.items).find((i) => i.id === kind) ?? null)
+    void navigate({ to: "/integrations", search: {}, replace: true }).then(() => {
+      metaHandled.current = null
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [metaStatus])
+
+  const handled = useRef<string | null>(null)
+  useEffect(() => {
+    if (!gmailStatus || handled.current === gmailStatus) return
+    handled.current = gmailStatus
+    const msg: Record<string, TKey> = { connected: "int.gmail.connected", denied: "int.gmail.denied", error: "int.gmail.error", unavailable: "int.gmail.unavailable", forbidden: "int.ownerOnly" }
+    const key = msg[gmailStatus]
+    if (key) (gmailStatus === "connected" ? toast.ok : toast.error)(t(key))
+    if (gmailStatus === "connected") setOpen(buildCatalog(data).flatMap((g) => g.items).find((i) => i.id === "gmail") ?? null)
+    void navigate({ to: "/integrations", search: {}, replace: true }).then(() => {
+      handled.current = null
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gmailStatus])
+
   const groups = buildCatalog(data)
     .map((g) => ({ ...g, items: g.items.filter((i) => !q.trim() || `${i.name} ${t(i.desc)}`.toLowerCase().includes(q.trim().toLowerCase())) }))
     .filter((g) => g.items.length > 0)
@@ -247,9 +285,163 @@ export function Integrations({ data }: { data: Data }) {
             <DialogTitle>{open?.name}</DialogTitle>
             <DialogDescription>{open ? t(open.desc) : ""}</DialogDescription>
           </DialogHeader>
-          {open?.panel && <PanelContent id={open.panel} data={data} />}
+          {open?.panel && (
+            <div className="min-w-0">
+              <PanelContent id={open.panel} data={data} />
+            </div>
+          )}
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+function MetaSetupGuide() {
+  const { t } = useI18n()
+  const origin = typeof window !== "undefined" ? window.location.origin : ""
+  const uri = `${origin}/api/integrations/meta/callback`
+  return (
+    <section className="grid gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-sm" aria-label={t("int.meta.guide.title")}>
+      <h3 className="font-semibold">{t("int.meta.guide.title")}</h3>
+      <ol className="grid list-decimal gap-2 pl-5">
+        <li>{t("int.meta.guide.s1")}</li>
+        <li>{t("int.meta.guide.s2")}</li>
+        <li>
+          {t("int.meta.guide.s3")}
+          <div className="mt-2 flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 text-xs">{uri}</code>
+            <CopyButton value={uri} />
+          </div>
+        </li>
+        <li>{t("int.meta.guide.s4")}</li>
+      </ol>
+    </section>
+  )
+}
+
+const META_LABEL = { facebook: "Facebook", instagram: "Instagram", whatsapp: "WhatsApp" } as const
+
+function MetaPanel({ kind, data }: { kind: MetaKind; data: Data }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const { session } = useRouteContext({ from: "/_app" })
+  const name = META_LABEL[kind]
+  const conn = data.meta.connections[kind]
+  const dis = !data.owner || busy
+  return (
+    <div className="grid min-w-0 gap-5">
+      <Card title={name} hint={t("int.meta.how")} icon={<PlugZapIcon className="size-4" />} status={<Pill tone={conn ? "green" : "neutral"}>{conn ? t("int.connected") : t("int.notConnected")}</Pill>}>
+        {conn ? (
+          <div className="grid gap-3">
+            <p className="text-sm font-medium">{t("int.meta.connectedAs", { account: conn.name })}</p>
+            {conn.detail && <p className="text-xs text-muted-foreground">{conn.detail}</p>}
+            <div>
+              <Button type="button" variant="outline" disabled={dis} onClick={() => run(() => disconnectMeta({ data: { kind } }), t("int.meta.disconnected", { name }))}>
+                {t("int.meta.disconnect", { name })}
+              </Button>
+            </div>
+          </div>
+        ) : !data.owner ? (
+          <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
+        ) : data.meta.enabled ? (
+          <div className="grid gap-3">
+            <a href={`/api/integrations/meta/start?kind=${kind}`} className={`${buttonVariants({ size: "lg" })} w-fit`}>
+              {t("int.meta.connectCta", { name })}
+            </a>
+            <p className="text-xs text-muted-foreground">{t("int.meta.privacy")}</p>
+          </div>
+        ) : (
+          <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">{t("int.meta.unavailable")}</p>
+        )}
+      </Card>
+      {!conn && !data.meta.enabled && session.platformAdmin && <MetaSetupGuide />}
+    </div>
+  )
+}
+
+function GoogleSetupGuide() {
+  const { t } = useI18n()
+  const origin = typeof window !== "undefined" ? window.location.origin : ""
+  const uris = [`${origin}/api/integrations/gmail/callback`, `${origin}/api/auth/callback/google`]
+  return (
+    <section className="grid gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-sm" aria-label={t("int.gmail.guide.title")}>
+      <h3 className="font-semibold">{t("int.gmail.guide.title")}</h3>
+      <ol className="grid list-decimal gap-2 pl-5">
+        <li>{t("int.gmail.guide.s1")}</li>
+        <li>{t("int.gmail.guide.s2")}</li>
+        <li>
+          {t("int.gmail.guide.s3")}
+          <div className="mt-2 grid gap-1.5">
+            {uris.map((u) => (
+              <div key={u} className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 text-xs">{u}</code>
+                <CopyButton value={u} />
+              </div>
+            ))}
+          </div>
+        </li>
+        <li>{t("int.gmail.guide.s4")}</li>
+      </ol>
+    </section>
+  )
+}
+
+function GmailPanel({ data }: { data: Data }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const { session } = useRouteContext({ from: "/_app" })
+  const e = data.email
+  const gmail = e?.provider === "gmail"
+  const [testTo, setTestTo] = useState("")
+  const dis = !data.owner || busy
+  return (
+    <div className="grid min-w-0 gap-5">
+      <Card
+        title="Gmail"
+        hint={t("int.gmail.how")}
+        icon={<MailIcon className="size-4" />}
+        status={<Pill tone={gmail ? "green" : "neutral"}>{gmail ? t("int.connected") : t("int.notConnected")}</Pill>}
+      >
+        {gmail && e ? (
+          <div className="grid gap-4">
+            <p className="text-sm font-medium">{t("int.gmail.connectedAs", { email: e.oauthEmail })}</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <Field label={t("int.email.testTo")} htmlFor="gmail-test" className="min-w-64 flex-1">
+                <Input id="gmail-test" type="email" value={testTo} onChange={(ev) => setTestTo(ev.target.value)} disabled={dis} />
+              </Field>
+              <Button type="button" variant="outline" disabled={dis || !testTo} onClick={() => run(() => sendTestEmail({ data: { to: testTo } }), t("int.email.testSent"))}>
+                {t("int.email.testSend")}
+              </Button>
+            </div>
+            <div>
+              <Button type="button" variant="outline" disabled={dis} onClick={() => run(() => removeEmailSettings(), t("int.gmail.disconnected"))}>
+                {t("int.gmail.disconnect")}
+              </Button>
+            </div>
+          </div>
+        ) : !data.owner ? (
+          <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
+        ) : data.googleLogin ? (
+          <div className="grid gap-3">
+            <a href="/api/integrations/gmail/start" className={`${buttonVariants({ size: "lg" })} w-fit`}>
+              <SiGoogle /> {t("int.gmail.connectCta")}
+            </a>
+            <p className="text-xs text-muted-foreground">{t("int.gmail.privacy")}</p>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t("int.email.hint")}</p>
+        )}
+      </Card>
+      {!gmail && !data.googleLogin && session.platformAdmin && <GoogleSetupGuide />}
+      {!gmail && !data.googleLogin && <EmailCard data={data} />}
+      {!gmail && data.googleLogin && (
+        <details className="rounded-xl border bg-card p-4">
+          <summary className="cursor-pointer text-sm font-medium">{t("int.gmail.advanced")}</summary>
+          <div className="mt-4">
+            <EmailCard data={data} />
+          </div>
+        </details>
+      )}
     </div>
   )
 }
@@ -290,6 +482,11 @@ function EmailCard({ data }: { data: Data }) {
       status={<Pill tone={e ? "green" : "neutral"}>{e ? t("int.connected") : t("int.notConnected")}</Pill>}
     >
       <form onSubmit={submit} className="grid gap-4">
+        <div>
+          <Button type="button" variant="outline" size="sm" disabled={dis} onClick={() => setF((x) => ({ ...x, host: "smtp.gmail.com", port: "587", secure: false }))}>
+            {t("int.email.gmailPreset")}
+          </Button>
+        </div>
         <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
           <Field label={t("int.email.host")} htmlFor="smtp-host">
             <Input id="smtp-host" value={f.host} onChange={set("host")} placeholder="smtp.office365.com" required disabled={dis} />
@@ -496,6 +693,7 @@ function ApiCard({ data }: { data: Data }) {
   const { t } = useI18n()
   const { run, busy } = useAction()
   const [name, setName] = useState("")
+  const [access, setAccess] = useState<"read" | "write">("write")
   const [fresh, setFresh] = useState<string | null>(null)
   const origin = typeof window !== "undefined" ? window.location.origin : ""
   const dis = !data.owner || busy
@@ -503,59 +701,96 @@ function ApiCard({ data }: { data: Data }) {
   const submit = (ev: FormEvent) => {
     ev.preventDefault()
     return run(async () => {
-      const res = await createApiKey({ data: { name } })
+      const res = await createApiKey({ data: { name, access } })
       setFresh(res.key)
       setName("")
     }, t("int.api.created"))
   }
 
-  const example = `curl -X POST ${origin}/api/v1/contacts \\\n  -H "Authorization: Bearer ${fresh ?? "fp_..."}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"firstName":"Amine","lastName":"Ben Salah","email":"amine@example.com"}'`
+  const example = `curl ${origin}/api/v1/contacts \\\n  -H "Authorization: Bearer ${fresh ?? "fp_..."}"`
 
   return (
-    <Card title={t("int.api.title")} hint={t("int.api.hint")} icon={<KeyRoundIcon className="size-4" />}>
-      {data.owner && (
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
-          <Field label={t("int.api.name")} htmlFor="api-name" className="min-w-64 flex-1">
-            <Input id="api-name" value={name} onChange={(ev) => setName(ev.target.value)} required disabled={dis} />
-          </Field>
-          <Button type="submit" disabled={dis}>
-            {t("int.api.create")}
-          </Button>
-        </form>
-      )}
-      {fresh && (
-        <div className="mt-3 grid gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3">
-          <p className="text-sm font-medium">{t("int.api.showOnce")}</p>
-          <div className="flex gap-2">
-            <Input readOnly value={fresh} aria-label={t("int.api.title")} onFocus={(ev) => ev.target.select()} className="font-mono" />
-            <CopyButton value={fresh} />
-          </div>
-        </div>
-      )}
-      <ul className="mt-4 divide-y text-sm">
-        {data.apiKeys.length === 0 && <li className="py-2 text-muted-foreground">{t("int.api.empty")}</li>}
-        {data.apiKeys.map((k) => (
-          <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-            <div>
-              <p className="font-medium">{k.name}</p>
-              <p className="text-xs text-muted-foreground">
-                <code>{k.prefix}…</code> · {t("int.api.lastUsed")} : {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString() : t("int.api.never")}
-              </p>
+    <div className="grid min-w-0 gap-5">
+      <Card title={t("int.api.title")} hint={t("int.api.hint")} icon={<KeyRoundIcon className="size-4" />}>
+        {data.owner && (
+          <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+            <Field label={t("int.api.name")} htmlFor="api-name" className="min-w-64 flex-1">
+              <Input id="api-name" value={name} onChange={(ev) => setName(ev.target.value)} required disabled={dis} />
+            </Field>
+            <Field label={t("int.api.access")} htmlFor="api-access">
+              <select id="api-access" className="h-9 rounded-md border bg-background px-2 text-sm" value={access} disabled={dis} onChange={(ev) => setAccess(ev.target.value as "read" | "write")}>
+                <option value="write">{t("int.api.access.write")}</option>
+                <option value="read">{t("int.api.access.read")}</option>
+              </select>
+            </Field>
+            <Button type="submit" disabled={dis}>
+              {t("int.api.create")}
+            </Button>
+          </form>
+        )}
+        {fresh && (
+          <div className="mt-3 grid gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3">
+            <p className="text-sm font-medium">{t("int.api.showOnce")}</p>
+            <div className="flex gap-2">
+              <Input readOnly value={fresh} aria-label={t("int.api.title")} onFocus={(ev) => ev.target.select()} className="font-mono" />
+              <CopyButton value={fresh} />
             </div>
-            {data.owner && (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => deleteApiKey({ data: { id: k.id } }))}>
-                <Trash2Icon />
-                {t("int.delete")}
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <div className="mt-4 grid gap-1.5">
-        <p className="text-sm font-medium">{t("int.api.example")}</p>
-        <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs">{example}</pre>
-      </div>
-    </Card>
+          </div>
+        )}
+        <ul className="mt-4 divide-y text-sm">
+          {data.apiKeys.length === 0 && <li className="py-2 text-muted-foreground">{t("int.api.empty")}</li>}
+          {data.apiKeys.map((k) => (
+            <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <div>
+                <p className="flex items-center gap-2 font-medium">
+                  {k.name}
+                  <Pill tone={k.scopes.includes("write") ? "amber" : "blue"}>{k.scopes.includes("write") ? t("int.api.access.writeShort") : t("int.api.access.readShort")}</Pill>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  <code>{k.prefix}…</code> · {t("int.api.lastUsed")} : {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString() : t("int.api.never")}
+                </p>
+              </div>
+              {data.owner && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => deleteApiKey({ data: { id: k.id } }))}>
+                  <Trash2Icon />
+                  {t("int.delete")}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 grid gap-2">
+          <p className="text-sm font-medium">{t("int.api.docs")}</p>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <a href="/docs/api" target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "sm", variant: "outline" })}>
+              {t("int.api.docsOpen")}
+            </a>
+            <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1">{origin}/api/v1/openapi.json</code>
+            <CopyButton value={`${origin}/api/v1/openapi.json`} />
+          </div>
+          <p className="text-xs text-muted-foreground">{t("int.api.docsHint")}</p>
+        </div>
+        <div className="mt-4 grid gap-1.5">
+          <p className="text-sm font-medium">{t("int.api.example")}</p>
+          <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs">{example}</pre>
+        </div>
+      </Card>
+      <Card title={t("int.api.log")} hint={t("int.api.logHint")} icon={<WebhookIcon className="size-4" />}>
+        <ul className="divide-y text-xs">
+          {data.apiLog.length === 0 && <li className="py-2 text-muted-foreground">{t("int.api.logEmpty")}</li>}
+          {data.apiLog.map((l) => (
+            <li key={l.id} className="flex flex-wrap items-center gap-2 py-1.5">
+              <Pill tone={l.status < 300 ? "green" : l.status < 500 ? "amber" : "red"}>{l.status}</Pill>
+              <code className="font-medium">{l.method}</code>
+              <code className="min-w-0 flex-1 truncate">{l.path}</code>
+              <span className="text-muted-foreground">
+                {l.keyName} · {new Date(l.createdAt).toLocaleString()}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
   )
 }
 

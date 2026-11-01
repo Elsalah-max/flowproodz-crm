@@ -42,15 +42,7 @@ export const navigation = [
       },
       { title: "nav.contacts", url: "/contacts", icon: Users },
       { title: "nav.companies", url: "/companies", icon: Building2 },
-      {
-        title: "nav.deals",
-        url: "/deals",
-        icon: Handshake,
-        items: [
-          { title: "nav.dealsAll", url: "/deals" },
-          { title: "nav.pipeline", url: "/deals/pipeline" },
-        ],
-      },
+      { title: "nav.deals", url: "/deals", icon: Handshake },
       { title: "nav.inbox", url: "/inbox", icon: Mail },
     ],
   },

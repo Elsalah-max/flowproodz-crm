@@ -1,0 +1,126 @@
+import { and, eq } from "drizzle-orm"
+import { db } from "@/db"
+import { integrationMeta } from "@/db/schema"
+import { decryptSecret, encryptSecret, hmacHex, safeEqual } from "./crypto"
+import { META_KINDS } from "./util"
+import type { MetaKind } from "./util"
+
+/** Actif quand l'application Meta de Proodz est configurée sur le serveur. */
+export const metaEnabled = () => !!(process.env.META_APP_ID && process.env.META_APP_SECRET)
+
+// Adresses de Meta. Elles peuvent être redirigées (tests) avec META_DIALOG_BASE et META_GRAPH_BASE.
+const version = () => process.env.META_GRAPH_VERSION ?? "v21.0"
+const urls = () => ({
+  dialog: process.env.META_DIALOG_BASE ?? `https://www.facebook.com/${version()}/dialog/oauth`,
+  graph: (process.env.META_GRAPH_BASE ?? `https://graph.facebook.com/${version()}`).replace(/\/$/, ""),
+})
+
+/** Permissions demandées selon la plateforme (le strict nécessaire pour répondre et suivre les prospects). */
+const SCOPES: Record<MetaKind, string[]> = {
+  facebook: ["public_profile", "pages_show_list", "pages_read_engagement", "pages_messaging", "leads_retrieval"],
+  instagram: ["public_profile", "pages_show_list", "instagram_basic", "instagram_manage_messages"],
+  whatsapp: ["public_profile", "business_management", "whatsapp_business_management", "whatsapp_business_messaging"],
+}
+
+const STATE_TTL_MS = 10 * 60_000
+const secret = () => process.env.BETTER_AUTH_SECRET ?? ""
+
+export const isKind = (v: string | null): v is MetaKind => !!v && (META_KINDS as readonly string[]).includes(v)
+
+/** État signé : prouve, au retour de Meta, que la demande vient de cet utilisateur, de cet espace et de cette plateforme. */
+export function signState(orgId: string, userId: string, kind: MetaKind) {
+  const body = `${orgId}.${userId}.${kind}.${Date.now() + STATE_TTL_MS}`
+  return `${body}.${hmacHex(secret(), `meta:${body}`)}`
+}
+
+export function verifyState(state: string | null) {
+  if (!state) return null
+  const i = state.lastIndexOf(".")
+  const body = state.slice(0, i)
+  if (!safeEqual(state.slice(i + 1), hmacHex(secret(), `meta:${body}`))) return null
+  const [orgId, userId, kind, exp] = body.split(".")
+  if (!orgId || !userId || !isKind(kind ?? null) || Number(exp) < Date.now()) return null
+  return { orgId, userId, kind: kind as MetaKind }
+}
+
+export const redirectUri = (origin: string) => `${(process.env.BETTER_AUTH_URL ?? origin).replace(/\/$/, "")}/api/integrations/meta/callback`
+
+export function authorizeUrl(origin: string, state: string, kind: MetaKind) {
+  const q = new URLSearchParams({
+    client_id: process.env.META_APP_ID ?? "",
+    redirect_uri: redirectUri(origin),
+    response_type: "code",
+    scope: SCOPES[kind].join(","),
+    state,
+  })
+  return `${urls().dialog}?${q.toString()}`
+}
+
+async function graph<T>(path: string, params: Record<string, string>): Promise<T> {
+  const res = await fetch(`${urls().graph}${path}?${new URLSearchParams(params).toString()}`, { signal: AbortSignal.timeout(15_000) })
+  const json = (await res.json().catch(() => ({}))) as T & { error?: { message?: string } }
+  if (!res.ok) throw new Error(json.error?.message ?? `HTTP ${res.status}`)
+  return json
+}
+
+/** Échange le code reçu contre un jeton de longue durée (environ 60 jours pour l'utilisateur, sans expiration pour une Page). */
+export async function exchangeCode(origin: string, code: string) {
+  const short = await graph<{ access_token: string }>("/oauth/access_token", {
+    client_id: process.env.META_APP_ID ?? "",
+    client_secret: process.env.META_APP_SECRET ?? "",
+    redirect_uri: redirectUri(origin),
+    code,
+  })
+  const long = await graph<{ access_token: string }>("/oauth/access_token", {
+    grant_type: "fb_exchange_token",
+    client_id: process.env.META_APP_ID ?? "",
+    client_secret: process.env.META_APP_SECRET ?? "",
+    fb_exchange_token: short.access_token,
+  })
+  return long.access_token
+}
+
+type Found = { accountId: string; accountName: string; detail: string | null; extra: Record<string, string>; token: string }
+
+/** Cherche, sur le compte qui vient de se connecter, la Page, le compte Instagram ou le numéro WhatsApp à relier. */
+export async function discover(kind: MetaKind, userToken: string): Promise<Found | null> {
+  if (kind === "whatsapp") {
+    type Biz = { data?: { id: string; name?: string; owned_whatsapp_business_accounts?: { data?: { id: string; name?: string; phone_numbers?: { data?: { id: string; display_phone_number: string; verified_name?: string }[] } }[] } }[] }
+    const r = await graph<Biz>("/me/businesses", { access_token: userToken, fields: "id,name,owned_whatsapp_business_accounts{id,name,phone_numbers{id,display_phone_number,verified_name}}" })
+    for (const b of r.data ?? []) {
+      for (const w of b.owned_whatsapp_business_accounts?.data ?? []) {
+        const p = w.phone_numbers?.data?.[0]
+        if (p) return { accountId: p.id, accountName: p.display_phone_number, detail: p.verified_name ?? w.name ?? null, extra: { wabaId: w.id, businessId: b.id }, token: userToken }
+      }
+    }
+    return null
+  }
+  type Pages = { data?: { id: string; name: string; access_token: string; instagram_business_account?: { id: string; username?: string } }[] }
+  const r = await graph<Pages>("/me/accounts", { access_token: userToken, fields: "id,name,access_token,instagram_business_account{id,username}" })
+  const pages = r.data ?? []
+  if (kind === "facebook") {
+    const p = pages[0]
+    return p ? { accountId: p.id, accountName: p.name, detail: null, extra: { pageId: p.id }, token: p.access_token } : null
+  }
+  const p = pages.find((x) => x.instagram_business_account)
+  return p?.instagram_business_account
+    ? { accountId: p.instagram_business_account.id, accountName: `@${p.instagram_business_account.username ?? p.name}`, detail: p.name, extra: { pageId: p.id }, token: p.access_token }
+    : null
+}
+
+export async function saveConnection(orgId: string, kind: MetaKind, f: Found) {
+  const values = { accountId: f.accountId, accountName: f.accountName, detail: f.detail, extra: JSON.stringify(f.extra), tokenEnc: encryptSecret(f.token), createdAt: new Date() }
+  await db.insert(integrationMeta).values({ organizationId: orgId, kind, ...values }).onConflictDoUpdate({ target: [integrationMeta.organizationId, integrationMeta.kind], set: values })
+}
+
+/** Supprime la connexion et retire, au mieux, l'autorisation chez Meta. */
+export async function removeConnection(orgId: string, kind: MetaKind) {
+  const [row] = await db.select().from(integrationMeta).where(and(eq(integrationMeta.organizationId, orgId), eq(integrationMeta.kind, kind))).limit(1)
+  await db.delete(integrationMeta).where(and(eq(integrationMeta.organizationId, orgId), eq(integrationMeta.kind, kind)))
+  if (!row) return
+  try {
+    await fetch(`${urls().graph}/me/permissions?${new URLSearchParams({ access_token: decryptSecret(row.tokenEnc) }).toString()}`, { method: "DELETE", signal: AbortSignal.timeout(8000) })
+  } catch {
+    /* sans importance */
+  }
+}

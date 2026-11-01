@@ -1,4 +1,4 @@
-﻿import { boolean, date, integer, numeric, pgTable, text, timestamp } from "drizzle-orm/pg-core"
+﻿import { boolean, date, integer, numeric, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core"
 
 const createdAt = () => timestamp("created_at").notNull().defaultNow()
 const updatedAt = () => timestamp("updated_at").notNull().defaultNow()
@@ -178,6 +178,7 @@ export const message = pgTable("message", {
   content: text("content").notNull(),
   authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
   authorName: text("author_name").notNull().default(""),
+  fromCustomer: boolean("from_customer").notNull().default(false),
   createdAt: createdAt(),
 })
 
@@ -270,6 +271,9 @@ export const integrationEmail = pgTable("integration_email", {
   passwordEnc: text("password_enc"),
   fromName: text("from_name"),
   fromEmail: text("from_email").notNull(),
+  provider: text("provider").notNull().default("smtp"),
+  oauthRefreshEnc: text("oauth_refresh_enc"),
+  oauthEmail: text("oauth_email"),
   updatedAt: updatedAt(),
 })
 
@@ -316,6 +320,7 @@ export const integrationApiKey = pgTable("integration_api_key", {
   name: text("name").notNull(),
   keyHash: text("key_hash").notNull().unique(),
   prefix: text("prefix").notNull(),
+  scopes: text("scopes").notNull().default("read,write"),
   lastUsedAt: timestamp("last_used_at"),
   createdAt: createdAt(),
 })
@@ -325,5 +330,41 @@ export const integrationLeadForm = pgTable("integration_lead_form", {
     .primaryKey()
     .references(() => organization.id, { onDelete: "cascade" }),
   token: text("token").notNull().unique(),
+  createdAt: createdAt(),
+})
+
+
+
+
+
+
+
+export const integrationMeta = pgTable(
+  "integration_meta",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    accountId: text("account_id").notNull(),
+    accountName: text("account_name").notNull(),
+    detail: text("detail"),
+    extra: text("extra"),
+    tokenEnc: text("token_enc").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.kind] })],
+)
+
+export const apiRequestLog = pgTable("api_request_log", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  keyId: text("key_id"),
+  keyName: text("key_name"),
+  method: text("method").notNull(),
+  path: text("path").notNull(),
+  status: integer("status").notNull(),
   createdAt: createdAt(),
 })

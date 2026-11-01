@@ -9,7 +9,7 @@ const psql = (sql) => execSync(`docker exec -i flowproodz-v2-db psql -U flowproo
 
 const browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true })
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-FR", acceptDownloads: true })
-const page = await ctx.newPage()
+let page = await ctx.newPage()
 page.setDefaultTimeout(8000)
 const settle = async () => { await page.waitForLoadState("networkidle").catch(() => {}); await page.waitForTimeout(500) }
 
@@ -52,6 +52,8 @@ for (const route of ROUTES) {
   const count = await page.locator(SELECTOR).count()
   const info = { route, total: count, noEffect: [], localOnly: [], broken: [], ok: 0, skipped: 0 }
   for (let i = 0; i < count; i++) {
+    // Un navigateur qui recharge des centaines de fois la même page finit par saturer sa mémoire : on le renouvelle régulièrement.
+    if (i > 0 && i % 15 === 0) { const old = page; page = await ctx.newPage(); page.setDefaultTimeout(8000); await old.close().catch(() => {}) }
     await page.goto(BASE + route); await settle()
     const el = page.locator(SELECTOR).nth(i)
     if (!(await el.count())) { info.skipped++; continue }

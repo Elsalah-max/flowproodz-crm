@@ -31,7 +31,7 @@ const faqs = [
   {
     question: "WhatsApp et l'e-mail sont-ils connectés ?",
     answer:
-      "Pas encore. L'Inbox sert aujourd'hui à consigner et suivre les échanges avec vos contacts. La connexion à WhatsApp et à l'e-mail, ainsi que l'assistance par IA avec validation humaine, sont prévues.",
+      "Pas encore. L'Inbox sert aujourd'hui à consigner et suivre les échanges avec vos contacts. La connexion à WhatsApp et à l'e-mail, sont prévues.",
   },
   {
     question: "Où sont stockées mes données ?",

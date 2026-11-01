@@ -1,4 +1,4 @@
-import { Building2, CalendarCheck, Handshake, LayoutDashboard, Mail, MessageCircle, ShieldCheck, Sparkles, Users } from "lucide-react"
+import { Building2, CalendarCheck, Handshake, LayoutDashboard, Mail, MessageCircle, Users } from "lucide-react"
 import { Item, Reveal, Stagger } from "./motion"
 import { Section } from "./section"
 import { SectionHeading } from "./section-heading"
@@ -73,12 +73,6 @@ const SOON = [
     title: "E-mail",
     text: "Synchronisez vos boîtes e-mail : chaque échange est rattaché au bon contact et à la bonne affaire.",
   },
-  {
-    icon: Sparkles,
-    title: "Assistant IA",
-    text: "Des réponses suggérées et des résumés d'échanges, toujours validés par votre équipe avant l'envoi.",
-    note: "Validation humaine",
-  },
 ] as const
 
 function ComingSoon() {
@@ -107,12 +101,6 @@ function ComingSoon() {
               <span className="rounded-full bg-[#FFE9DA] px-2 py-0.5 text-[11px] font-semibold text-[#17212B]">Bientôt</span>
             </div>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">{c.text}</p>
-            {"note" in c && (
-              <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#17212B] dark:text-white">
-                <ShieldCheck className="size-3.5 text-primary" />
-                {c.note}
-              </p>
-            )}
           </Item>
         ))}
       </Stagger>

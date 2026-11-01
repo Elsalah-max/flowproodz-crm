@@ -2,12 +2,15 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { contact, integrationApiKey, integrationLeadForm, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
+import { apiRequestLog, contact, integrationMeta, integrationApiKey, integrationLeadForm, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
 import { googleEnabled } from "./auth"
 import { encryptSecret, randomToken, sha256 } from "./crypto"
+import { revokeGmail } from "./gmail-oauth"
+import { metaEnabled, removeConnection } from "./meta-oauth"
 import { sendOrgMail } from "./mailer"
 import { authed, ownerOnly } from "./session"
-import { WEBHOOK_EVENTS, idInput, newId } from "./util"
+import { META_KINDS, WEBHOOK_EVENTS, idInput, newId } from "./util"
+import type { MetaKind } from "./util"
 import { assertPublicUrl, deliverToWebhook, emitEvent } from "./webhooks"
 
 // ---------- Lecture ----------
@@ -26,16 +29,26 @@ export const getIntegrations = createServerFn({ method: "GET" })
       .orderBy(desc(integrationWebhookDelivery.createdAt))
       .limit(15)
     const keys = await db
-      .select({ id: integrationApiKey.id, name: integrationApiKey.name, prefix: integrationApiKey.prefix, lastUsedAt: integrationApiKey.lastUsedAt, createdAt: integrationApiKey.createdAt })
+      .select({ id: integrationApiKey.id, name: integrationApiKey.name, prefix: integrationApiKey.prefix, scopes: integrationApiKey.scopes, lastUsedAt: integrationApiKey.lastUsedAt, createdAt: integrationApiKey.createdAt })
       .from(integrationApiKey)
       .where(eq(integrationApiKey.organizationId, orgId))
       .orderBy(desc(integrationApiKey.createdAt))
+    const apiLog = await db
+      .select({ id: apiRequestLog.id, keyName: apiRequestLog.keyName, method: apiRequestLog.method, path: apiRequestLog.path, status: apiRequestLog.status, createdAt: apiRequestLog.createdAt })
+      .from(apiRequestLog)
+      .where(eq(apiRequestLog.organizationId, orgId))
+      .orderBy(desc(apiRequestLog.createdAt))
+      .limit(20)
     const owner = context.session.role === "owner"
+    const metaRows = await db.select({ kind: integrationMeta.kind, accountName: integrationMeta.accountName, detail: integrationMeta.detail }).from(integrationMeta).where(eq(integrationMeta.organizationId, orgId))
+    const connections: Partial<Record<MetaKind, { name: string; detail: string | null }>> = {}
+    for (const r of metaRows) if ((META_KINDS as readonly string[]).includes(r.kind)) connections[r.kind as MetaKind] = { name: r.accountName, detail: r.detail }
     return {
+      meta: { enabled: metaEnabled(), connections },
       owner,
       events: [...WEBHOOK_EVENTS] as string[],
       email: email
-        ? { host: email.host, port: email.port, secure: email.secure, username: email.username ?? "", hasPassword: !!email.passwordEnc, fromName: email.fromName ?? "", fromEmail: email.fromEmail }
+        ? { host: email.host, port: email.port, secure: email.secure, username: email.username ?? "", hasPassword: !!email.passwordEnc, fromName: email.fromName ?? "", fromEmail: email.fromEmail, provider: email.provider, oauthEmail: email.oauthEmail ?? "" }
         : null,
       calendarToken: cal?.token ?? null,
       leadToken: lead?.token ?? null,
@@ -43,6 +56,7 @@ export const getIntegrations = createServerFn({ method: "GET" })
       webhooks: hooks.map((h) => ({ id: h.id, url: h.url, events: h.events.split(",").filter(Boolean), active: h.active, secret: owner ? h.secret : null, createdAt: h.createdAt })),
       deliveries: deliveries.map((d) => ({ id: d.id, webhookId: d.webhookId, event: d.event, statusCode: d.statusCode, ok: d.ok, error: d.error, createdAt: d.createdAt })),
       apiKeys: keys,
+      apiLog,
     }
   })
 
@@ -72,6 +86,10 @@ export const saveEmailSettings = createServerFn({ method: "POST" })
       passwordEnc: data.password ? encryptSecret(data.password) : (prev?.p ?? null),
       fromName: data.fromName || null,
       fromEmail: data.fromEmail,
+      // Un réglage SMTP remplace une éventuelle connexion Gmail.
+      provider: "smtp",
+      oauthRefreshEnc: null,
+      oauthEmail: null,
       updatedAt: new Date(),
     }
     await db.insert(integrationEmail).values({ organizationId: orgId, ...values }).onConflictDoUpdate({ target: integrationEmail.organizationId, set: values })
@@ -81,6 +99,7 @@ export const saveEmailSettings = createServerFn({ method: "POST" })
 export const removeEmailSettings = createServerFn({ method: "POST" })
   .middleware([ownerOnly])
   .handler(async ({ context }) => {
+    await revokeGmail(context.session.organizationId)
     await db.delete(integrationEmail).where(eq(integrationEmail.organizationId, context.session.organizationId))
     return { ok: true }
   })
@@ -158,10 +177,10 @@ export const testWebhook = createServerFn({ method: "POST" })
 // ---------- Clés d'API ----------
 export const createApiKey = createServerFn({ method: "POST" })
   .middleware([ownerOnly])
-  .validator(z.object({ name: z.string().trim().min(1, "Nom requis").max(60) }))
+  .validator(z.object({ name: z.string().trim().min(1, "Nom requis").max(60), access: z.enum(["read", "write"]).default("write") }))
   .handler(async ({ data, context }) => {
     const key = `fp_${randomToken(24)}`
-    await db.insert(integrationApiKey).values({ id: newId(), organizationId: context.session.organizationId, name: data.name, keyHash: sha256(key), prefix: key.slice(0, 7) })
+    await db.insert(integrationApiKey).values({ id: newId(), organizationId: context.session.organizationId, name: data.name, keyHash: sha256(key), prefix: key.slice(0, 7), scopes: data.access === "read" ? "read" : "read,write" })
     // La clé n'est affichée qu'une seule fois.
     return { key }
   })
@@ -272,5 +291,14 @@ export const disableLeadForm = createServerFn({ method: "POST" })
   .middleware([ownerOnly])
   .handler(async ({ context }) => {
     await db.delete(integrationLeadForm).where(eq(integrationLeadForm.organizationId, context.session.organizationId))
+    return { ok: true }
+  })
+
+// ---------- Meta (Facebook, Instagram, WhatsApp) ----------
+export const disconnectMeta = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .validator(z.object({ kind: z.enum(META_KINDS) }))
+  .handler(async ({ data, context }) => {
+    await removeConnection(context.session.organizationId, data.kind)
     return { ok: true }
   })

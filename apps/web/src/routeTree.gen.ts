@@ -23,6 +23,7 @@ import { Route as AppIntegrationsRouteImport } from './routes/_app.integrations'
 import { Route as AppReportsRouteImport } from './routes/_app.reports'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
+import { Route as DocsApiRouteImport } from './routes/docs.api'
 import { Route as ITokenRouteImport } from './routes/i.$token'
 import { Route as AppBillingIndexRouteImport } from './routes/_app.billing.index'
 import { Route as AppBillingInvoiceIdRouteImport } from './routes/_app.billing.$invoiceId'
@@ -34,15 +35,18 @@ import { Route as AppCompaniesCompanyIdRouteImport } from './routes/_app.compani
 import { Route as AppContactsIndexRouteImport } from './routes/_app.contacts.index'
 import { Route as AppContactsContactIdRouteImport } from './routes/_app.contacts.$contactId'
 import { Route as AppDealsIndexRouteImport } from './routes/_app.deals.index'
-import { Route as AppDealsPipelineRouteImport } from './routes/_app.deals.pipeline'
 import { Route as AppLeadsIndexRouteImport } from './routes/_app.leads.index'
 import { Route as AppLeadsNewRouteImport } from './routes/_app.leads.new'
 import { Route as AppLeadsPipelineRouteImport } from './routes/_app.leads.pipeline'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$token'
 import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
-import { Route as ApiV1ContactsRouteImport } from './routes/api.v1.contacts'
+import { Route as ApiV1SplatRouteImport } from './routes/api.v1.$'
 import { Route as AppBillingEditInvoiceIdRouteImport } from './routes/_app.billing.edit.$invoiceId'
+import { Route as ApiIntegrationsGmailCallbackRouteImport } from './routes/api.integrations.gmail.callback'
+import { Route as ApiIntegrationsGmailStartRouteImport } from './routes/api.integrations.gmail.start'
+import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api.integrations.meta.callback'
+import { Route as ApiIntegrationsMetaStartRouteImport } from './routes/api.integrations.meta.start'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -113,6 +117,11 @@ const AppTeamRoute = AppTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => AppRoute,
 } as any)
+const DocsApiRoute = DocsApiRouteImport.update({
+  id: '/docs/api',
+  path: '/docs/api',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ITokenRoute = ITokenRouteImport.update({
   id: '/i/$token',
   path: '/i/$token',
@@ -168,11 +177,6 @@ const AppDealsIndexRoute = AppDealsIndexRouteImport.update({
   path: '/deals/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppDealsPipelineRoute = AppDealsPipelineRouteImport.update({
-  id: '/deals/pipeline',
-  path: '/deals/pipeline',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppLeadsIndexRoute = AppLeadsIndexRouteImport.update({
   id: '/leads/',
   path: '/leads/',
@@ -203,9 +207,9 @@ const ApiLeadTokenRoute = ApiLeadTokenRouteImport.update({
   path: '/api/lead/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiV1ContactsRoute = ApiV1ContactsRouteImport.update({
-  id: '/api/v1/contacts',
-  path: '/api/v1/contacts',
+const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
+  id: '/api/v1/$',
+  path: '/api/v1/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppBillingEditInvoiceIdRoute = AppBillingEditInvoiceIdRouteImport.update({
@@ -213,6 +217,30 @@ const AppBillingEditInvoiceIdRoute = AppBillingEditInvoiceIdRouteImport.update({
   path: '/billing/edit/$invoiceId',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiIntegrationsGmailCallbackRoute =
+  ApiIntegrationsGmailCallbackRouteImport.update({
+    id: '/api/integrations/gmail/callback',
+    path: '/api/integrations/gmail/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiIntegrationsGmailStartRoute =
+  ApiIntegrationsGmailStartRouteImport.update({
+    id: '/api/integrations/gmail/start',
+    path: '/api/integrations/gmail/start',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiIntegrationsMetaCallbackRoute =
+  ApiIntegrationsMetaCallbackRouteImport.update({
+    id: '/api/integrations/meta/callback',
+    path: '/api/integrations/meta/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiIntegrationsMetaStartRoute =
+  ApiIntegrationsMetaStartRouteImport.update({
+    id: '/api/integrations/meta/start',
+    path: '/api/integrations/meta/start',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -228,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
+  '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
   '/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
   '/billing/new': typeof AppBillingNewRoute
@@ -235,19 +264,22 @@ export interface FileRoutesByFullPath {
   '/billing/settings': typeof AppBillingSettingsRoute
   '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/contacts/$contactId': typeof AppContactsContactIdRoute
-  '/deals/pipeline': typeof AppDealsPipelineRoute
   '/leads/new': typeof AppLeadsNewRoute
   '/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
-  '/api/v1/contacts': typeof ApiV1ContactsRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/': typeof AppBillingIndexRoute
   '/companies/': typeof AppCompaniesIndexRoute
   '/contacts/': typeof AppContactsIndexRoute
   '/deals/': typeof AppDealsIndexRoute
   '/leads/': typeof AppLeadsIndexRoute
   '/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
+  '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
+  '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
+  '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
+  '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -263,6 +295,7 @@ export interface FileRoutesByTo {
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
+  '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
   '/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
   '/billing/new': typeof AppBillingNewRoute
@@ -270,19 +303,22 @@ export interface FileRoutesByTo {
   '/billing/settings': typeof AppBillingSettingsRoute
   '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/contacts/$contactId': typeof AppContactsContactIdRoute
-  '/deals/pipeline': typeof AppDealsPipelineRoute
   '/leads/new': typeof AppLeadsNewRoute
   '/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
-  '/api/v1/contacts': typeof ApiV1ContactsRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/billing': typeof AppBillingIndexRoute
   '/companies': typeof AppCompaniesIndexRoute
   '/contacts': typeof AppContactsIndexRoute
   '/deals': typeof AppDealsIndexRoute
   '/leads': typeof AppLeadsIndexRoute
   '/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
+  '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
+  '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
+  '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
+  '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -300,6 +336,7 @@ export interface FileRoutesById {
   '/_app/reports': typeof AppReportsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
+  '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
   '/_app/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
   '/_app/billing/new': typeof AppBillingNewRoute
@@ -307,19 +344,22 @@ export interface FileRoutesById {
   '/_app/billing/settings': typeof AppBillingSettingsRoute
   '/_app/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/_app/contacts/$contactId': typeof AppContactsContactIdRoute
-  '/_app/deals/pipeline': typeof AppDealsPipelineRoute
   '/_app/leads/new': typeof AppLeadsNewRoute
   '/_app/leads/pipeline': typeof AppLeadsPipelineRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
-  '/api/v1/contacts': typeof ApiV1ContactsRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/billing/': typeof AppBillingIndexRoute
   '/_app/companies/': typeof AppCompaniesIndexRoute
   '/_app/contacts/': typeof AppContactsIndexRoute
   '/_app/deals/': typeof AppDealsIndexRoute
   '/_app/leads/': typeof AppLeadsIndexRoute
   '/_app/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
+  '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
+  '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
+  '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
+  '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -337,6 +377,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/team'
+    | '/docs/api'
     | '/i/$token'
     | '/billing/$invoiceId'
     | '/billing/new'
@@ -344,19 +385,22 @@ export interface FileRouteTypes {
     | '/billing/settings'
     | '/companies/$companyId'
     | '/contacts/$contactId'
-    | '/deals/pipeline'
     | '/leads/new'
     | '/leads/pipeline'
     | '/api/auth/$'
     | '/api/calendar/$token'
     | '/api/lead/$token'
-    | '/api/v1/contacts'
+    | '/api/v1/$'
     | '/billing/'
     | '/companies/'
     | '/contacts/'
     | '/deals/'
     | '/leads/'
     | '/billing/edit/$invoiceId'
+    | '/api/integrations/gmail/callback'
+    | '/api/integrations/gmail/start'
+    | '/api/integrations/meta/callback'
+    | '/api/integrations/meta/start'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -372,6 +416,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/team'
+    | '/docs/api'
     | '/i/$token'
     | '/billing/$invoiceId'
     | '/billing/new'
@@ -379,19 +424,22 @@ export interface FileRouteTypes {
     | '/billing/settings'
     | '/companies/$companyId'
     | '/contacts/$contactId'
-    | '/deals/pipeline'
     | '/leads/new'
     | '/leads/pipeline'
     | '/api/auth/$'
     | '/api/calendar/$token'
     | '/api/lead/$token'
-    | '/api/v1/contacts'
+    | '/api/v1/$'
     | '/billing'
     | '/companies'
     | '/contacts'
     | '/deals'
     | '/leads'
     | '/billing/edit/$invoiceId'
+    | '/api/integrations/gmail/callback'
+    | '/api/integrations/gmail/start'
+    | '/api/integrations/meta/callback'
+    | '/api/integrations/meta/start'
   id:
     | '__root__'
     | '/'
@@ -408,6 +456,7 @@ export interface FileRouteTypes {
     | '/_app/reports'
     | '/_app/settings'
     | '/_app/team'
+    | '/docs/api'
     | '/i/$token'
     | '/_app/billing/$invoiceId'
     | '/_app/billing/new'
@@ -415,19 +464,22 @@ export interface FileRouteTypes {
     | '/_app/billing/settings'
     | '/_app/companies/$companyId'
     | '/_app/contacts/$contactId'
-    | '/_app/deals/pipeline'
     | '/_app/leads/new'
     | '/_app/leads/pipeline'
     | '/api/auth/$'
     | '/api/calendar/$token'
     | '/api/lead/$token'
-    | '/api/v1/contacts'
+    | '/api/v1/$'
     | '/_app/billing/'
     | '/_app/companies/'
     | '/_app/contacts/'
     | '/_app/deals/'
     | '/_app/leads/'
     | '/_app/billing/edit/$invoiceId'
+    | '/api/integrations/gmail/callback'
+    | '/api/integrations/gmail/start'
+    | '/api/integrations/meta/callback'
+    | '/api/integrations/meta/start'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -436,11 +488,16 @@ export interface RootRouteChildren {
   HealthzRoute: typeof HealthzRoute
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
+  DocsApiRoute: typeof DocsApiRoute
   ITokenRoute: typeof ITokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCalendarTokenRoute: typeof ApiCalendarTokenRoute
   ApiLeadTokenRoute: typeof ApiLeadTokenRoute
-  ApiV1ContactsRoute: typeof ApiV1ContactsRoute
+  ApiV1SplatRoute: typeof ApiV1SplatRoute
+  ApiIntegrationsGmailCallbackRoute: typeof ApiIntegrationsGmailCallbackRoute
+  ApiIntegrationsGmailStartRoute: typeof ApiIntegrationsGmailStartRoute
+  ApiIntegrationsMetaCallbackRoute: typeof ApiIntegrationsMetaCallbackRoute
+  ApiIntegrationsMetaStartRoute: typeof ApiIntegrationsMetaStartRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -543,6 +600,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTeamRouteImport
       parentRoute: typeof AppRoute
     }
+    '/docs/api': {
+      id: '/docs/api'
+      path: '/docs/api'
+      fullPath: '/docs/api'
+      preLoaderRoute: typeof DocsApiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/i/$token': {
       id: '/i/$token'
       path: '/i/$token'
@@ -620,13 +684,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDealsIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/deals/pipeline': {
-      id: '/_app/deals/pipeline'
-      path: '/deals/pipeline'
-      fullPath: '/deals/pipeline'
-      preLoaderRoute: typeof AppDealsPipelineRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/leads/': {
       id: '/_app/leads/'
       path: '/leads'
@@ -669,11 +726,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLeadTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/v1/contacts': {
-      id: '/api/v1/contacts'
-      path: '/api/v1/contacts'
-      fullPath: '/api/v1/contacts'
-      preLoaderRoute: typeof ApiV1ContactsRouteImport
+    '/api/v1/$': {
+      id: '/api/v1/$'
+      path: '/api/v1/$'
+      fullPath: '/api/v1/$'
+      preLoaderRoute: typeof ApiV1SplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/billing/edit/$invoiceId': {
@@ -682,6 +739,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/billing/edit/$invoiceId'
       preLoaderRoute: typeof AppBillingEditInvoiceIdRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/api/integrations/gmail/callback': {
+      id: '/api/integrations/gmail/callback'
+      path: '/api/integrations/gmail/callback'
+      fullPath: '/api/integrations/gmail/callback'
+      preLoaderRoute: typeof ApiIntegrationsGmailCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/integrations/gmail/start': {
+      id: '/api/integrations/gmail/start'
+      path: '/api/integrations/gmail/start'
+      fullPath: '/api/integrations/gmail/start'
+      preLoaderRoute: typeof ApiIntegrationsGmailStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/integrations/meta/callback': {
+      id: '/api/integrations/meta/callback'
+      path: '/api/integrations/meta/callback'
+      fullPath: '/api/integrations/meta/callback'
+      preLoaderRoute: typeof ApiIntegrationsMetaCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/integrations/meta/start': {
+      id: '/api/integrations/meta/start'
+      path: '/api/integrations/meta/start'
+      fullPath: '/api/integrations/meta/start'
+      preLoaderRoute: typeof ApiIntegrationsMetaStartRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -702,7 +787,6 @@ interface AppRouteChildren {
   AppBillingSettingsRoute: typeof AppBillingSettingsRoute
   AppCompaniesCompanyIdRoute: typeof AppCompaniesCompanyIdRoute
   AppContactsContactIdRoute: typeof AppContactsContactIdRoute
-  AppDealsPipelineRoute: typeof AppDealsPipelineRoute
   AppLeadsNewRoute: typeof AppLeadsNewRoute
   AppLeadsPipelineRoute: typeof AppLeadsPipelineRoute
   AppBillingIndexRoute: typeof AppBillingIndexRoute
@@ -729,7 +813,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppBillingSettingsRoute: AppBillingSettingsRoute,
   AppCompaniesCompanyIdRoute: AppCompaniesCompanyIdRoute,
   AppContactsContactIdRoute: AppContactsContactIdRoute,
-  AppDealsPipelineRoute: AppDealsPipelineRoute,
   AppLeadsNewRoute: AppLeadsNewRoute,
   AppLeadsPipelineRoute: AppLeadsPipelineRoute,
   AppBillingIndexRoute: AppBillingIndexRoute,
@@ -748,11 +831,16 @@ const rootRouteChildren: RootRouteChildren = {
   HealthzRoute: HealthzRoute,
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
+  DocsApiRoute: DocsApiRoute,
   ITokenRoute: ITokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCalendarTokenRoute: ApiCalendarTokenRoute,
   ApiLeadTokenRoute: ApiLeadTokenRoute,
-  ApiV1ContactsRoute: ApiV1ContactsRoute,
+  ApiV1SplatRoute: ApiV1SplatRoute,
+  ApiIntegrationsGmailCallbackRoute: ApiIntegrationsGmailCallbackRoute,
+  ApiIntegrationsGmailStartRoute: ApiIntegrationsGmailStartRoute,
+  ApiIntegrationsMetaCallbackRoute: ApiIntegrationsMetaCallbackRoute,
+  ApiIntegrationsMetaStartRoute: ApiIntegrationsMetaStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
