@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from "vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import viteReact from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
+import { nitro } from "nitro/vite"
 
 export default defineConfig(({ mode }) => {
   // Les variables serveur (DATABASE_URL, secrets) ne sont pas exposées au navigateur :
@@ -15,6 +16,7 @@ export default defineConfig(({ mode }) => {
     base: "/",
     resolve: { tsconfigPaths: true },
     server: { port: 4002 },
-    plugins: [tailwindcss(), tanstackStart(), viteReact()],
+    // Sur Vercel (VERCEL=1), Nitro produit des fonctions Vercel ; ailleurs, sortie Node pour server.mjs.
+    plugins: [tailwindcss(), tanstackStart(), ...(process.env.VERCEL ? [nitro()] : []), viteReact()],
   }
 })

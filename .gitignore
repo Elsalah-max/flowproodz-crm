@@ -8,3 +8,4 @@ dist/
 *.bak
 *.log
 .tanstack/
+.vercel/
