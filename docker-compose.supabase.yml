@@ -1,0 +1,38 @@
+# Déploiement sur un serveur avec la base Supabase :
+#   docker compose -f docker-compose.supabase.yml --env-file .env.production up -d --build
+# Caddy obtient et renouvelle le certificat HTTPS de DOMAIN (ports 80 et 443 ouverts,
+# DNS du domaine pointé sur l'IP du serveur). Les migrations s'appliquent au démarrage.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL requis (Supabase, Session pooler port 5432)}
+      DATABASE_SSL: ${DATABASE_SSL:-true}
+      BETTER_AUTH_URL: https://${DOMAIN:?DOMAIN requis (ex. crm.flowproodz.com)}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET requis (32+ caractères)}
+      ALLOW_PUBLIC_SIGNUP: ${ALLOW_PUBLIC_SIGNUP:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      META_APP_ID: ${META_APP_ID:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:3000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:
