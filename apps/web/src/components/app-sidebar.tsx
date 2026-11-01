@@ -20,7 +20,12 @@ import { ScrollArea } from "@workspace/ui/components/scroll-area"
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { session } = useRouteContext({ from: "/_app" })
   const t = useT()
-  const groups = session.platformAdmin ? [...navigation, ...ADMIN_NAV] : navigation
+  const all = session.platformAdmin ? [...navigation, ...ADMIN_NAV] : navigation
+  // Les entrées « ownerOnly » (dépenses, résultats) sont masquées aux membres.
+  const groups = all.map((g) => ({
+    ...g,
+    items: g.items.filter((i) => !("ownerOnly" in i && i.ownerOnly) || session.role === "owner"),
+  }))
 
   return (
     <Sidebar variant="inset" {...props} collapsible="icon">

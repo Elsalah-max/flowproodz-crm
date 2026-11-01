@@ -2,6 +2,8 @@ export const billingFr = {
   "nav.billing": "Facturation",
   "nav.invoices": "Factures",
   "nav.revenue": "Revenus",
+  "nav.expenses": "Dépenses",
+  "nav.results": "Résultats",
   "nav.billingSettings": "Réglages de facturation",
 
   "bill.title": "Factures",

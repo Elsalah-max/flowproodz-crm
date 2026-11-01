@@ -13,8 +13,10 @@ import {
   Settings,
   ShieldCheck,
   Target,
+  TrendingUp,
   Users,
   UsersRound,
+  Wallet,
 } from "lucide-react"
 
 export const navigation = [
@@ -48,6 +50,8 @@ export const navigation = [
     items: [
       { title: "nav.invoices", url: "/billing", icon: FileText },
       { title: "nav.revenue", url: "/billing/revenue", icon: Landmark },
+      { title: "nav.expenses", url: "/billing/expenses", icon: Wallet, ownerOnly: true },
+      { title: "nav.results", url: "/billing/results", icon: TrendingUp, ownerOnly: true },
       { title: "nav.billingSettings", url: "/billing/settings", icon: ReceiptText },
     ],
   },

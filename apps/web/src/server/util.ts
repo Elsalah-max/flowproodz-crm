@@ -55,3 +55,20 @@ export const WEBHOOK_EVENTS = ["contact.created", "deal.won", "invoice.sent", "p
 
 export const META_KINDS = ["facebook", "instagram", "whatsapp"] as const
 export type MetaKind = (typeof META_KINDS)[number]
+
+/** Catégories de dépenses (fixes, pour pouvoir comparer d'un mois et d'une année à l'autre). */
+export const EXPENSE_CATEGORIES = [
+  "Salaires",
+  "Charges sociales",
+  "Loyer",
+  "Électricité, eau, internet",
+  "Fournitures et matériel",
+  "Marketing et publicité",
+  "Logiciels et abonnements",
+  "Transport et déplacements",
+  "Honoraires (comptable, avocat…)",
+  "Impôts et taxes",
+  "Banque et frais",
+  "Autre",
+] as const
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]

@@ -244,6 +244,23 @@ export const invoiceItem = pgTable("invoice_item", {
   taxRate: numeric("tax_rate", { precision: 5, scale: 2 }).notNull().default("0"),
 })
 
+// --- Dépenses ---
+export const expense = pgTable("expense", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  spentAt: date("spent_at", { mode: "string" }).notNull(),
+  category: text("category").notNull(),
+  label: text("label").notNull(),
+  amount: numeric("amount", { precision: 14, scale: 3 }).notNull(),
+  supplier: text("supplier"),
+  notes: text("notes"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
 export const invoicePayment = pgTable("invoice_payment", {
   id: text("id").primaryKey(),
   invoiceId: text("invoice_id")

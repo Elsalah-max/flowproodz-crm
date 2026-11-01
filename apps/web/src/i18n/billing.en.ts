@@ -4,6 +4,8 @@ export const billingEn: Record<keyof typeof billingFr, string> = {
   "nav.billing": "Billing",
   "nav.invoices": "Invoices",
   "nav.revenue": "Revenue",
+  "nav.expenses": "Expenses",
+  "nav.results": "Results",
   "nav.billingSettings": "Billing settings",
 
   "bill.title": "Invoices",

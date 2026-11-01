@@ -27,7 +27,9 @@ import { Route as DocsApiRouteImport } from './routes/docs.api'
 import { Route as ITokenRouteImport } from './routes/i.$token'
 import { Route as AppBillingIndexRouteImport } from './routes/_app.billing.index'
 import { Route as AppBillingInvoiceIdRouteImport } from './routes/_app.billing.$invoiceId'
+import { Route as AppBillingExpensesRouteImport } from './routes/_app.billing.expenses'
 import { Route as AppBillingNewRouteImport } from './routes/_app.billing.new'
+import { Route as AppBillingResultsRouteImport } from './routes/_app.billing.results'
 import { Route as AppBillingRevenueRouteImport } from './routes/_app.billing.revenue'
 import { Route as AppBillingSettingsRouteImport } from './routes/_app.billing.settings'
 import { Route as AppCompaniesIndexRouteImport } from './routes/_app.companies.index'
@@ -135,9 +137,19 @@ const AppBillingInvoiceIdRoute = AppBillingInvoiceIdRouteImport.update({
   path: '/billing/$invoiceId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBillingExpensesRoute = AppBillingExpensesRouteImport.update({
+  id: '/billing/expenses',
+  path: '/billing/expenses',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppBillingNewRoute = AppBillingNewRouteImport.update({
   id: '/billing/new',
   path: '/billing/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingResultsRoute = AppBillingResultsRouteImport.update({
+  id: '/billing/results',
+  path: '/billing/results',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBillingRevenueRoute = AppBillingRevenueRouteImport.update({
@@ -247,7 +259,9 @@ export interface FileRoutesByFullPath {
   '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
   '/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
+  '/billing/expenses': typeof AppBillingExpensesRoute
   '/billing/new': typeof AppBillingNewRoute
+  '/billing/results': typeof AppBillingResultsRoute
   '/billing/revenue': typeof AppBillingRevenueRoute
   '/billing/settings': typeof AppBillingSettingsRoute
   '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
@@ -284,7 +298,9 @@ export interface FileRoutesByTo {
   '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
   '/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
+  '/billing/expenses': typeof AppBillingExpensesRoute
   '/billing/new': typeof AppBillingNewRoute
+  '/billing/results': typeof AppBillingResultsRoute
   '/billing/revenue': typeof AppBillingRevenueRoute
   '/billing/settings': typeof AppBillingSettingsRoute
   '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
@@ -323,7 +339,9 @@ export interface FileRoutesById {
   '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
   '/_app/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
+  '/_app/billing/expenses': typeof AppBillingExpensesRoute
   '/_app/billing/new': typeof AppBillingNewRoute
+  '/_app/billing/results': typeof AppBillingResultsRoute
   '/_app/billing/revenue': typeof AppBillingRevenueRoute
   '/_app/billing/settings': typeof AppBillingSettingsRoute
   '/_app/companies/$companyId': typeof AppCompaniesCompanyIdRoute
@@ -362,7 +380,9 @@ export interface FileRouteTypes {
     | '/docs/api'
     | '/i/$token'
     | '/billing/$invoiceId'
+    | '/billing/expenses'
     | '/billing/new'
+    | '/billing/results'
     | '/billing/revenue'
     | '/billing/settings'
     | '/companies/$companyId'
@@ -399,7 +419,9 @@ export interface FileRouteTypes {
     | '/docs/api'
     | '/i/$token'
     | '/billing/$invoiceId'
+    | '/billing/expenses'
     | '/billing/new'
+    | '/billing/results'
     | '/billing/revenue'
     | '/billing/settings'
     | '/companies/$companyId'
@@ -437,7 +459,9 @@ export interface FileRouteTypes {
     | '/docs/api'
     | '/i/$token'
     | '/_app/billing/$invoiceId'
+    | '/_app/billing/expenses'
     | '/_app/billing/new'
+    | '/_app/billing/results'
     | '/_app/billing/revenue'
     | '/_app/billing/settings'
     | '/_app/companies/$companyId'
@@ -604,11 +628,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingInvoiceIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/billing/expenses': {
+      id: '/_app/billing/expenses'
+      path: '/billing/expenses'
+      fullPath: '/billing/expenses'
+      preLoaderRoute: typeof AppBillingExpensesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/billing/new': {
       id: '/_app/billing/new'
       path: '/billing/new'
       fullPath: '/billing/new'
       preLoaderRoute: typeof AppBillingNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing/results': {
+      id: '/_app/billing/results'
+      path: '/billing/results'
+      fullPath: '/billing/results'
+      preLoaderRoute: typeof AppBillingResultsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/billing/revenue': {
@@ -744,7 +782,9 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRoute
   AppTeamRoute: typeof AppTeamRoute
   AppBillingInvoiceIdRoute: typeof AppBillingInvoiceIdRoute
+  AppBillingExpensesRoute: typeof AppBillingExpensesRoute
   AppBillingNewRoute: typeof AppBillingNewRoute
+  AppBillingResultsRoute: typeof AppBillingResultsRoute
   AppBillingRevenueRoute: typeof AppBillingRevenueRoute
   AppBillingSettingsRoute: typeof AppBillingSettingsRoute
   AppCompaniesCompanyIdRoute: typeof AppCompaniesCompanyIdRoute
@@ -768,7 +808,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRoute,
   AppTeamRoute: AppTeamRoute,
   AppBillingInvoiceIdRoute: AppBillingInvoiceIdRoute,
+  AppBillingExpensesRoute: AppBillingExpensesRoute,
   AppBillingNewRoute: AppBillingNewRoute,
+  AppBillingResultsRoute: AppBillingResultsRoute,
   AppBillingRevenueRoute: AppBillingRevenueRoute,
   AppBillingSettingsRoute: AppBillingSettingsRoute,
   AppCompaniesCompanyIdRoute: AppCompaniesCompanyIdRoute,
