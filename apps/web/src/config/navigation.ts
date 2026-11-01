@@ -4,7 +4,6 @@ import {
   Landmark,
   Plug,
   ReceiptText,
-  BarChart3,
   Building2,
   CalendarDays,
   Handshake,
@@ -23,10 +22,6 @@ export const navigation = [
   {
     label: "nav.overview",
     items: [{ title: "nav.dashboard", url: "/dashboard", icon: LayoutDashboard }],
-  },
-  {
-    label: "nav.analytics",
-    items: [{ title: "nav.reports", url: "/reports", icon: BarChart3 }],
   },
   {
     label: "nav.crm",
