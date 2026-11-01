@@ -1,6 +1,6 @@
 // Adaptateur : les écrans du template attendent ces formes de données ;
 // elles sont fournies par les fonctions serveur (PostgreSQL) de l'application.
-import { archiveContact, getContact as fetchContact, listContacts, saveContact } from "@/server/contacts"
+import { archiveContact, listContacts, saveContact } from "@/server/contacts"
 import type { ContactRow } from "@/server/contacts"
 import { listCompanies } from "@/server/companies"
 import { formatDate } from "@/lib/format"
@@ -63,30 +63,4 @@ export async function updateContact({ data }: { data: ContactInput }) {
 
 export async function deleteContact({ data }: { data: { id: string } }) {
   return archiveContact({ data: { id: data.id } })
-}
-
-export async function getContact({ data }: { data: { id: string } }) {
-  const { contact, deals, activities } = await fetchContact({ data })
-  return {
-    id: contact.id,
-    firstName: contact.firstName,
-    lastName: contact.lastName,
-    name: full(contact),
-    company: contact.companyName ?? "",
-    companyId: contact.companyId,
-    email: contact.email ?? "",
-    phone: contact.phone ?? "",
-    status: contact.status,
-    tags: contact.tags,
-    source: contact.source,
-    campaign: contact.campaign,
-    website: contact.website,
-    linkedin: contact.linkedin,
-    facebook: contact.facebook,
-    instagram: contact.instagram,
-    twitter: contact.twitter,
-    tiktok: contact.tiktok,
-    deals,
-    activities,
-  }
 }

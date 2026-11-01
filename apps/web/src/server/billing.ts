@@ -139,7 +139,7 @@ export type InvoiceRow = {
 }
 
 const listInput = z
-  .object({ today: z.string(), q: z.string().max(100).optional(), status: z.string().optional() })
+  .object({ today: z.string(), q: z.string().max(100).optional(), status: z.string().optional(), contactId: z.string().optional() })
   .optional()
 
 export const listInvoices = createServerFn({ method: "GET" })
@@ -148,7 +148,9 @@ export const listInvoices = createServerFn({ method: "GET" })
   .handler(async ({ data, context }): Promise<InvoiceRow[]> => {
     const orgId = (context as unknown as Ctx).session.organizationId
     const today = data?.today ?? localToday()
-    const rows = await db.select().from(invoice).where(eq(invoice.organizationId, orgId)).orderBy(desc(invoice.issueDate), desc(invoice.number))
+    const where = [eq(invoice.organizationId, orgId)]
+    if (data?.contactId) where.push(eq(invoice.contactId, data.contactId))
+    const rows = await db.select().from(invoice).where(and(...where)).orderBy(desc(invoice.issueDate), desc(invoice.number))
     const paid = await paidByInvoice(orgId)
     const q = data?.q?.trim().toLowerCase()
     return rows

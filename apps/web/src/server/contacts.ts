@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq, ilike, or } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { activity, company, contact, deal } from "@/db/schema"
+import { activity, company, contact, conversation, deal } from "@/db/schema"
 import { authed } from "./session"
 import { emitEvent } from "./webhooks"
 import { normalizeUrl } from "@/lib/marketing"
@@ -104,7 +104,13 @@ export const getContact = createServerFn({ method: "GET" })
       .from(activity)
       .where(and(eq(activity.contactId, row.id), eq(activity.organizationId, orgId)))
       .orderBy(desc(activity.createdAt))
-    return { contact: row, deals, activities }
+    const conversations = await db
+      .select({ id: conversation.id, channel: conversation.channel, subject: conversation.subject, status: conversation.status, updatedAt: conversation.updatedAt })
+      .from(conversation)
+      .where(and(eq(conversation.contactId, row.id), eq(conversation.organizationId, orgId)))
+      .orderBy(desc(conversation.updatedAt))
+      .limit(20)
+    return { contact: row, deals, activities, conversations }
   })
 
 const saveInput = z.object({
