@@ -21,6 +21,8 @@ export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,
   secret,
   database: drizzleAdapter(db, { provider: "pg", schema }),
+  // L'inscription passe uniquement par register() (contrôle ALLOW_PUBLIC_SIGNUP) : l'adresse HTTP brute est coupée.
+  disabledPaths: ["/sign-up/email"],
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
