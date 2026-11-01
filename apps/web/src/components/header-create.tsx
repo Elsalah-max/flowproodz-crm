@@ -22,8 +22,8 @@ import { Button } from "@workspace/ui/components/button"
 import { useT } from "@/i18n"
 import type { TKey } from "@/i18n"
 
-const ITEMS: { label: TKey; to: "/leads/new" | "/contacts" | "/companies" | "/deals" | "/activities" | "/inbox"; icon: typeof TargetIcon }[] = [
-  { label: "header.newLead", to: "/leads/new", icon: TargetIcon },
+const ITEMS: { label: TKey; to: "/leads" | "/contacts" | "/companies" | "/deals" | "/activities" | "/inbox"; icon: typeof TargetIcon }[] = [
+  { label: "header.newLead", to: "/leads", icon: TargetIcon },
   { label: "header.newContact", to: "/contacts", icon: UserPlusIcon },
   { label: "header.newCompany", to: "/companies", icon: Building2Icon },
   { label: "header.newDeal", to: "/deals", icon: HandshakeIcon },

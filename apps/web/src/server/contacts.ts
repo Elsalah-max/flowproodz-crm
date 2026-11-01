@@ -168,6 +168,19 @@ export const archiveContact = createServerFn({ method: "POST" })
     return { ok: true }
   })
 
+export const setContactStatus = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ id: z.string().min(1), status: z.enum(CONTACT_STATUSES) }))
+  .handler(async ({ data, context }) => {
+    const updated = await db
+      .update(contact)
+      .set({ status: data.status, updatedAt: new Date() })
+      .where(and(eq(contact.id, data.id), eq(contact.organizationId, context.session.organizationId)))
+      .returning({ id: contact.id })
+    if (updated.length === 0) throw new Error("Contact introuvable")
+    return { ok: true }
+  })
+
 const linkField = z
   .string()
   .trim()

@@ -41,7 +41,11 @@ import { DEAL_STAGES  } from "@/server/util"
 import type {DealStage} from "@/server/util";
 
 export const Route = createFileRoute("/_app/deals/")({
-  validateSearch: z.object({ q: z.string().optional(), vue: z.enum(["pipeline", "liste"]).optional() }),
+  validateSearch: z.object({
+    q: z.string().optional(),
+    vue: z.enum(["pipeline", "liste"]).optional(),
+    contact: z.string().optional(),
+  }),
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: async ({ deps }) => {
     const [deals, contacts, companies] = await Promise.all([
@@ -80,6 +84,14 @@ function DealsPage() {
   const [sheet, setSheet] = useState<{ open: boolean; draft: Draft }>({ open: false, draft: EMPTY })
   const [toArchive, setToArchive] = useState<DealRow | null>(null)
   const { run } = useAction()
+
+  // Arrivée depuis un prospect ou une fiche contact : formulaire ouvert, contact pré-rempli.
+  useEffect(() => {
+    if (!search.contact) return
+    const c = contacts.find((x) => x.id === search.contact)
+    setSheet({ open: true, draft: { ...EMPTY, contactId: search.contact, name: c ? `Opportunité ${c.name}` : "" } })
+    void navigate({ search: (s) => ({ ...s, contact: undefined }), replace: true })
+  }, [search.contact])
 
   const onSearch = (value: string) => {
     setQ(value)

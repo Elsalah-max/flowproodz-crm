@@ -10,7 +10,6 @@ import {
   Handshake,
   LayoutDashboard,
   Mail,
-  Plus,
   Settings,
   ShieldCheck,
   Target,
@@ -30,16 +29,7 @@ export const navigation = [
   {
     label: "nav.crm",
     items: [
-      {
-        title: "nav.leads",
-        url: "/leads",
-        icon: Target,
-        items: [
-          { title: "nav.leadsAll", url: "/leads" },
-          { title: "nav.pipeline", url: "/leads/pipeline" },
-          { title: "nav.leadsNew", url: "/leads/new", icon: Plus },
-        ],
-      },
+      { title: "nav.leads", url: "/leads", icon: Target },
       { title: "nav.contacts", url: "/contacts", icon: Users },
       { title: "nav.companies", url: "/companies", icon: Building2 },
       { title: "nav.deals", url: "/deals", icon: Handshake },
