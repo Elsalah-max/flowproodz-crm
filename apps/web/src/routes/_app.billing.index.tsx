@@ -108,10 +108,10 @@ function InvoicesPage() {
               <TableRow>
                 <TableHead>{t("bill.col.number")}</TableHead>
                 <TableHead>{t("bill.col.client")}</TableHead>
-                <TableHead>{t("bill.col.issue")}</TableHead>
-                <TableHead>{t("bill.col.due")}</TableHead>
-                <TableHead className="text-right">{t("bill.col.total")}</TableHead>
-                <TableHead className="text-right">{t("bill.col.paid")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("bill.col.issue")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("bill.col.due")}</TableHead>
+                <TableHead className="hidden md:table-cell text-right">{t("bill.col.total")}</TableHead>
+                <TableHead className="hidden md:table-cell text-right">{t("bill.col.paid")}</TableHead>
                 <TableHead className="text-right">{t("bill.col.balance")}</TableHead>
                 <TableHead>{t("bill.col.status")}</TableHead>
                 <TableHead className="w-28" />
@@ -126,10 +126,10 @@ function InvoicesPage() {
                     </Link>
                   </TableCell>
                   <TableCell>{i.clientName}</TableCell>
-                  <TableCell>{formatDate(i.issueDate)}</TableCell>
-                  <TableCell className={i.status === "overdue" ? "font-medium text-destructive" : ""}>{formatDate(i.dueDate)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoneyExact(i.total, i.currency)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoneyExact(i.paid, i.currency)}</TableCell>
+                  <TableCell className="hidden md:table-cell">{formatDate(i.issueDate)}</TableCell>
+                  <TableCell className={`hidden md:table-cell ${i.status === "overdue" ? "font-medium text-destructive" : ""}`}>{formatDate(i.dueDate)}</TableCell>
+                  <TableCell className="hidden md:table-cell text-right tabular-nums">{formatMoneyExact(i.total, i.currency)}</TableCell>
+                  <TableCell className="hidden md:table-cell text-right tabular-nums">{formatMoneyExact(i.paid, i.currency)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoneyExact(i.balance, i.currency)}</TableCell>
                   <TableCell>
                     <StatusPill status={i.status} />

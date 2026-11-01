@@ -28,13 +28,14 @@ export function AppHeader() {
   const t = useT()
   return (
     <header className="flex h-14 shrink-0 items-center border-b">
-      <div className="flex w-full items-center gap-3 px-4">
+      <div className="flex w-full items-center gap-2 px-3 sm:gap-3 sm:px-4">
         <SidebarTrigger className="size-8 shrink-0" />
-        <div className="h-5 w-px bg-border" />
-        <div className="flex min-w-0 items-center">
+        {/* Sur téléphone, chaque page affiche déjà son titre : on garde la place pour les actions. */}
+        <div className="hidden h-5 w-px bg-border sm:block" />
+        <div className="hidden min-w-0 items-center sm:flex">
           <h1 className="truncate text-sm font-medium">{t(titleFor(pathname) as TKey)}</h1>
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           <HeaderSearch />
           <LanguageSwitcher />
           <HeaderNotifications />

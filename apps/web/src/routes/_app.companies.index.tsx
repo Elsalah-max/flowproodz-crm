@@ -90,10 +90,10 @@ function CompaniesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t("co.col.name")}</TableHead>
-                <TableHead>{t("co.col.website")}</TableHead>
-                <TableHead>{t("co.col.phone")}</TableHead>
-                <TableHead>{t("co.col.address")}</TableHead>
-                <TableHead className="text-right">{t("co.col.contacts")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("co.col.website")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("co.col.phone")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("co.col.address")}</TableHead>
+                <TableHead className="hidden md:table-cell text-right">{t("co.col.contacts")}</TableHead>
                 <TableHead className="text-right">{t("co.col.deals")}</TableHead>
                 <TableHead className="w-24" />
               </TableRow>
@@ -101,15 +101,15 @@ function CompaniesPage() {
             <TableBody>
               {companies.map((c) => (
                 <TableRow key={c.id}>
-                  <TableCell className="font-medium">
+                  <TableCell className="font-medium whitespace-normal">
                     <Link to="/companies/$companyId" params={{ companyId: c.id }} className="hover:underline">
                       {c.name}
                     </Link>
                   </TableCell>
-                  <TableCell>{c.website ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                  <TableCell>{c.phone ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                  <TableCell className="max-w-56 truncate">{c.address ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                  <TableCell className="text-right tabular-nums">{c.contactCount}</TableCell>
+                  <TableCell className="hidden md:table-cell">{c.website ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                  <TableCell className="hidden md:table-cell">{c.phone ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                  <TableCell className="hidden md:table-cell max-w-56 truncate">{c.address ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                  <TableCell className="hidden md:table-cell text-right tabular-nums">{c.contactCount}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.dealCount}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">

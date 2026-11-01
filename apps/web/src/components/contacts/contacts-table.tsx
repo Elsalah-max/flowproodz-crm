@@ -49,7 +49,7 @@ export function ContactsTable({
                   className={
                     header.id === "select" || header.id === "actions"
                       ? "w-10"
-                      : undefined
+                      : header.column.columnDef.meta?.className
                   }
                 >
                   {header.isPlaceholder
@@ -66,7 +66,7 @@ export function ContactsTable({
             (table.getRowModel()).rows.map((row: any) => (
               <TableRow key={row.id}>
                 {(row.getAllCells() as any[]).map((cell: any) => (
-                  <TableCell key={cell.id}>
+                  <TableCell key={cell.id} className={cell.column.columnDef.meta?.className}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
                 ))}
@@ -82,14 +82,14 @@ export function ContactsTable({
         </TableBody>
       </Table>
 
-      <div className="flex items-center justify-between gap-4 border-t px-4 py-3">
-        <p className="text-sm text-muted-foreground">
+      <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <p className="hidden text-sm text-muted-foreground sm:block">
           {t("common.selectedRows", { count: selectedCount, total: totalCount })}
         </p>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-2">
-            <p className="text-sm text-muted-foreground">{t("common.rowsPerPage")}</p>
+            <p className="hidden text-sm text-muted-foreground sm:block">{t("common.rowsPerPage")}</p>
             <Select
               value={String(pageSize)}
               onValueChange={(value) => {
@@ -109,7 +109,7 @@ export function ContactsTable({
             </Select>
           </div>
 
-          <p className="text-sm text-muted-foreground">
+          <p className="whitespace-nowrap text-sm text-muted-foreground">
             {t("common.pageOf", { page: pageIndex + 1, total: table.getPageCount() })}
           </p>
 

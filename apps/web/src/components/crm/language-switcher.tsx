@@ -16,7 +16,7 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
       aria-label={lang === "fr" ? "Langue" : "Language"}
       className={`inline-flex items-center gap-0.5 rounded-full border bg-card p-0.5 text-xs font-medium ${className}`}
     >
-      <GlobeIcon className="ml-1.5 size-3.5 text-muted-foreground" aria-hidden />
+      <GlobeIcon className="ml-1.5 hidden size-3.5 text-muted-foreground sm:block" aria-hidden />
       {OPTIONS.map((o) => (
         <button
           key={o.value}
@@ -26,7 +26,7 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
           aria-label={o.label}
           aria-pressed={lang === o.value}
           onClick={() => setLang(o.value)}
-          className={`rounded-full px-2.5 py-1 transition-colors ${
+          className={`rounded-full px-2 py-1 transition-colors sm:px-2.5 ${
             lang === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
           }`}
         >

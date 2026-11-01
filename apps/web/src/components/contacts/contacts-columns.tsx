@@ -59,6 +59,7 @@ export function createContactsColumns(
     },
     {
       accessorKey: "name",
+      meta: { className: "whitespace-normal" },
       header: () => t("contacts.col.name"),
       cell: ({ row }: any) => (
         <div className="flex items-center gap-2">
@@ -76,21 +77,25 @@ export function createContactsColumns(
     },
     {
       accessorKey: "company",
+      meta: { className: "hidden md:table-cell" },
       header: () => t("contacts.col.company"),
       cell: (info: any) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
     },
     {
       accessorKey: "email",
+      meta: { className: "hidden md:table-cell" },
       header: () => t("contacts.col.email"),
       cell: (info: any) => <span className="text-muted-foreground">{info.getValue()}</span>,
     },
     {
       accessorKey: "phone",
+      meta: { className: "hidden md:table-cell" },
       header: () => t("contacts.col.phone"),
       cell: (info: any) => <span className="text-muted-foreground">{info.getValue()}</span>,
     },
     {
       accessorKey: "status",
+      meta: { className: "hidden md:table-cell" },
       header: () => t("contacts.col.status"),
       cell: (info: any) => {
         const status = info.getValue() as ContactStatus
@@ -107,6 +112,7 @@ export function createContactsColumns(
     },
     {
       accessorKey: "lastContacted",
+      meta: { className: "hidden md:table-cell" },
       header: () => t("contacts.col.last"),
       cell: (info: any) => <span className="text-muted-foreground">{info.getValue() || t("contacts.never")}</span>,
     },

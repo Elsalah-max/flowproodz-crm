@@ -27,7 +27,8 @@ function AppLayout() {
       <AppSidebar />
       <SidebarInset className="overflow-hidden">
         <AppHeader />
-        <main className="min-h-0 flex-1 overflow-y-auto p-4">
+        {/* min-w-0 sur les enfants des grilles : un tableau large défile dans sa carte au lieu d'élargir la page. */}
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 [&_.grid>*]:min-w-0">
           <Outlet />
         </main>
       </SidebarInset>

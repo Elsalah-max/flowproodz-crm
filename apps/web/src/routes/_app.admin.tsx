@@ -81,11 +81,11 @@ function AdminPage() {
               <TableRow>
                 <TableHead>{t("adm.col.client")}</TableHead>
                 <TableHead>{t("adm.col.owner")}</TableHead>
-                <TableHead className="text-right">{t("adm.col.users")}</TableHead>
-                <TableHead className="text-right">{t("adm.col.contacts")}</TableHead>
-                <TableHead className="text-right">{t("adm.col.deals")}</TableHead>
-                <TableHead>{t("adm.col.currency")}</TableHead>
-                <TableHead>{t("adm.col.created")}</TableHead>
+                <TableHead className="hidden md:table-cell text-right">{t("adm.col.users")}</TableHead>
+                <TableHead className="hidden md:table-cell text-right">{t("adm.col.contacts")}</TableHead>
+                <TableHead className="hidden md:table-cell text-right">{t("adm.col.deals")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("adm.col.currency")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("adm.col.created")}</TableHead>
                 <TableHead>{t("adm.col.login")}</TableHead>
                 <TableHead className="w-12" />
               </TableRow>
@@ -98,11 +98,11 @@ function AdminPage() {
                     <p>{c.ownerName ?? "—"}</p>
                     <p className="text-xs text-muted-foreground">{c.ownerEmail}</p>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{c.users}</TableCell>
-                  <TableCell className="text-right tabular-nums">{c.contacts}</TableCell>
-                  <TableCell className="text-right tabular-nums">{c.deals}</TableCell>
-                  <TableCell>{c.currency}</TableCell>
-                  <TableCell>{formatDate(c.createdAt)}</TableCell>
+                  <TableCell className="hidden md:table-cell text-right tabular-nums">{c.users}</TableCell>
+                  <TableCell className="hidden md:table-cell text-right tabular-nums">{c.contacts}</TableCell>
+                  <TableCell className="hidden md:table-cell text-right tabular-nums">{c.deals}</TableCell>
+                  <TableCell className="hidden md:table-cell">{c.currency}</TableCell>
+                  <TableCell className="hidden md:table-cell">{formatDate(c.createdAt)}</TableCell>
                   <TableCell>{c.lastLogin ? formatDateTime(c.lastLogin) : t("adm.never")}</TableCell>
                   <TableCell>
                     {c.ownerId && (

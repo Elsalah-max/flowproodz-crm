@@ -217,10 +217,10 @@ function ExpensesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{t("exp.col.date")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("exp.col.date")}</TableHead>
                 <TableHead>{t("exp.col.label")}</TableHead>
-                <TableHead>{t("exp.col.category")}</TableHead>
-                <TableHead>{t("exp.col.supplier")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("exp.col.category")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("exp.col.supplier")}</TableHead>
                 <TableHead className="text-right">{t("exp.col.amount")}</TableHead>
                 <TableHead className="w-28" />
               </TableRow>
@@ -228,13 +228,16 @@ function ExpensesPage() {
             <TableBody>
               {expenses.map((e) => (
                 <TableRow key={e.id}>
-                  <TableCell>{formatDate(e.spentAt)}</TableCell>
-                  <TableCell className="font-medium">{e.label}</TableCell>
-                  <TableCell>{tv("expCat", e.category)}</TableCell>
-                  <TableCell>{e.supplier ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoneyExact(e.amount, cur)}</TableCell>
+                  <TableCell className="hidden sm:table-cell">{formatDate(e.spentAt)}</TableCell>
+                  <TableCell className="font-medium whitespace-normal">
+                    {e.label}
+                    <span className="block text-xs font-normal text-muted-foreground sm:hidden">{formatDate(e.spentAt)}</span>
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">{tv("expCat", e.category)}</TableCell>
+                  <TableCell className="hidden md:table-cell">{e.supplier ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                  <TableCell className="text-right whitespace-nowrap tabular-nums">{formatMoneyExact(e.amount, cur)}</TableCell>
                   <TableCell>
-                    <div className="flex justify-end gap-1">
+                    <div className="flex justify-end gap-0.5 sm:gap-1">
                       <Button
                         variant="ghost"
                         size="icon-sm"

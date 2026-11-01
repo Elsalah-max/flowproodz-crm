@@ -99,10 +99,10 @@ function LeadsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t("leads.col.name")}</TableHead>
-                <TableHead>{t("leads.col.email")}</TableHead>
-                <TableHead>{t("leads.col.phone")}</TableHead>
-                <TableHead>{t("leads.col.company")}</TableHead>
-                <TableHead>{t("leads.col.added")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("leads.col.email")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("leads.col.phone")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("leads.col.company")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("leads.col.added")}</TableHead>
                 <TableHead className="text-right">{t("leads.col.actions")}</TableHead>
               </TableRow>
             </TableHeader>
@@ -111,19 +111,19 @@ function LeadsPage() {
                 const name = fullName(c)
                 return (
                   <TableRow key={c.id}>
-                    <TableCell className="font-medium">
+                    <TableCell className="font-medium whitespace-normal">
                       <Link to="/contacts/$contactId" params={{ contactId: c.id }} className="hover:underline">
                         {name}
                       </Link>
                     </TableCell>
-                    <TableCell>{c.email ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                    <TableCell>{c.phone ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                    <TableCell>{c.companyName ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                    <TableCell>{formatDate(c.createdAt)}</TableCell>
+                    <TableCell className="hidden md:table-cell">{c.email ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="hidden md:table-cell">{c.phone ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="hidden md:table-cell">{c.companyName ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="hidden md:table-cell">{formatDate(c.createdAt)}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">
                         <Button variant="outline" size="sm" aria-label={t("leads.convertAria", { name })} onClick={() => convert(c)}>
-                          <UserCheckIcon /> {t("leads.convert")}
+                          <UserCheckIcon /> <span className="hidden sm:inline">{t("leads.convert")}</span>
                         </Button>
                         <Button
                           variant="ghost"

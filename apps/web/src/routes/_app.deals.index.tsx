@@ -155,19 +155,19 @@ function DealsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t("deals.col.title")}</TableHead>
-                <TableHead>{t("deals.col.company")}</TableHead>
-                <TableHead>{t("deals.col.contact")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("deals.col.company")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("deals.col.contact")}</TableHead>
                 <TableHead className="text-right">{t("deals.col.amount")}</TableHead>
-                <TableHead>{t("deals.col.stage")}</TableHead>
-                <TableHead>{t("deals.col.close")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("deals.col.stage")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("deals.col.close")}</TableHead>
                 <TableHead className="w-24" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {deals.map((d) => (
                 <TableRow key={d.id}>
-                  <TableCell className="font-medium">{d.name}</TableCell>
-                  <TableCell>
+                  <TableCell className="font-medium whitespace-normal">{d.name}</TableCell>
+                  <TableCell className="hidden md:table-cell">
                     {d.companyId ? (
                       <Link to="/companies/$companyId" params={{ companyId: d.companyId }} className="hover:underline">
                         {d.companyName}
@@ -176,7 +176,7 @@ function DealsPage() {
                       "—"
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden md:table-cell">
                     {d.contactId ? (
                       <Link to="/contacts/$contactId" params={{ contactId: d.contactId }} className="hover:underline">
                         {d.contactName}
@@ -185,17 +185,17 @@ function DealsPage() {
                       "—"
                     )}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(d.amount)}</TableCell>
-                  <TableCell>
+                  <TableCell className="text-right whitespace-nowrap tabular-nums">{formatMoney(d.amount)}</TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <SelectNative
                       ariaLabel={t("deals.stageAria", { name: d.name })}
-                      className="w-36"
+                      className="w-28 sm:w-36"
                       value={d.stage}
                       options={DEAL_STAGES.map((s) => ({ value: s, label: tv("stage", s) }))}
                       onChange={(v) => void move(d.id, v as DealStage)}
                     />
                   </TableCell>
-                  <TableCell>{formatDate(d.expectedCloseAt)}</TableCell>
+                  <TableCell className="hidden md:table-cell">{formatDate(d.expectedCloseAt)}</TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">
                       <Button variant="ghost" size="icon-sm" aria-label={t("deals.editAria", { name: d.name })} onClick={() => edit(d)}>
