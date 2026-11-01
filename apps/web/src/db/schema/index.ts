@@ -103,6 +103,7 @@ export const contact = pgTable("contact", {
   lastName: text("last_name").notNull().default(""),
   email: text("email"),
   phone: text("phone"),
+  country: text("country"),
   companyId: text("company_id"),
   status: text("status").notNull().default("prospect"),
   tags: text("tags"),

@@ -4,6 +4,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { activity, apiRequestLog, company, contact, conversation, deal, integrationApiKey, invoice, invoiceItem, invoicePayment, message, organization } from "@/db/schema"
 import { API_RATE_LIMIT_PER_MINUTE } from "@/lib/api-spec"
+import { countryFromPhone, isCountryCode } from "@/lib/countries"
 import { PAYMENT_METHODS, currencyDecimals, deriveStatus, roundTo } from "@/lib/invoice-math"
 import { ACTIVITY_TYPES } from "./activities"
 import { deliverInvoiceEmail, paidByInvoice, recordPayment } from "./billing-core"
@@ -73,6 +74,7 @@ const contactOut = (c: typeof contact.$inferSelect) => ({
   lastName: c.lastName,
   email: c.email,
   phone: c.phone,
+  country: c.country ?? countryFromPhone(c.phone),
   status: c.status,
   source: c.source,
   campaign: c.campaign,
@@ -93,6 +95,13 @@ const contactFields = {
   lastName: z.string().trim().max(100),
   email: z.string().trim().toLowerCase().email("E-mail invalide").nullish().transform((v) => v || null),
   phone: optStr(40),
+  country: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .nullish()
+    .transform((v) => v || null)
+    .refine((v) => v === null || isCountryCode(v), "Pays invalide (code ISO à deux lettres, ex. TN, MA, FR)"),
   status: z.enum(CONTACT_STATUSES),
   source: optStr(60),
   campaign: optStr(100),
@@ -164,7 +173,7 @@ const getContactH: Handler = async (ctx, params) => {
 
 async function insertContact(orgId: string, d: z.infer<typeof contactCreate>, defaultSource: string) {
   const id = newId()
-  await db.insert(contact).values({ id, organizationId: orgId, ...d, source: d.source ?? defaultSource })
+  await db.insert(contact).values({ id, organizationId: orgId, ...d, country: d.country ?? countryFromPhone(d.phone), source: d.source ?? defaultSource })
   emitEvent(orgId, "contact.created", { id, firstName: d.firstName, lastName: d.lastName, email: d.email })
   return id
 }

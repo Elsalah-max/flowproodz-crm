@@ -495,4 +495,7 @@ export const crmFr = {
   "lead.send": "Envoyer",
   "lead.thanks": "Merci !",
   "lead.error": "Erreur, réessayez.",
+  "ctSheet.country": "Pays",
+  "leads.col.country": "Pays",
+  "contacts.col.country": "Pays",
 } as const

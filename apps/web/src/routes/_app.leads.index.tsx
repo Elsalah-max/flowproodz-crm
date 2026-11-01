@@ -19,6 +19,7 @@ import { archiveContact, listContacts, setContactStatus } from "@/server/contact
 import type { ContactRow } from "@/server/contacts"
 import { listCompanies } from "@/server/companies"
 import { useI18n } from "@/i18n"
+import { countryLabel } from "@/lib/countries"
 
 /** Prospects = contacts au statut « prospect ». Convertis, ils deviennent des clients (statut « actif »). */
 export const Route = createFileRoute("/_app/leads/")({
@@ -38,7 +39,7 @@ const NEW_LEAD: ContactDraft = { ...EMPTY_CONTACT, status: "prospect" }
 
 function LeadsPage() {
   const { leads, companies } = Route.useLoaderData()
-  const { t, tp } = useI18n()
+  const { t, tp, lang } = useI18n()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const [q, setQ] = useState(search.q ?? "")
@@ -62,6 +63,7 @@ function LeadsPage() {
         lastName: c.lastName,
         email: c.email ?? "",
         phone: c.phone ?? "",
+        country: c.country ?? "",
         companyId: c.companyId ?? "",
         status: c.status,
       },
@@ -101,6 +103,7 @@ function LeadsPage() {
                 <TableHead>{t("leads.col.name")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("leads.col.email")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("leads.col.phone")}</TableHead>
+                <TableHead className="hidden md:table-cell">{t("leads.col.country")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("leads.col.company")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("leads.col.added")}</TableHead>
                 <TableHead className="text-right">{t("leads.col.actions")}</TableHead>
@@ -118,6 +121,7 @@ function LeadsPage() {
                     </TableCell>
                     <TableCell className="hidden md:table-cell">{c.email ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell className="hidden md:table-cell">{c.phone ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="hidden md:table-cell whitespace-nowrap">{c.country ? countryLabel(c.country, lang) : <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell className="hidden md:table-cell">{c.companyName ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell className="hidden md:table-cell">{formatDate(c.createdAt)}</TableCell>
                     <TableCell>

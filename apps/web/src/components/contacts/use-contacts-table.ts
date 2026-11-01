@@ -25,10 +25,10 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
     setDialogOpen(true)
   }, [])
 
-  const { t, tv } = useI18n()
+  const { t, tv, lang } = useI18n()
   const columns = React.useMemo(
-    () => createContactsColumns(requestDelete, onEdit, { t, tv }),
-    [requestDelete, onEdit, t, tv],
+    () => createContactsColumns(requestDelete, onEdit, { t, tv, lang }),
+    [requestDelete, onEdit, t, tv, lang],
   )
 
   const table: any = useTable({

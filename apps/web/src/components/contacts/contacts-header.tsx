@@ -8,11 +8,13 @@ import { useEffect, useState  } from "react"
 import type {FormEvent} from "react";
 import { getCompanies } from "@/lib/legacy-api"
 import { useI18n } from "@/i18n"
+import { SelectNative } from "@/components/crm/kit"
+import { countryOptions, followPhone } from "@/lib/countries"
 
 export function ContactsHeader({ onAddContact }: { onAddContact?: (c:any)=>void } = {}) {
-  const { t, tv } = useI18n()
+  const { t, tv, lang } = useI18n()
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState({ name: '', email: '', phone: '', companyId: null as string | null, status: 'prospect' })
+  const [form, setForm] = useState({ name: '', email: '', phone: '', country: '', companyId: null as string | null, status: 'prospect' })
   const [companies, setCompanies] = useState<any[]>([])
 
   useEffect(() => {
@@ -22,7 +24,7 @@ export function ContactsHeader({ onAddContact }: { onAddContact?: (c:any)=>void 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (onAddContact) onAddContact(form)
-    setForm({ name: '', email: '', phone: '', companyId: null, status: 'prospect' })
+    setForm({ name: '', email: '', phone: '', country: '', companyId: null, status: 'prospect' })
     setOpen(false)
   }
 
@@ -58,7 +60,11 @@ export function ContactsHeader({ onAddContact }: { onAddContact?: (c:any)=>void 
             </div>
             <div className="space-y-2">
               <Label htmlFor="contact-phone">{t("contacts.phone")}</Label>
-              <Input id="contact-phone" type="tel" value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} />
+              <Input id="contact-phone" type="tel" value={form.phone} onChange={(e) => { const phone = e.target.value; setForm((p) => ({ ...p, phone, country: followPhone(p.phone, p.country, phone) })) }} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="contact-country">{t("ctSheet.country")}</Label>
+              <SelectNative id="contact-country" value={form.country} onChange={(country) => setForm((p) => ({ ...p, country }))} placeholder={t("kit.none")} options={countryOptions(lang)} />
             </div>
             <div className="space-y-2">
               <Label>{t("contacts.company")}</Label>

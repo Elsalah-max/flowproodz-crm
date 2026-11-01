@@ -287,7 +287,7 @@ function DataSection() {
       let rows: (string | number | null | undefined)[][] = []
       if (kind === "contacts") {
         const d = await listContacts({})
-        rows = [["Prénom", "Nom", "E-mail", "Téléphone", "Entreprise", "Statut"], ...d.map((c) => [c.firstName, c.lastName, c.email, c.phone, c.companyName, c.status])]
+        rows = [["Prénom", "Nom", "E-mail", "Téléphone", "Pays", "Entreprise", "Statut"], ...d.map((c) => [c.firstName, c.lastName, c.email, c.phone, c.country, c.companyName, c.status])]
       } else if (kind === "companies") {
         const d = await listCompanies({})
         rows = [["Nom", "Site web", "E-mail", "Téléphone", "Adresse"], ...d.map((c) => [c.name, c.website, c.email, c.phone, c.address])]

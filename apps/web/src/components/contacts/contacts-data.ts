@@ -7,6 +7,7 @@ export type Contact = {
   company: string
   email: string
   phone: string
+  country: string
   status: ContactStatus
   lastContacted: string
    location?: string

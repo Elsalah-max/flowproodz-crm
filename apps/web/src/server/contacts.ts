@@ -6,6 +6,7 @@ import { activity, company, contact, conversation, deal } from "@/db/schema"
 import { authed } from "./session"
 import { emitEvent } from "./webhooks"
 import { normalizeUrl } from "@/lib/marketing"
+import { countryFromPhone, isCountryCode } from "@/lib/countries"
 import { idInput, likePattern, newId, optText } from "./util"
 
 export const CONTACT_STATUSES = ["prospect", "actif", "inactif"] as const
@@ -16,6 +17,7 @@ export type ContactRow = {
   lastName: string
   email: string | null
   phone: string | null
+  country: string | null
   status: string
   companyId: string | null
   companyName: string | null
@@ -45,13 +47,14 @@ export const listContacts = createServerFn({ method: "GET" })
         )!,
       )
     }
-    return db
+    const rows = await db
       .select({
         id: contact.id,
         firstName: contact.firstName,
         lastName: contact.lastName,
         email: contact.email,
         phone: contact.phone,
+        country: contact.country,
         status: contact.status,
         companyId: contact.companyId,
         companyName: company.name,
@@ -61,7 +64,14 @@ export const listContacts = createServerFn({ method: "GET" })
       .leftJoin(company, eq(company.id, contact.companyId))
       .where(and(...where))
       .orderBy(desc(contact.createdAt))
+    return rows.map(withCountry)
   })
+
+/** Pays enregistré, sinon celui de l'indicatif du téléphone. */
+export const withCountry = <T extends { country: string | null; phone: string | null }>(c: T): T => ({
+  ...c,
+  country: c.country ?? countryFromPhone(c.phone),
+})
 
 export const getContact = createServerFn({ method: "GET" })
   .middleware([authed])
@@ -75,6 +85,7 @@ export const getContact = createServerFn({ method: "GET" })
         lastName: contact.lastName,
         email: contact.email,
         phone: contact.phone,
+        country: contact.country,
         status: contact.status,
         tags: contact.tags,
         source: contact.source,
@@ -110,7 +121,7 @@ export const getContact = createServerFn({ method: "GET" })
       .where(and(eq(conversation.contactId, row.id), eq(conversation.organizationId, orgId)))
       .orderBy(desc(conversation.updatedAt))
       .limit(20)
-    return { contact: row, deals, activities, conversations }
+    return { contact: withCountry(row), deals, activities, conversations }
   })
 
 const saveInput = z.object({
@@ -119,6 +130,13 @@ const saveInput = z.object({
   lastName: z.string().trim().max(100).default(""),
   email: z.string().trim().toLowerCase().email("E-mail invalide").nullish().or(z.literal("")).transform((v) => v || null),
   phone: optText(40),
+  // Absent : inchangé en modification ; vide : deviné depuis le téléphone.
+  country: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine((v) => v === "" || isCountryCode(v), "Pays invalide")
+    .optional(),
   companyId: z.string().nullish().transform((v) => v || null),
   status: z.enum(CONTACT_STATUSES).default("prospect"),
   tags: optText(200),
@@ -142,6 +160,7 @@ export const saveContact = createServerFn({ method: "POST" })
       lastName: data.lastName,
       email: data.email,
       phone: data.phone,
+      country: data.country === undefined && data.id ? undefined : data.country || countryFromPhone(data.phone),
       companyId: data.companyId,
       status: data.status,
       tags: data.tags,

@@ -12,6 +12,7 @@ import {
 } from "@workspace/ui/components/sheet"
 import { CONTACT_STATUSES, Field, SelectNative, useAction } from "@/components/crm/kit"
 import { useI18n } from "@/i18n"
+import { countryOptions, followPhone } from "@/lib/countries"
 import { saveContact } from "@/server/contacts"
 
 export type ContactDraft = {
@@ -20,6 +21,7 @@ export type ContactDraft = {
   lastName: string
   email: string
   phone: string
+  country: string
   companyId: string
   status: string
 }
@@ -29,6 +31,7 @@ export const EMPTY_CONTACT: ContactDraft = {
   lastName: "",
   email: "",
   phone: "",
+  country: "",
   companyId: "",
   status: "prospect",
 }
@@ -46,7 +49,7 @@ export function ContactSheet({
   companies: { id: string; name: string }[]
   onSaved?: (id: string) => void
 }) {
-  const { t, tv } = useI18n()
+  const { t, tv, lang } = useI18n()
   const [form, setForm] = useState(initial)
   const { run, busy } = useAction()
 
@@ -69,6 +72,7 @@ export function ContactSheet({
             lastName: form.lastName,
             email: form.email,
             phone: form.phone,
+            country: form.country,
             companyId: form.companyId || null,
             status: form.status as "prospect" | "actif" | "inactif",
           },
@@ -104,7 +108,24 @@ export function ContactSheet({
               <Input id="c-email" type="email" value={form.email} onChange={set("email")} />
             </Field>
             <Field label={t("ctSheet.phone")} htmlFor="c-phone">
-              <Input id="c-phone" type="tel" value={form.phone} onChange={set("phone")} />
+              <Input
+                id="c-phone"
+                type="tel"
+                value={form.phone}
+                onChange={(e) => {
+                  const phone = e.target.value
+                  setForm((f) => ({ ...f, phone, country: followPhone(f.phone, f.country, phone) }))
+                }}
+              />
+            </Field>
+            <Field label={t("ctSheet.country")} htmlFor="c-country">
+              <SelectNative
+                id="c-country"
+                value={form.country}
+                onChange={(v) => setForm((f) => ({ ...f, country: v }))}
+                placeholder={t("kit.none")}
+                options={countryOptions(lang)}
+              />
             </Field>
             <Field label={t("ctSheet.company")} htmlFor="c-company">
               <SelectNative

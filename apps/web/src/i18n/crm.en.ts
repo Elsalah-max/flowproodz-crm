@@ -505,4 +505,7 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
   "lead.send": "Send",
   "lead.thanks": "Thank you!",
   "lead.error": "Error, please try again.",
+  "ctSheet.country": "Country",
+  "leads.col.country": "Country",
+  "contacts.col.country": "Country",
 }

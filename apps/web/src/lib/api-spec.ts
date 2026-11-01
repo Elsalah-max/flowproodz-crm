@@ -33,6 +33,7 @@ const contactFields: Record<string, Field> = {
   lastName: { type: "string", description: "Nom" },
   email: { type: "string", description: "Adresse e-mail (unique dans l'espace)" },
   phone: { type: "string", description: "Téléphone (avec ou sans indicatif)" },
+  country: { type: "string", description: "Pays, code ISO à deux lettres (TN, MA, FR…). Absent : déduit de l'indicatif du téléphone." },
   status: { type: "string", enum: CONTACT_STATUS, description: "Statut du contact (« prospect » par défaut)" },
   source: { type: "string", description: "Origine : Facebook, WhatsApp, Site web…" },
   campaign: { type: "string", description: "Nom de la campagne" },

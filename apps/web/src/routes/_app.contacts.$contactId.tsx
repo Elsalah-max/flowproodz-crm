@@ -6,6 +6,7 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   FileTextIcon,
+  GlobeIcon,
   HandshakeIcon,
   MailIcon,
   MessageCircleIcon,
@@ -15,6 +16,7 @@ import {
   RotateCcwIcon,
   UserCheckIcon,
 } from "lucide-react"
+import { countryLabel } from "@/lib/countries"
 import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { Card, CardContent, CardHeader } from "@workspace/ui/components/card"
 import {
@@ -84,7 +86,7 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="text-sm t
 function ContactPage() {
   const { contact: c, deals, activities, conversations, invoices, companies } = Route.useLoaderData()
   const navigate = useNavigate()
-  const { t, tv } = useI18n()
+  const { t, tv, lang } = useI18n()
   const { run, busy } = useAction()
   const name = fullName(c)
   const [editOpen, setEditOpen] = useState(false)
@@ -122,6 +124,11 @@ function ContactPage() {
                 <a href={`tel:${c.phone.replace(/\s+/g, "")}`} className="flex items-center gap-1 hover:underline">
                   <PhoneIcon className="size-3.5" /> {c.phone}
                 </a>
+              )}
+              {c.country && (
+                <span className="flex items-center gap-1">
+                  <GlobeIcon className="size-3.5" /> {countryLabel(c.country, lang)}
+                </span>
               )}
               <span>{t("ct.added", { date: formatDate(c.createdAt) })}</span>
             </p>
@@ -276,6 +283,7 @@ function ContactPage() {
           lastName: c.lastName,
           email: c.email ?? "",
           phone: c.phone ?? "",
+          country: c.country ?? "",
           companyId: c.companyId ?? "",
           status: c.status,
         }}

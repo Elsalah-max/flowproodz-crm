@@ -20,6 +20,7 @@ import { Badge } from "@workspace/ui/components/badge"
 import type { Contact, ContactStatus } from "./contacts-data"
 import { contactStatusStyles } from "./contacts-data"
 import type { useI18n } from "@/i18n"
+import { countryLabel } from "@/lib/countries"
 
 // const columnHelper = createColumnHelper() as any
 
@@ -37,7 +38,7 @@ export const features = tableFeatures({
 export function createContactsColumns(
   onDelete: (contact: Contact) => void,
   onEdit: ((contact: Contact) => void) | undefined,
-  { t, tv }: Pick<ReturnType<typeof useI18n>, "t" | "tv">,
+  { t, tv, lang }: Pick<ReturnType<typeof useI18n>, "t" | "tv" | "lang">,
 ) {
   return [
     {
@@ -92,6 +93,12 @@ export function createContactsColumns(
       meta: { className: "hidden md:table-cell" },
       header: () => t("contacts.col.phone"),
       cell: (info: any) => <span className="text-muted-foreground">{info.getValue()}</span>,
+    },
+    {
+      accessorKey: "country",
+      meta: { className: "hidden lg:table-cell" },
+      header: () => t("contacts.col.country"),
+      cell: (info: any) => <span className="whitespace-nowrap text-muted-foreground">{info.getValue() ? countryLabel(info.getValue(), lang) : '-'}</span>,
     },
     {
       accessorKey: "status",

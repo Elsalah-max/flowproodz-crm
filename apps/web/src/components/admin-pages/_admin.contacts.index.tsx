@@ -8,6 +8,8 @@ import { useContactsTable } from "@/components/contacts/use-contacts-table"
 import { getContacts, createContact, updateContact, deleteContact } from "@/lib/legacy-api"
 import { getCompanies } from "@/lib/legacy-api"
 import { useI18n } from "@/i18n"
+import { SelectNative } from "@/components/crm/kit"
+import { countryOptions, followPhone } from "@/lib/countries"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
@@ -38,10 +40,10 @@ import {
 } from "@workspace/ui/components/select"
 
 export function ContactsPage() {
-  const { t, tp } = useI18n()
+  const { t, tp, lang } = useI18n()
   const [data, setData] = useState<any[]>([])
   const [editOpen, setEditOpen] = useState(false)
-  const [editForm, setEditForm] = useState<any>({ id: '', firstName: '', lastName: '', name: '', email: '', phone: '', company: '', companyId: null, status: 'prospect' })
+  const [editForm, setEditForm] = useState<any>({ id: '', firstName: '', lastName: '', name: '', email: '', phone: '', country: '', company: '', companyId: null, status: 'prospect' })
   const contacts = useContactsTable(data, (contact: any) => {
     setEditForm({
       id: contact.id,
@@ -50,6 +52,7 @@ export function ContactsPage() {
       name: contact.name,
       email: contact.email || '',
       phone: contact.phone || '',
+      country: contact.country || '',
       company: contact.company || '',
       companyId: contact.companyId || null,
       status: contact.status || 'prospect',
@@ -85,7 +88,7 @@ export function ContactsPage() {
       const parts = name.split(/\s+/)
       const firstName = parts[0] || ''
       const lastName = parts.slice(1).join(' ') || ''
-      await createContact({ data: { firstName, lastName, name, email: contact.email, phone: contact.phone, status: contact.status || 'prospect', companyId: contact.companyId || null } })
+      await createContact({ data: { firstName, lastName, name, email: contact.email, phone: contact.phone, country: contact.country, status: contact.status || 'prospect', companyId: contact.companyId || null } })
       await load()
     } catch (e: any) {
       alert(e?.message || t("contacts.createError"))
@@ -182,7 +185,11 @@ export function ContactsPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="edit-phone">{t("contacts.phone")}</Label>
-              <Input id="edit-phone" value={editForm.phone || ''} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
+              <Input id="edit-phone" value={editForm.phone || ''} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value, country: followPhone(editForm.phone, editForm.country, e.target.value) })} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-country">{t("ctSheet.country")}</Label>
+              <SelectNative id="edit-country" value={editForm.country || ''} onChange={(country) => setEditForm({ ...editForm, country })} placeholder={t("kit.none")} options={countryOptions(lang)} />
             </div>
             <div className="space-y-2">
               <Label>{t("contacts.company")}</Label>
