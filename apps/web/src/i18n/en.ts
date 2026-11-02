@@ -93,6 +93,7 @@ const core: Record<CoreKey, string> = {
   "login.subLogin": "Enter your credentials to continue.",
   "login.subRegisterFirst": "Create the owner account of your CRM.",
   "login.subRegister": "Create your account and your workspace.",
+  "login.subInvite": "For Flowproodz clients only: use the email you gave us.",
   "login.name": "Your name",
   "login.company": "Company name",
   "login.email": "Email",

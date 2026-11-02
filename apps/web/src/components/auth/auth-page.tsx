@@ -12,7 +12,7 @@ import { errorMessage } from "@/lib/format"
 import { useT } from "@/i18n"
 import { register, signIn } from "@/server/session"
 
-export type SignupStatus = { open: boolean; firstUser: boolean; google: boolean }
+export type SignupStatus = { open: boolean; invite: boolean; firstUser: boolean; google: boolean }
 
 export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStatus; initialMode: "login" | "register"; urlError?: string }) {
   const navigate = useNavigate()
@@ -77,7 +77,9 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
             {mode === "register"
               ? signup.firstUser
                 ? t("login.subRegisterFirst")
-                : t("login.subRegister")
+                : signup.invite
+                  ? t("login.subInvite")
+                  : t("login.subRegister")
               : t("login.subLogin")}
           </p>
         </div>

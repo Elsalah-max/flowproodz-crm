@@ -386,3 +386,11 @@ export const apiRequestLog = pgTable("api_request_log", {
   status: integer("status").notNull(),
   createdAt: createdAt(),
 })
+
+/** E-mails autorisés à créer leur compte quand les inscriptions libres sont fermées. */
+export const signupInvite = pgTable("signup_invite", {
+  email: text("email").primaryKey(),
+  note: text("note"),
+  createdAt: createdAt(),
+  usedAt: timestamp("used_at"),
+})

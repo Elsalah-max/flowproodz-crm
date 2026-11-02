@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { createFileRoute, redirect } from "@tanstack/react-router"
-import { KeyRoundIcon, PlusIcon } from "lucide-react"
+import { KeyRoundIcon, MailPlusIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import {
@@ -20,19 +20,22 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table"
-import { EmptyState, Field, PageHeader, useAction } from "@/components/crm/kit"
+import { ConfirmDialog, EmptyState, Field, PageHeader, useAction } from "@/components/crm/kit"
 import { PasswordInput } from "@/components/crm/password-input"
 import { CurrencySelect } from "@/components/crm/currency-select"
 import { formatDate, formatDateTime } from "@/lib/format"
-import { createClient, getAdminOverview, resetClientPassword } from "@/server/admin"
-import type { ClientRow } from "@/server/admin"
+import { addInvite, createClient, getAdminOverview, listInvites, removeInvite, resetClientPassword } from "@/server/admin"
+import type { ClientRow, InviteRow } from "@/server/admin"
 import { useT } from "@/i18n"
 
 export const Route = createFileRoute("/_app/admin")({
   beforeLoad: ({ context }) => {
     if (!context.session.platformAdmin) throw redirect({ to: "/dashboard" })
   },
-  loader: () => getAdminOverview(),
+  loader: async () => {
+    const [overview, invites] = await Promise.all([getAdminOverview(), listInvites()])
+    return { ...overview, invites }
+  },
   component: AdminPage,
 })
 
@@ -48,7 +51,7 @@ function Stat({ label, value, testId }: { label: string; value: number; testId: 
 }
 
 function AdminPage() {
-  const { totals, clients } = Route.useLoaderData()
+  const { totals, clients, invites } = Route.useLoaderData()
   const t = useT()
   const [adding, setAdding] = useState(false)
   const [toReset, setToReset] = useState<ClientRow | null>(null)
@@ -71,6 +74,8 @@ function AdminPage() {
         <Stat testId="adm-week" label={t("adm.stat.week")} value={totals.week} />
         <Stat testId="adm-month" label={t("adm.stat.month")} value={totals.month} />
       </div>
+
+      <Invites invites={invites} />
 
       {clients.length === 0 ? (
         <EmptyState title={t("adm.empty")} hint={t("adm.emptyHint")} />
@@ -213,5 +218,96 @@ function ResetSheet({ client, onClose }: { client: ClientRow | null; onClose: ()
         </form>
       </SheetContent>
     </Sheet>
+  )
+}
+
+/** E-mails autorisés : le client paie, on ajoute son e-mail, il crée lui-même son compte sur /signup. */
+function Invites({ invites }: { invites: InviteRow[] }) {
+  const t = useT()
+  const [form, setForm] = useState({ email: "", note: "" })
+  const [toRemove, setToRemove] = useState<InviteRow | null>(null)
+  const { run, busy } = useAction()
+  const signupUrl = typeof window !== "undefined" ? `${window.location.origin}/signup` : "/signup"
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const ok = await run(() => addInvite({ data: form }), t("adm.inv.added", { email: form.email.trim() }))
+    if (ok) setForm({ email: "", note: "" })
+  }
+  return (
+    <section className="grid gap-3 rounded-xl border bg-card p-4" aria-labelledby="inv-title">
+      <div>
+        <h2 id="inv-title" className="font-semibold">{t("adm.inv.title")}</h2>
+        <p className="text-sm text-muted-foreground">{t("adm.inv.hint", { url: signupUrl })}</p>
+      </div>
+      <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row">
+        <Input
+          type="email"
+          required
+          aria-label={t("adm.inv.email")}
+          placeholder={t("adm.inv.email")}
+          value={form.email}
+          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          className="sm:max-w-xs"
+        />
+        <Input
+          aria-label={t("adm.inv.note")}
+          placeholder={t("adm.inv.note")}
+          value={form.note}
+          onChange={(e) => setForm({ ...form, note: e.target.value })}
+          className="sm:max-w-xs"
+        />
+        <Button type="submit" disabled={busy}>
+          <MailPlusIcon /> {t("adm.inv.add")}
+        </Button>
+      </form>
+      {invites.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("adm.inv.empty")}</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("adm.inv.email")}</TableHead>
+              <TableHead className="hidden md:table-cell">{t("adm.inv.noteCol")}</TableHead>
+              <TableHead>{t("adm.inv.status")}</TableHead>
+              <TableHead className="hidden md:table-cell">{t("adm.inv.addedOn")}</TableHead>
+              <TableHead className="w-12" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {invites.map((i) => (
+              <TableRow key={i.email}>
+                <TableCell className="font-medium whitespace-normal break-all">{i.email}</TableCell>
+                <TableCell className="hidden md:table-cell">{i.note ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                <TableCell>
+                  {i.usedAt ? (
+                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                      {t("adm.inv.used", { date: formatDate(i.usedAt) })}
+                    </span>
+                  ) : (
+                    <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">{t("adm.inv.pending")}</span>
+                  )}
+                </TableCell>
+                <TableCell className="hidden md:table-cell">{formatDate(i.createdAt)}</TableCell>
+                <TableCell>
+                  <Button variant="ghost" size="icon-sm" aria-label={t("adm.inv.removeAria", { email: i.email })} onClick={() => setToRemove(i)}>
+                    <Trash2Icon />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <ConfirmDialog
+        open={toRemove !== null}
+        onOpenChange={(open) => !open && setToRemove(null)}
+        title={t("adm.inv.removeTitle")}
+        description={toRemove ? t(toRemove.usedAt ? "adm.inv.removeUsed" : "adm.inv.removeText", { email: toRemove.email }) : ""}
+        confirmLabel={t("adm.inv.remove")}
+        onConfirm={async () => {
+          if (toRemove) await run(() => removeInvite({ data: { email: toRemove.email } }), t("adm.inv.removed"))
+        }}
+      />
+    </section>
   )
 }

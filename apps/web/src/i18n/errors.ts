@@ -50,6 +50,8 @@ const EXACT: Record<string, string> = {
   "Seul un brouillon peut être supprimé. Pour une facture émise, utilisez « Annuler ».": "Only a draft can be deleted. For an issued invoice, use “Cancel”.",
   "Trop de tentatives. Réessayez dans quelques minutes.": "Too many attempts. Try again in a few minutes.",
   "Un compte existe déjà avec cet e-mail.": "An account already exists with this email.",
+  "Cet e-mail n'est pas autorisé à créer un compte. Contactez Flowproodz pour obtenir un accès.": "This email is not authorized to create an account. Contact Flowproodz to get access.",
+  "Cet e-mail est déjà autorisé.": "This email is already authorized.",
   "Un numéro de téléphone (8 chiffres minimum) ou un e-mail est requis.": "A phone number (at least 8 digits) or an email is required.",
   "Vous ne pouvez pas retirer votre propre compte.": "You cannot remove your own account.",
   "Webhook introuvable": "Webhook not found",

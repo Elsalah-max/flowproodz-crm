@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { account, member, organization, user } from "@/db/schema"
+import { account, member, organization, signupInvite, user } from "@/db/schema"
 import { auth } from "./auth"
 import { platformAdminOnly } from "./session"
 import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
@@ -108,5 +108,36 @@ export const resetClientPassword = createServerFn({ method: "POST" })
       .where(and(eq(account.userId, data.userId), eq(account.providerId, "credential")))
       .returning({ id: account.id })
     if (updated.length === 0) throw new Error("Compte introuvable")
+    return { ok: true }
+  })
+
+export type InviteRow = { email: string; note: string | null; createdAt: Date; usedAt: Date | null }
+
+/** E-mails autorisés à créer leur compte (les plus récents d'abord). */
+export const listInvites = createServerFn({ method: "GET" })
+  .middleware([platformAdminOnly])
+  .handler(async (): Promise<InviteRow[]> => db.select().from(signupInvite).orderBy(desc(signupInvite.createdAt)))
+
+const inviteInput = z.object({
+  email: z.string().trim().toLowerCase().email("E-mail invalide"),
+  note: z.string().trim().max(150).optional().transform((v) => v || null),
+})
+
+export const addInvite = createServerFn({ method: "POST" })
+  .middleware([platformAdminOnly])
+  .validator(inviteInput)
+  .handler(async ({ data }) => {
+    const [exists] = await db.select({ id: user.id }).from(user).where(eq(user.email, data.email)).limit(1)
+    if (exists) throw new Error("Un compte existe déjà avec cet e-mail.")
+    const inserted = await db.insert(signupInvite).values(data).onConflictDoNothing().returning({ email: signupInvite.email })
+    if (inserted.length === 0) throw new Error("Cet e-mail est déjà autorisé.")
+    return { ok: true }
+  })
+
+export const removeInvite = createServerFn({ method: "POST" })
+  .middleware([platformAdminOnly])
+  .validator(z.object({ email: z.string().min(1) }))
+  .handler(async ({ data }) => {
+    await db.delete(signupInvite).where(eq(signupInvite.email, data.email))
     return { ok: true }
   })

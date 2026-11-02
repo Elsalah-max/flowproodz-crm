@@ -86,6 +86,7 @@ const core = {
   "login.subLogin": "Entrez vos identifiants pour continuer.",
   "login.subRegisterFirst": "Créez le compte propriétaire de votre CRM.",
   "login.subRegister": "Créez votre compte et votre espace.",
+  "login.subInvite": "Réservé aux clients Flowproodz : utilisez l'e-mail que vous nous avez communiqué.",
   "login.name": "Votre nom",
   "login.company": "Nom de l'entreprise",
   "login.email": "E-mail",

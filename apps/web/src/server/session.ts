@@ -4,7 +4,7 @@ import { count, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { member, organization, user } from "@/db/schema"
-import { auth, googleEnabled } from "./auth"
+import { NOT_INVITED, auth, googleEnabled, isInvited, markInviteUsed, publicSignup } from "./auth"
 import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
 
 export type SessionInfo = {
@@ -74,11 +74,10 @@ export const ownerOnly = createMiddleware({ type: "function" })
 
 export const getSession = createServerFn({ method: "GET" }).handler(async () => loadSession())
 
-const allowPublicSignup = () => process.env.ALLOW_PUBLIC_SIGNUP === "true"
-
 export const getSignupStatus = createServerFn({ method: "GET" }).handler(async () => {
   const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(user)
-  return { open: total === 0 || allowPublicSignup(), firstUser: total === 0, google: googleEnabled() }
+  // invite : formulaire ouvert, mais seuls les e-mails autorisés dans Administration aboutissent.
+  return { open: true, invite: total > 0 && !publicSignup(), firstUser: total === 0, google: googleEnabled() }
 })
 
 // Limitation simple des tentatives de connexion (mémoire du processus).
@@ -134,9 +133,7 @@ export const register = createServerFn({ method: "POST" })
   .validator(registerSchema)
   .handler(async ({ data }) => {
     const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(user)
-    if (total > 0 && !allowPublicSignup()) {
-      throw new Error("Les inscriptions sont fermées. Demandez un accès à l'administrateur.")
-    }
+    if (total > 0 && !publicSignup() && !(await isInvited(data.email))) throw new Error(NOT_INVITED)
     const exists = await db.select({ id: user.id }).from(user).where(eq(user.email, data.email)).limit(1)
     if (exists.length > 0) throw new Error("Un compte existe déjà avec cet e-mail.")
 
@@ -159,5 +156,6 @@ export const register = createServerFn({ method: "POST" })
         role: "owner",
       })
     })
+    await markInviteUsed(data.email)
     return { ok: true }
   })
