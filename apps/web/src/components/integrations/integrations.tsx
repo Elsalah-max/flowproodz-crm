@@ -213,7 +213,6 @@ export function Integrations({ data, gmailStatus, metaStatus, metaKind }: { data
     void navigate({ to: "/integrations", search: {}, replace: true }).then(() => {
       metaHandled.current = null
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [metaStatus])
 
   const handled = useRef<string | null>(null)
@@ -227,7 +226,6 @@ export function Integrations({ data, gmailStatus, metaStatus, metaKind }: { data
     void navigate({ to: "/integrations", search: {}, replace: true }).then(() => {
       handled.current = null
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gmailStatus])
 
   const groups = buildCatalog(data)

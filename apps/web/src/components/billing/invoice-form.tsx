@@ -83,7 +83,7 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts }
     [f.items, f.applyStamp, settings.stampAmount, decimals],
   )
 
-  const set = <K extends keyof InvoiceFormInitial>(key: K, value: InvoiceFormInitial[K]) => setF((s) => ({ ...s, [key]: value }))
+  const set = <TField extends keyof InvoiceFormInitial>(key: TField, value: InvoiceFormInitial[TField]) => setF((s) => ({ ...s, [key]: value }))
   const setItem = (idx: number, patch: Partial<FormItem>) =>
     setF((s) => ({ ...s, items: s.items.map((it, i) => (i === idx ? { ...it, ...patch } : it)) }))
 

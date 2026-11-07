@@ -20,7 +20,6 @@ function loadGtag(id: string) {
   const w = window as unknown as { dataLayer: unknown[]; gtag: (...args: unknown[]) => void }
   w.dataLayer = w.dataLayer || []
   w.gtag = function () {
-    // eslint-disable-next-line prefer-rest-params
     w.dataLayer.push(arguments)
   }
   w.gtag("js", new Date())

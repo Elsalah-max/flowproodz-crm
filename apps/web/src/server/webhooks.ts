@@ -5,7 +5,8 @@ import { db } from "@/db"
 import { integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
 import { hmacHex } from "./crypto"
 
-import { WEBHOOK_EVENTS, newId } from "./util"
+import { newId } from "./util"
+import type { WEBHOOK_EVENTS } from "./util"
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
 
