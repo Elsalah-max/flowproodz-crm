@@ -2,8 +2,10 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { account, member, organization, signupInvite, user } from "@/db/schema"
+import { account, member, organization, session, signupInvite, user } from "@/db/schema"
+import { GRACE_DAYS, addMonths, daysBetween, todayTunis } from "@/lib/subscription"
 import { auth } from "./auth"
+import { inviteMail, platformMailEnabled, sendPlatformMail } from "./platform-mail"
 import { platformAdminOnly } from "./session"
 import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
 
@@ -15,6 +17,8 @@ export type ClientRow = {
   name: string
   createdAt: Date
   currency: string
+  paidUntil: string | null
+  suspendedAt: Date | null
   ownerId: string | null
   ownerName: string | null
   ownerEmail: string | null
@@ -42,18 +46,21 @@ export const getAdminOverview = createServerFn({ method: "GET" })
         name: organization.name,
         createdAt: organization.createdAt,
         currency: organization.currency,
+        paidUntil: organization.paidUntil,
+        suspendedAt: organization.suspendedAt,
         ownerId: sql<string | null>`(select u.id from member m join "user" u on u.id = m.user_id where m.organization_id = ${ORG_ID} and m.role = 'owner' order by m.created_at limit 1)`,
         ownerName: sql<string | null>`(select u.name from member m join "user" u on u.id = m.user_id where m.organization_id = ${ORG_ID} and m.role = 'owner' order by m.created_at limit 1)`,
         ownerEmail: sql<string | null>`(select u.email from member m join "user" u on u.id = m.user_id where m.organization_id = ${ORG_ID} and m.role = 'owner' order by m.created_at limit 1)`,
         users: sql<number>`(select count(*)::int from member m where m.organization_id = ${ORG_ID})`,
         contacts: sql<number>`(select count(*)::int from contact c where c.organization_id = ${ORG_ID} and c.archived = false)`,
         deals: sql<number>`(select count(*)::int from deal d where d.organization_id = ${ORG_ID} and d.archived = false)`,
-        lastLogin: sql<Date | null>`(select max(s.created_at) from session s join member m on m.user_id = s.user_id where m.organization_id = ${ORG_ID})`,
+        // mapWith : la date brute (sans fuseau, en UTC) est convertie comme une colonne timestamp, sinon décalage d'une heure.
+        lastLogin: sql<Date | null>`(select max(s.created_at) from session s join member m on m.user_id = s.user_id where m.organization_id = ${ORG_ID})`.mapWith(session.createdAt),
       })
       .from(organization)
       .orderBy(desc(organization.createdAt))
 
-    return { totals, clients }
+    return { totals, clients, mailEnabled: platformMailEnabled() }
   })
 
 const createClientInput = z.object({
@@ -62,6 +69,8 @@ const createClientInput = z.object({
   ownerEmail: z.string().trim().toLowerCase().email("E-mail invalide"),
   password: z.string().min(8, "8 caractères minimum").max(128),
   currency: z.enum(CURRENCIES).default(DEFAULT_CURRENCY),
+  /** Durée de l'abonnement en mois ; 0 = illimité. */
+  months: z.number().int().min(0).max(36).default(1),
 })
 
 /** Crée l'espace d'un client avec son responsable (propriétaire de cet espace). */
@@ -81,6 +90,7 @@ export const createClient = createServerFn({ method: "POST" })
         name: data.organizationName,
         slug: `${slugify(data.organizationName)}-${orgId.slice(0, 6)}`,
         currency: data.currency,
+        paidUntil: data.months > 0 ? addMonths(todayTunis(), data.months) : null,
       })
       await tx.insert(user).values({ id: userId, name: data.ownerName, email: data.ownerEmail })
       await tx.insert(account).values({
@@ -111,7 +121,7 @@ export const resetClientPassword = createServerFn({ method: "POST" })
     return { ok: true }
   })
 
-export type InviteRow = { email: string; note: string | null; createdAt: Date; usedAt: Date | null }
+export type InviteRow = { email: string; note: string | null; months: number; emailSentAt: Date | null; createdAt: Date; usedAt: Date | null }
 
 /** E-mails autorisés à créer leur compte (les plus récents d'abord). */
 export const listInvites = createServerFn({ method: "GET" })
@@ -121,7 +131,14 @@ export const listInvites = createServerFn({ method: "GET" })
 const inviteInput = z.object({
   email: z.string().trim().toLowerCase().email("E-mail invalide"),
   note: z.string().trim().max(150).optional().transform((v) => v || null),
+  months: z.number().int().min(0).max(36).default(1),
 })
+
+async function mailInvite(email: string) {
+  const res = await sendPlatformMail({ to: email, ...inviteMail() })
+  if (res.sent) await db.update(signupInvite).set({ emailSentAt: new Date() }).where(eq(signupInvite.email, email))
+  return res.sent
+}
 
 export const addInvite = createServerFn({ method: "POST" })
   .middleware([platformAdminOnly])
@@ -131,7 +148,7 @@ export const addInvite = createServerFn({ method: "POST" })
     if (exists) throw new Error("Un compte existe déjà avec cet e-mail.")
     const inserted = await db.insert(signupInvite).values(data).onConflictDoNothing().returning({ email: signupInvite.email })
     if (inserted.length === 0) throw new Error("Cet e-mail est déjà autorisé.")
-    return { ok: true }
+    return { ok: true, emailSent: await mailInvite(data.email) }
   })
 
 export const removeInvite = createServerFn({ method: "POST" })
@@ -139,5 +156,45 @@ export const removeInvite = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.string().min(1) }))
   .handler(async ({ data }) => {
     await db.delete(signupInvite).where(eq(signupInvite.email, data.email))
+    return { ok: true }
+  })
+
+/** Renvoie l'e-mail d'invitation (client qui ne l'a pas reçu). */
+export const resendInvite = createServerFn({ method: "POST" })
+  .middleware([platformAdminOnly])
+  .validator(z.object({ email: z.string().min(1) }))
+  .handler(async ({ data }) => {
+    if (!platformMailEnabled()) throw new Error("L'envoi d'e-mails n'est pas configuré (SMTP).")
+    if (!(await mailInvite(data.email))) throw new Error("Envoi impossible : vérifiez les réglages SMTP.")
+    return { ok: true }
+  })
+
+const subscriptionInput = z.discriminatedUnion("action", [
+  z.object({ orgId: z.string().min(1), action: z.literal("extend"), months: z.number().int().min(1).max(36) }),
+  z.object({ orgId: z.string().min(1), action: z.literal("set"), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide") }),
+  z.object({ orgId: z.string().min(1), action: z.literal("unlimited") }),
+  z.object({ orgId: z.string().min(1), action: z.literal("suspend") }),
+  z.object({ orgId: z.string().min(1), action: z.literal("reactivate") }),
+])
+
+/** Prolonger (client qui a payé), fixer une date, rendre illimité, suspendre ou réactiver un espace client. */
+export const setSubscription = createServerFn({ method: "POST" })
+  .middleware([platformAdminOnly])
+  .validator(subscriptionInput)
+  .handler(async ({ data, context }) => {
+    if (data.orgId === context.session.organizationId && data.action === "suspend") throw new Error("Vous ne pouvez pas suspendre votre propre espace.")
+    const [org] = await db.select({ paidUntil: organization.paidUntil }).from(organization).where(eq(organization.id, data.orgId)).limit(1)
+    if (!org) throw new Error("Client introuvable")
+    const today = todayTunis()
+    let set: Partial<typeof organization.$inferInsert> = { updatedAt: new Date() }
+    if (data.action === "extend") {
+      // Encore actif, ou payé pendant le délai de 2 jours : on repart de l'échéance ; sinon d'aujourd'hui.
+      const base = org.paidUntil && daysBetween(org.paidUntil, today) <= GRACE_DAYS ? org.paidUntil : today
+      set = { ...set, paidUntil: addMonths(base, data.months), suspendedAt: null, lastReminder: null }
+    } else if (data.action === "set") set = { ...set, paidUntil: data.date, suspendedAt: null, lastReminder: null }
+    else if (data.action === "unlimited") set = { ...set, paidUntil: null, suspendedAt: null, lastReminder: null }
+    else if (data.action === "suspend") set = { ...set, suspendedAt: new Date() }
+    else set = { ...set, suspendedAt: null }
+    await db.update(organization).set(set).where(eq(organization.id, data.orgId))
     return { ok: true }
   })

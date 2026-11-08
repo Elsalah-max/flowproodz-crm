@@ -4,7 +4,10 @@ import { count, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { member, organization, user } from "@/db/schema"
-import { NOT_INVITED, auth, googleEnabled, isInvited, markInviteUsed, publicSignup } from "./auth"
+import { subscriptionOf } from "@/lib/subscription"
+import type { Subscription } from "@/lib/subscription"
+import { contactEmail } from "./platform-mail"
+import { NOT_INVITED, auth, claimInvite, googleEnabled, isInvited, publicSignup, sendWelcome } from "./auth"
 import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
 
 export type SessionInfo = {
@@ -16,6 +19,7 @@ export type SessionInfo = {
   organizationId: string
   organizationName: string
   currency: string
+  subscription: Subscription
 }
 
 async function loadSession(): Promise<SessionInfo | null> {
@@ -28,6 +32,8 @@ async function loadSession(): Promise<SessionInfo | null> {
       organizationId: member.organizationId,
       organizationName: organization.name,
       currency: organization.currency,
+      paidUntil: organization.paidUntil,
+      suspendedAt: organization.suspendedAt,
     })
     .from(member)
     .innerJoin(organization, eq(organization.id, member.organizationId))
@@ -44,13 +50,18 @@ async function loadSession(): Promise<SessionInfo | null> {
     organizationId: row.organizationId,
     organizationName: row.organizationName,
     currency: row.currency,
+    subscription: subscriptionOf(row),
   }
 }
+
+export const SUSPENDED = "Votre abonnement est suspendu. Contactez Flowproodz pour réactiver votre accès."
 
 /** Middleware : exige une session valide et injecte l'organisation dans le contexte. */
 export const authed = createMiddleware({ type: "function" }).server(async ({ next }) => {
   const session = await loadSession()
   if (!session) throw new Error("Session expirée, veuillez vous reconnecter.")
+  // Espace suspendu (abonnement non payé) : plus aucune action, sauf pour l'administrateur de la plateforme.
+  if (session.subscription.state === "suspended" && !session.platformAdmin) throw new Error(SUSPENDED)
   return next({ context: { session } })
 })
 
@@ -73,6 +84,9 @@ export const ownerOnly = createMiddleware({ type: "function" })
   })
 
 export const getSession = createServerFn({ method: "GET" }).handler(async () => loadSession())
+
+/** Contact Flowproodz affiché aux clients (page « accès suspendu »). */
+export const getSupportContact = createServerFn({ method: "GET" }).handler(async () => ({ email: contactEmail() }))
 
 export const getSignupStatus = createServerFn({ method: "GET" }).handler(async () => {
   const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(user)
@@ -141,6 +155,7 @@ export const register = createServerFn({ method: "POST" })
       body: { name: data.name, email: data.email, password: data.password },
     })
     const orgId = newId()
+    const paidUntil = await claimInvite(data.email)
     await db.transaction(async (tx) => {
       if (total === 0) await tx.update(user).set({ platformAdmin: true }).where(eq(user.id, created.user.id))
       await tx.insert(organization).values({
@@ -148,6 +163,7 @@ export const register = createServerFn({ method: "POST" })
         name: data.organizationName,
         slug: `${slugify(data.organizationName)}-${orgId.slice(0, 6)}`,
         currency: data.currency,
+        paidUntil,
       })
       await tx.insert(member).values({
         id: newId(),
@@ -156,6 +172,32 @@ export const register = createServerFn({ method: "POST" })
         role: "owner",
       })
     })
-    await markInviteUsed(data.email)
+    if (total > 0) await sendWelcome(data.email, data.name, paidUntil)
+    return { ok: true }
+  })
+
+// ---------- mot de passe oublié ----------
+const resetAttempts = new Map<string, number[]>()
+
+export const requestPasswordReset = createServerFn({ method: "POST" })
+  .validator(z.object({ email: z.string().trim().toLowerCase().email("E-mail invalide") }))
+  .handler(async ({ data }) => {
+    // 3 demandes par adresse et par heure ; la réponse est la même que le compte existe ou non.
+    const now = Date.now()
+    const recent = (resetAttempts.get(data.email) ?? []).filter((t) => now - t < 60 * 60 * 1000)
+    if (recent.length >= 3) throw new Error("Trop de demandes. Réessayez dans une heure.")
+    resetAttempts.set(data.email, [...recent, now])
+    await auth.api.requestPasswordReset({ body: { email: data.email, redirectTo: "/reset-password" } }).catch(() => undefined)
+    return { ok: true }
+  })
+
+export const resetPassword = createServerFn({ method: "POST" })
+  .validator(z.object({ token: z.string().min(1), password: z.string().min(8, "8 caractères minimum").max(128) }))
+  .handler(async ({ data }) => {
+    try {
+      await auth.api.resetPassword({ body: { newPassword: data.password, token: data.token } })
+    } catch {
+      throw new Error("Ce lien n'est plus valable. Demandez un nouveau lien.")
+    }
     return { ok: true }
   })

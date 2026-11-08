@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { createFileRoute, redirect } from "@tanstack/react-router"
-import { KeyRoundIcon, MailPlusIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CalendarClockIcon, KeyRoundIcon, MailPlusIcon, PlusIcon, SendIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import {
@@ -20,13 +20,16 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table"
-import { ConfirmDialog, EmptyState, Field, PageHeader, useAction } from "@/components/crm/kit"
+import { ConfirmDialog, EmptyState, Field, PageHeader, SelectNative, useAction } from "@/components/crm/kit"
+import { toast } from "@/components/toast"
 import { PasswordInput } from "@/components/crm/password-input"
 import { CurrencySelect } from "@/components/crm/currency-select"
 import { formatDate, formatDateTime } from "@/lib/format"
-import { addInvite, createClient, getAdminOverview, listInvites, removeInvite, resetClientPassword } from "@/server/admin"
+import { addInvite, createClient, getAdminOverview, listInvites, removeInvite, resendInvite, resetClientPassword, setSubscription } from "@/server/admin"
 import type { ClientRow, InviteRow } from "@/server/admin"
 import { useT } from "@/i18n"
+import { MONTH_CHOICES, subscriptionOf } from "@/lib/subscription"
+import type { Subscription } from "@/lib/subscription"
 
 export const Route = createFileRoute("/_app/admin")({
   beforeLoad: ({ context }) => {
@@ -51,10 +54,12 @@ function Stat({ label, value, testId }: { label: string; value: number; testId: 
 }
 
 function AdminPage() {
-  const { totals, clients, invites } = Route.useLoaderData()
+  const { totals, clients, invites, mailEnabled } = Route.useLoaderData()
+  const { session } = Route.useRouteContext()
   const t = useT()
   const [adding, setAdding] = useState(false)
   const [toReset, setToReset] = useState<ClientRow | null>(null)
+  const [toManage, setToManage] = useState<ClientRow | null>(null)
 
   return (
     <div className="grid gap-6">
@@ -75,7 +80,13 @@ function AdminPage() {
         <Stat testId="adm-month" label={t("adm.stat.month")} value={totals.month} />
       </div>
 
-      <Invites invites={invites} />
+      {!mailEnabled && (
+        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {t("adm.mail.off")}
+        </p>
+      )}
+
+      <Invites invites={invites} mailEnabled={mailEnabled} />
 
       {clients.length === 0 ? (
         <EmptyState title={t("adm.empty")} hint={t("adm.emptyHint")} />
@@ -91,8 +102,9 @@ function AdminPage() {
                 <TableHead className="hidden md:table-cell text-right">{t("adm.col.deals")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("adm.col.currency")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("adm.col.created")}</TableHead>
-                <TableHead>{t("adm.col.login")}</TableHead>
-                <TableHead className="w-12" />
+                <TableHead>{t("adm.col.sub")}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t("adm.col.login")}</TableHead>
+                <TableHead className="w-20" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -108,8 +120,16 @@ function AdminPage() {
                   <TableCell className="hidden md:table-cell text-right tabular-nums">{c.deals}</TableCell>
                   <TableCell className="hidden md:table-cell">{c.currency}</TableCell>
                   <TableCell className="hidden md:table-cell">{formatDate(c.createdAt)}</TableCell>
-                  <TableCell>{c.lastLogin ? formatDateTime(c.lastLogin) : t("adm.never")}</TableCell>
                   <TableCell>
+                    <SubBadge sub={subscriptionOf(c)} />
+                  </TableCell>
+                  <TableCell className="hidden lg:table-cell">{c.lastLogin ? formatDateTime(c.lastLogin) : t("adm.never")}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {c.id !== session.organizationId && (
+                      <Button variant="ghost" size="icon-sm" aria-label={t("adm.sub.manageAria", { name: c.name })} title={t("adm.sub.manage")} onClick={() => setToManage(c)}>
+                        <CalendarClockIcon />
+                      </Button>
+                    )}
                     {c.ownerId && (
                       <Button
                         variant="ghost"
@@ -130,18 +150,19 @@ function AdminPage() {
 
       <AddClientSheet open={adding} onOpenChange={setAdding} />
       <ResetSheet client={toReset} onClose={() => setToReset(null)} />
+      <SubscriptionSheet client={toManage} onClose={() => setToManage(null)} />
     </div>
   )
 }
 
 function AddClientSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const blank = { organizationName: "", ownerName: "", ownerEmail: "", password: "", currency: "TND" }
+  const blank = { organizationName: "", ownerName: "", ownerEmail: "", password: "", currency: "TND", months: "1" }
   const t = useT()
   const [form, setForm] = useState(blank)
   const { run, busy } = useAction()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const ok = await run(() => createClient({ data: { ...form, currency: form.currency as "TND" } }), t("adm.created"))
+    const ok = await run(() => createClient({ data: { ...form, currency: form.currency as "TND", months: Number(form.months) } }), t("adm.created"))
     if (ok) {
       setForm(blank)
       onOpenChange(false)
@@ -167,6 +188,9 @@ function AddClientSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (
             </Field>
             <Field label={t("adm.f.currency")} htmlFor="cl-currency">
               <CurrencySelect id="cl-currency" value={form.currency} onChange={(v) => setForm({ ...form, currency: v })} />
+            </Field>
+            <Field label={t("adm.f.months")} htmlFor="cl-months">
+              <SelectNative id="cl-months" value={form.months} onChange={(v) => setForm({ ...form, months: v })} options={monthOptions(t)} />
             </Field>
             <Field label={t("team.f.password")} htmlFor="cl-pass">
               <PasswordInput id="cl-pass" required minLength={8} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
@@ -222,16 +246,23 @@ function ResetSheet({ client, onClose }: { client: ClientRow | null; onClose: ()
 }
 
 /** E-mails autorisés : le client paie, on ajoute son e-mail, il crée lui-même son compte sur /signup. */
-function Invites({ invites }: { invites: InviteRow[] }) {
+function Invites({ invites, mailEnabled }: { invites: InviteRow[]; mailEnabled: boolean }) {
   const t = useT()
-  const [form, setForm] = useState({ email: "", note: "" })
+  const [form, setForm] = useState({ email: "", note: "", months: "1" })
   const [toRemove, setToRemove] = useState<InviteRow | null>(null)
   const { run, busy } = useAction()
   const signupUrl = typeof window !== "undefined" ? `${window.location.origin}/signup` : "/signup"
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const ok = await run(() => addInvite({ data: form }), t("adm.inv.added", { email: form.email.trim() }))
-    if (ok) setForm({ email: "", note: "" })
+    const email = form.email.trim()
+    let sent = false
+    const ok = await run(async () => {
+      sent = (await addInvite({ data: { email, note: form.note, months: Number(form.months) } })).emailSent
+    }, t(mailEnabled ? "adm.inv.addedMail" : "adm.inv.added", { email }))
+    if (ok) {
+      if (mailEnabled && !sent) toast.error(t("adm.inv.mailFailed"))
+      setForm({ email: "", note: "", months: "1" })
+    }
   }
   return (
     <section className="grid gap-3 rounded-xl border bg-card p-4" aria-labelledby="inv-title">
@@ -256,6 +287,7 @@ function Invites({ invites }: { invites: InviteRow[] }) {
           onChange={(e) => setForm({ ...form, note: e.target.value })}
           className="sm:max-w-xs"
         />
+        <SelectNative ariaLabel={t("adm.f.months")} value={form.months} onChange={(v) => setForm({ ...form, months: v })} options={monthOptions(t)} className="sm:w-36" />
         <Button type="submit" disabled={busy}>
           <MailPlusIcon /> {t("adm.inv.add")}
         </Button>
@@ -269,8 +301,9 @@ function Invites({ invites }: { invites: InviteRow[] }) {
               <TableHead>{t("adm.inv.email")}</TableHead>
               <TableHead className="hidden md:table-cell">{t("adm.inv.noteCol")}</TableHead>
               <TableHead>{t("adm.inv.status")}</TableHead>
+              <TableHead className="hidden md:table-cell">{t("adm.f.months")}</TableHead>
               <TableHead className="hidden md:table-cell">{t("adm.inv.addedOn")}</TableHead>
-              <TableHead className="w-12" />
+              <TableHead className="w-20" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -284,11 +317,28 @@ function Invites({ invites }: { invites: InviteRow[] }) {
                       {t("adm.inv.used", { date: formatDate(i.usedAt) })}
                     </span>
                   ) : (
-                    <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">{t("adm.inv.pending")}</span>
+                    <div className="grid gap-0.5">
+                      <span className="w-fit rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">{t("adm.inv.pending")}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {i.emailSentAt ? t("adm.inv.mailSent", { date: formatDateTime(i.emailSentAt) }) : t("adm.inv.mailNotSent")}
+                      </span>
+                    </div>
                   )}
                 </TableCell>
+                <TableCell className="hidden md:table-cell">{monthLabel(t, i.months)}</TableCell>
                 <TableCell className="hidden md:table-cell">{formatDate(i.createdAt)}</TableCell>
-                <TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {!i.usedAt && mailEnabled && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("adm.inv.resendAria", { email: i.email })}
+                      title={t("adm.inv.resend")}
+                      onClick={() => void run(() => resendInvite({ data: { email: i.email } }), t("adm.inv.resent", { email: i.email }))}
+                    >
+                      <SendIcon />
+                    </Button>
+                  )}
                   <Button variant="ghost" size="icon-sm" aria-label={t("adm.inv.removeAria", { email: i.email })} onClick={() => setToRemove(i)}>
                     <Trash2Icon />
                   </Button>
@@ -309,5 +359,94 @@ function Invites({ invites }: { invites: InviteRow[] }) {
         }}
       />
     </section>
+  )
+}
+
+type Translate = ReturnType<typeof useT>
+
+const monthLabel = (t: Translate, months: number) => (months === 0 ? t("adm.sub.unlimited") : t(months === 1 ? "adm.sub.month.one" : "adm.sub.month.other", { n: months }))
+const monthOptions = (t: Translate) => [...MONTH_CHOICES.map((m) => ({ value: String(m), label: monthLabel(t, m) })), { value: "0", label: t("adm.sub.unlimited") }]
+
+function SubBadge({ sub }: { sub: Subscription }) {
+  const t = useT()
+  const tone: Record<Subscription["state"], string> = {
+    unlimited: "bg-muted text-muted-foreground",
+    active: "bg-emerald-50 text-emerald-700",
+    expiring: "bg-amber-50 text-amber-700",
+    grace: "bg-orange-100 text-orange-800",
+    suspended: "bg-destructive/10 text-destructive",
+  }
+  const label =
+    sub.state === "unlimited"
+      ? t("adm.sub.unlimited")
+      : sub.state === "suspended"
+        ? t("adm.sub.suspended")
+        : sub.state === "grace"
+          ? t("adm.sub.grace", { date: formatDate(sub.cutoff) })
+          : t(sub.state === "expiring" ? "adm.sub.expiring" : "adm.sub.active", { date: formatDate(sub.paidUntil) })
+  return <span className={`inline-block rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ${tone[sub.state]}`}>{label}</span>
+}
+
+/** Prolonger après paiement, fixer une date, rendre illimité, suspendre ou réactiver. */
+function SubscriptionSheet({ client, onClose }: { client: ClientRow | null; onClose: () => void }) {
+  const t = useT()
+  const { run, busy } = useAction()
+  const [date, setDate] = useState("")
+  const sub = client ? subscriptionOf(client) : null
+  const act = async (data: Parameters<typeof setSubscription>[0]["data"], done: string) => {
+    if (await run(() => setSubscription({ data }), done)) onClose()
+  }
+  return (
+    <Sheet open={client !== null} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent>
+        <SheetHeader>
+          <SheetTitle>{t("adm.sub.title", { name: client?.name ?? "" })}</SheetTitle>
+          <SheetDescription>{t("adm.sub.hint")}</SheetDescription>
+        </SheetHeader>
+        {client && sub && (
+          <div className="grid content-start gap-5 overflow-y-auto px-4">
+            <div className="flex items-center gap-2 text-sm">
+              {t("adm.sub.now")} <SubBadge sub={sub} />
+            </div>
+            <div className="grid gap-2">
+              <p className="text-sm font-medium">{t("adm.sub.extend")}</p>
+              <div className="flex flex-wrap gap-2">
+                {MONTH_CHOICES.map((m) => (
+                  <Button key={m} variant="outline" size="sm" disabled={busy} onClick={() => void act({ orgId: client.id, action: "extend", months: m }, t("adm.sub.extended"))}>
+                    + {monthLabel(t, m)}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <label htmlFor="sub-date" className="text-sm font-medium">{t("adm.sub.setDate")}</label>
+              <div className="flex gap-2">
+                <Input id="sub-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                <Button variant="outline" disabled={busy || !date} onClick={() => void act({ orgId: client.id, action: "set", date }, t("adm.sub.saved"))}>
+                  {t("common.save")}
+                </Button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 border-t pt-4">
+              {sub.state !== "unlimited" && (
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => void act({ orgId: client.id, action: "unlimited" }, t("adm.sub.saved"))}>
+                  {t("adm.sub.makeUnlimited")}
+                </Button>
+              )}
+              {client.suspendedAt ? (
+                <Button size="sm" disabled={busy} onClick={() => void act({ orgId: client.id, action: "reactivate" }, t("adm.sub.reactivated"))}>
+                  {t("adm.sub.reactivate")}
+                </Button>
+              ) : (
+                <Button variant="destructive" size="sm" disabled={busy} onClick={() => void act({ orgId: client.id, action: "suspend" }, t("adm.sub.suspendedDone"))}>
+                  {t("adm.sub.suspendNow")}
+                </Button>
+              )}
+            </div>
+            {sub.state === "suspended" && !client.suspendedAt && <p className="text-xs text-muted-foreground">{t("adm.sub.autoHint")}</p>}
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
   )
 }

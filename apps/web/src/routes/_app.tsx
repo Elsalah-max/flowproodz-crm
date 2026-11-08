@@ -1,10 +1,12 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router"
+import { AlertTriangleIcon } from "lucide-react"
 
 import { RouteError, RoutePending } from "@/components/crm/kit"
 import { AppHeader } from "@/components/app-header"
 import { AppSidebar } from "@/components/app-sidebar"
 import { SidebarInset, SidebarProvider } from "@workspace/ui/components/sidebar"
-import { setFormatCurrency } from "@/lib/format"
+import { formatDate, setFormatCurrency } from "@/lib/format"
+import { useT } from "@/i18n"
 import { getSession } from "@/server/session"
 
 export const Route = createFileRoute("/_app")({
@@ -13,6 +15,7 @@ export const Route = createFileRoute("/_app")({
   beforeLoad: async () => {
     const session = await getSession()
     if (!session) throw redirect({ to: "/login" })
+    if (session.subscription.state === "suspended" && !session.platformAdmin) throw redirect({ to: "/suspendu" })
     setFormatCurrency(session.currency)
     return { session }
   },
@@ -27,11 +30,31 @@ function AppLayout() {
       <AppSidebar />
       <SidebarInset className="overflow-hidden">
         <AppHeader />
+        <SubscriptionBanner />
         {/* min-w-0 sur les enfants des grilles : un tableau large défile dans sa carte au lieu d'élargir la page. */}
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 [&_.grid>*]:min-w-0">
           <Outlet />
         </main>
       </SidebarInset>
     </SidebarProvider>
+  )
+}
+
+/** Fin d'abonnement proche (3 jours) ou dépassée (délai de 2 jours avant la coupure). */
+function SubscriptionBanner() {
+  const t = useT()
+  const { session } = Route.useRouteContext()
+  const sub = session.subscription
+  if (session.platformAdmin || !sub.paidUntil || !sub.cutoff) return null
+  if (sub.state !== "expiring" && sub.state !== "grace") return null
+  const grace = sub.state === "grace"
+  return (
+    <div
+      role="status"
+      className={`flex items-start gap-2 border-b px-4 py-2 text-sm ${grace ? "bg-destructive/10 text-destructive" : "bg-amber-50 text-amber-800"}`}
+    >
+      <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
+      <span>{grace ? t("sub.banner.grace", { date: formatDate(sub.cutoff) }) : t("sub.banner.expiring", { date: formatDate(sub.paidUntil) })}</span>
+    </div>
   )
 }

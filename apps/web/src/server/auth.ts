@@ -5,6 +5,8 @@ import { tanstackStartCookies } from "better-auth/tanstack-start"
 import { and, count, eq, isNull } from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
+import { addMonths, todayTunis } from "@/lib/subscription"
+import { resetMail, sendPlatformMail, welcomeMail } from "./platform-mail"
 import { DEFAULT_CURRENCY, newId, slugify } from "./util"
 
 const secret = process.env.BETTER_AUTH_SECRET
@@ -24,8 +26,18 @@ export async function isInvited(email: string) {
   return !!row
 }
 
-export const markInviteUsed = (email: string) =>
-  db.update(schema.signupInvite).set({ usedAt: new Date() }).where(eq(schema.signupInvite.email, email.trim().toLowerCase()))
+/** Marque l'invitation comme utilisée et renvoie la fin d'abonnement qu'elle donne (null : illimité ou sans invitation). */
+export async function claimInvite(email: string): Promise<string | null> {
+  const [row] = await db
+    .update(schema.signupInvite)
+    .set({ usedAt: new Date() })
+    .where(and(eq(schema.signupInvite.email, email.trim().toLowerCase()), isNull(schema.signupInvite.usedAt)))
+    .returning({ months: schema.signupInvite.months })
+  return row && row.months > 0 ? addMonths(todayTunis(), row.months) : null
+}
+
+/** E-mail de bienvenue après l'inscription d'un client (sans effet si l'envoi n'est pas configuré). */
+export const sendWelcome = (email: string, name: string, paidUntil: string | null) => sendPlatformMail({ to: email, ...welcomeMail(name, paidUntil) })
 
 export const NOT_INVITED = "Cet e-mail n'est pas autorisé à créer un compte. Contactez Flowproodz pour obtenir un accès."
 
@@ -44,6 +56,12 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 8,
     autoSignIn: true,
+    // Mot de passe oublié : lien valable 1 heure, les autres connexions sont fermées après le changement.
+    resetPasswordTokenExpiresIn: 60 * 60,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, url }) => {
+      await sendPlatformMail({ to: user.email, ...resetMail(url) })
+    },
   },
   socialProviders: googleEnabled()
     ? { google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! } }
@@ -63,12 +81,13 @@ export const auth = betterAuth({
           const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(schema.user)
           const orgId = newId()
           const orgName = created.name?.trim() || created.email.split("@")[0] || "Mon entreprise"
-          await markInviteUsed(created.email)
+          const paidUntil = await claimInvite(created.email)
           await db.transaction(async (tx) => {
             if (total === 1) await tx.update(schema.user).set({ platformAdmin: true }).where(eq(schema.user.id, created.id))
-            await tx.insert(schema.organization).values({ id: orgId, name: orgName, slug: `${slugify(orgName)}-${orgId.slice(0, 6)}`, currency: DEFAULT_CURRENCY })
+            await tx.insert(schema.organization).values({ id: orgId, name: orgName, slug: `${slugify(orgName)}-${orgId.slice(0, 6)}`, currency: DEFAULT_CURRENCY, paidUntil })
             await tx.insert(schema.member).values({ id: newId(), organizationId: orgId, userId: created.id, role: "owner" })
           })
+          if (total > 1) await sendWelcome(created.email, created.name, paidUntil)
         },
       },
     },

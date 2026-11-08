@@ -11,9 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as SuspenduRouteImport } from './routes/suspendu'
 import { Route as AppActivitiesRouteImport } from './routes/_app.activities'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
 import { Route as AppCalendarRouteImport } from './routes/_app.calendar'
@@ -39,6 +42,7 @@ import { Route as AppDealsIndexRouteImport } from './routes/_app.deals.index'
 import { Route as AppLeadsIndexRouteImport } from './routes/_app.leads.index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$token'
+import { Route as ApiCronSubscriptionsRouteImport } from './routes/api.cron.subscriptions'
 import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
 import { Route as ApiV1SplatRouteImport } from './routes/api.v1.$'
 import { Route as AppBillingEditInvoiceIdRouteImport } from './routes/_app.billing.edit.$invoiceId'
@@ -56,6 +60,11 @@ const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HealthzRoute = HealthzRouteImport.update({
   id: '/healthz',
   path: '/healthz',
@@ -66,9 +75,19 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuspenduRoute = SuspenduRouteImport.update({
+  id: '/suspendu',
+  path: '/suspendu',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppActivitiesRoute = AppActivitiesRouteImport.update({
@@ -196,6 +215,11 @@ const ApiCalendarTokenRoute = ApiCalendarTokenRouteImport.update({
   path: '/api/calendar/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronSubscriptionsRoute = ApiCronSubscriptionsRouteImport.update({
+  id: '/api/cron/subscriptions',
+  path: '/api/cron/subscriptions',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiLeadTokenRoute = ApiLeadTokenRouteImport.update({
   id: '/api/lead/$token',
   path: '/api/lead/$token',
@@ -238,9 +262,12 @@ const ApiIntegrationsMetaStartRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suspendu': typeof SuspenduRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
   '/calendar': typeof AppCalendarRoute
@@ -261,6 +288,7 @@ export interface FileRoutesByFullPath {
   '/contacts/$contactId': typeof AppContactsContactIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
+  '/api/cron/subscriptions': typeof ApiCronSubscriptionsRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/': typeof AppBillingIndexRoute
@@ -276,9 +304,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suspendu': typeof SuspenduRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
   '/calendar': typeof AppCalendarRoute
@@ -299,6 +330,7 @@ export interface FileRoutesByTo {
   '/contacts/$contactId': typeof AppContactsContactIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
+  '/api/cron/subscriptions': typeof ApiCronSubscriptionsRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing': typeof AppBillingIndexRoute
@@ -316,9 +348,12 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/forgot-password': typeof ForgotPasswordRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suspendu': typeof SuspenduRoute
   '/_app/activities': typeof AppActivitiesRoute
   '/_app/admin': typeof AppAdminRoute
   '/_app/calendar': typeof AppCalendarRoute
@@ -339,6 +374,7 @@ export interface FileRoutesById {
   '/_app/contacts/$contactId': typeof AppContactsContactIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
+  '/api/cron/subscriptions': typeof ApiCronSubscriptionsRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/billing/': typeof AppBillingIndexRoute
@@ -356,9 +392,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/forgot-password'
     | '/healthz'
     | '/login'
+    | '/reset-password'
     | '/signup'
+    | '/suspendu'
     | '/activities'
     | '/admin'
     | '/calendar'
@@ -379,6 +418,7 @@ export interface FileRouteTypes {
     | '/contacts/$contactId'
     | '/api/auth/$'
     | '/api/calendar/$token'
+    | '/api/cron/subscriptions'
     | '/api/lead/$token'
     | '/api/v1/$'
     | '/billing/'
@@ -394,9 +434,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/forgot-password'
     | '/healthz'
     | '/login'
+    | '/reset-password'
     | '/signup'
+    | '/suspendu'
     | '/activities'
     | '/admin'
     | '/calendar'
@@ -417,6 +460,7 @@ export interface FileRouteTypes {
     | '/contacts/$contactId'
     | '/api/auth/$'
     | '/api/calendar/$token'
+    | '/api/cron/subscriptions'
     | '/api/lead/$token'
     | '/api/v1/$'
     | '/billing'
@@ -433,9 +477,12 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_app'
+    | '/forgot-password'
     | '/healthz'
     | '/login'
+    | '/reset-password'
     | '/signup'
+    | '/suspendu'
     | '/_app/activities'
     | '/_app/admin'
     | '/_app/calendar'
@@ -456,6 +503,7 @@ export interface FileRouteTypes {
     | '/_app/contacts/$contactId'
     | '/api/auth/$'
     | '/api/calendar/$token'
+    | '/api/cron/subscriptions'
     | '/api/lead/$token'
     | '/api/v1/$'
     | '/_app/billing/'
@@ -473,13 +521,17 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
   HealthzRoute: typeof HealthzRoute
   LoginRoute: typeof LoginRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  SuspenduRoute: typeof SuspenduRoute
   DocsApiRoute: typeof DocsApiRoute
   ITokenRoute: typeof ITokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCalendarTokenRoute: typeof ApiCalendarTokenRoute
+  ApiCronSubscriptionsRoute: typeof ApiCronSubscriptionsRoute
   ApiLeadTokenRoute: typeof ApiLeadTokenRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiIntegrationsGmailCallbackRoute: typeof ApiIntegrationsGmailCallbackRoute
@@ -504,6 +556,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/healthz': {
       id: '/healthz'
       path: '/healthz'
@@ -518,11 +577,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup': {
       id: '/signup'
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/suspendu': {
+      id: '/suspendu'
+      path: '/suspendu'
+      fullPath: '/suspendu'
+      preLoaderRoute: typeof SuspenduRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/activities': {
@@ -700,6 +773,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCalendarTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/subscriptions': {
+      id: '/api/cron/subscriptions'
+      path: '/api/cron/subscriptions'
+      fullPath: '/api/cron/subscriptions'
+      preLoaderRoute: typeof ApiCronSubscriptionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/lead/$token': {
       id: '/api/lead/$token'
       path: '/api/lead/$token'
@@ -807,13 +887,17 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  ForgotPasswordRoute: ForgotPasswordRoute,
   HealthzRoute: HealthzRoute,
   LoginRoute: LoginRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  SuspenduRoute: SuspenduRoute,
   DocsApiRoute: DocsApiRoute,
   ITokenRoute: ITokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCalendarTokenRoute: ApiCalendarTokenRoute,
+  ApiCronSubscriptionsRoute: ApiCronSubscriptionsRoute,
   ApiLeadTokenRoute: ApiLeadTokenRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiIntegrationsGmailCallbackRoute: ApiIntegrationsGmailCallbackRoute,

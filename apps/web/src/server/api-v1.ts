@@ -5,6 +5,7 @@ import { db } from "@/db"
 import { activity, apiRequestLog, company, contact, conversation, deal, integrationApiKey, invoice, invoiceItem, invoicePayment, message, organization } from "@/db/schema"
 import { API_RATE_LIMIT_PER_MINUTE } from "@/lib/api-spec"
 import { countryFromPhone, isCountryCode } from "@/lib/countries"
+import { subscriptionOf } from "@/lib/subscription"
 import { PAYMENT_METHODS, currencyDecimals, deriveStatus, roundTo } from "@/lib/invoice-math"
 import { ACTIVITY_TYPES } from "./activities"
 import { deliverInvoiceEmail, paidByInvoice, recordPayment } from "./billing-core"
@@ -627,7 +628,12 @@ export async function handleApi(request: Request, path: string): Promise<Respons
     if (!route) throw pathExists ? fail(405, "method_not_allowed", "Méthode non autorisée pour cette adresse.") : fail(404, "not_found", "Adresse inconnue : consultez /api/v1/openapi.json.")
     if (!key.scopes.includes(route.scope) && !(route.scope === "read" && key.scopes.includes("write"))) throw fail(403, "forbidden", "Cette clé est en lecture seule : créez une clé « lecture et écriture » pour modifier des données.")
     void db.update(integrationApiKey).set({ lastUsedAt: new Date() }).where(eq(integrationApiKey.id, row.id)).catch(() => {})
-    const [org] = await db.select({ currency: organization.currency }).from(organization).where(eq(organization.id, row.organizationId)).limit(1)
+    const [org] = await db
+      .select({ currency: organization.currency, paidUntil: organization.paidUntil, suspendedAt: organization.suspendedAt })
+      .from(organization)
+      .where(eq(organization.id, row.organizationId))
+      .limit(1)
+    if (org && subscriptionOf(org).state === "suspended") throw fail(403, "subscription_suspended", "Abonnement suspendu : contactez Flowproodz pour réactiver l'accès.")
     const res = await route.handler({ orgId: row.organizationId, keyId: row.id, keyName: row.name, scopes: key.scopes, url, request, currency: org?.currency ?? "TND" }, params)
     status = res.status
     return res

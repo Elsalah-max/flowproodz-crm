@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
-import { useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Analytics } from "@/components/analytics"
@@ -107,6 +107,11 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
             onChange={set("password")}
           />
         </Field>
+        {mode === "login" && (
+          <Link to="/forgot-password" className="-mt-2 justify-self-end text-xs text-muted-foreground underline-offset-4 hover:underline">
+            {t("login.forgot")}
+          </Link>
+        )}
 
         {mode === "register" && (
           <Field label={t("settings.currency")} htmlFor="currency">

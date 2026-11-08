@@ -61,6 +61,11 @@ export const organization = pgTable("organization", {
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
   currency: text("currency").notNull().default("TND"),
+  /** Fin de l'abonnement (AAAA-MM-JJ) ; vide = illimité. Accès coupé 2 jours après. */
+  paidUntil: date("paid_until", { mode: "string" }),
+  suspendedAt: timestamp("suspended_at"),
+  /** Dernier e-mail d'abonnement envoyé, sous la forme « AAAA-MM-JJ:étape ». */
+  lastReminder: text("last_reminder"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -391,6 +396,9 @@ export const apiRequestLog = pgTable("api_request_log", {
 export const signupInvite = pgTable("signup_invite", {
   email: text("email").primaryKey(),
   note: text("note"),
+  /** Durée offerte à l'inscription, en mois (0 = illimité). */
+  months: integer("months").notNull().default(1),
+  emailSentAt: timestamp("email_sent_at"),
   createdAt: createdAt(),
   usedAt: timestamp("used_at"),
 })
