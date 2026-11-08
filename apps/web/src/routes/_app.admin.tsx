@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
-import type { FormEvent } from "react"
-import { createFileRoute, redirect } from "@tanstack/react-router"
-import { CalendarClockIcon, KeyRoundIcon, MailPlusIcon, PlusIcon, SendIcon, Trash2Icon } from "lucide-react"
+import type { FormEvent, ReactNode } from "react"
+import { Link, createFileRoute, redirect } from "@tanstack/react-router"
+import { CalendarClockIcon, FileTextIcon, KeyRoundIcon, MailPlusIcon, PlusIcon, SendIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import {
@@ -24,11 +24,13 @@ import { ConfirmDialog, EmptyState, Field, PageHeader, SelectNative, useAction }
 import { toast } from "@/components/toast"
 import { PasswordInput } from "@/components/crm/password-input"
 import { CurrencySelect } from "@/components/crm/currency-select"
-import { formatDate, formatDateTime } from "@/lib/format"
-import { addInvite, createClient, getAdminOverview, listInvites, removeInvite, resendInvite, resetClientPassword, setSubscription } from "@/server/admin"
-import type { ClientRow, InviteRow } from "@/server/admin"
+import { formatDate, formatDateTime, formatMoneyExact } from "@/lib/format"
+import { PAYMENT_METHODS, computeTotals, currencyDecimals } from "@/lib/invoice-math"
+import type { TKey } from "@/i18n"
+import { addInvite, createClient, getAdminOverview, listInvites, recordSubscriptionPayment, removeInvite, resendInvite, resetClientPassword, setSubscription } from "@/server/admin"
+import type { ClientRow, InviteRow, RevenueOverview } from "@/server/admin"
 import { useT } from "@/i18n"
-import { MONTH_CHOICES, PLANS, subscriptionOf } from "@/lib/subscription"
+import { MONTH_CHOICES, PLANS, subscriptionOf, todayTunis } from "@/lib/subscription"
 import type { Subscription } from "@/lib/subscription"
 
 export const Route = createFileRoute("/_app/admin")({
@@ -42,19 +44,20 @@ export const Route = createFileRoute("/_app/admin")({
   component: AdminPage,
 })
 
-function Stat({ label, value, testId }: { label: string; value: number; testId: string }) {
+function Stat({ label, value, testId, hint }: { label: string; value: ReactNode; testId: string; hint?: string }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
+    <div className="min-w-0 rounded-xl border bg-card p-4">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums" data-testid={testId}>
+      <p className="mt-1 truncate text-2xl font-semibold tabular-nums" data-testid={testId}>
         {value}
       </p>
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }
 
 function AdminPage() {
-  const { totals, clients, invites, mailEnabled } = Route.useLoaderData()
+  const { totals, clients, invites, mailEnabled, revenue } = Route.useLoaderData()
   const { session } = Route.useRouteContext()
   const t = useT()
   const [adding, setAdding] = useState(false)
@@ -72,6 +75,8 @@ function AdminPage() {
           </Button>
         }
       />
+
+      <Revenue revenue={revenue} onOpen={(id) => setToManage(clients.find((c) => c.id === id) ?? null)} />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat testId="adm-clients" label={t("adm.stat.clients")} value={totals.organizations} />
@@ -154,7 +159,7 @@ function AdminPage() {
 
       <AddClientSheet open={adding} onOpenChange={setAdding} />
       <ResetSheet client={toReset} onClose={() => setToReset(null)} />
-      <SubscriptionSheet client={toManage} onClose={() => setToManage(null)} />
+      <SubscriptionSheet client={toManage} onClose={() => setToManage(null)} revenue={revenue} mailEnabled={mailEnabled} />
     </div>
   )
 }
@@ -398,7 +403,7 @@ function SubBadge({ sub }: { sub: Subscription }) {
 }
 
 /** Prolonger après paiement, fixer une date, rendre illimité, suspendre ou réactiver. */
-function SubscriptionSheet({ client, onClose }: { client: ClientRow | null; onClose: () => void }) {
+function SubscriptionSheet({ client, onClose, revenue, mailEnabled }: { client: ClientRow | null; onClose: () => void; revenue: RevenueOverview; mailEnabled: boolean }) {
   const t = useT()
   const { run, busy } = useAction()
   const [date, setDate] = useState("")
@@ -420,12 +425,13 @@ function SubscriptionSheet({ client, onClose }: { client: ClientRow | null; onCl
           <SheetDescription>{t("adm.sub.hint")}</SheetDescription>
         </SheetHeader>
         {client && sub && (
-          <div className="grid content-start gap-5 overflow-y-auto px-4">
-            <div className="flex items-center gap-2 text-sm">
+          <div className="grid min-w-0 content-start gap-5 overflow-y-auto px-4">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               {t("adm.sub.now")} <SubBadge sub={sub} />
             </div>
             {sub.cutoff && sub.state !== "suspended" && <p className="-mt-3 text-xs text-muted-foreground">{t("adm.sub.cutoffOn", { date: formatDate(sub.cutoff) })}</p>}
-            <div className="grid gap-2">
+            <PaymentForm client={client} revenue={revenue} mailEnabled={mailEnabled} onDone={onClose} />
+            <div className="grid gap-2 border-t pt-4">
               <p className="text-sm font-medium">{t("adm.sub.extend")}</p>
               <div className="flex flex-wrap gap-2">
                 {MONTH_CHOICES.map((m) => (
@@ -437,8 +443,8 @@ function SubscriptionSheet({ client, onClose }: { client: ClientRow | null; onCl
             </div>
             <div className="grid gap-2">
               <label htmlFor="sub-date" className="text-sm font-medium">{t("adm.sub.setDate")}</label>
-              <div className="flex gap-2">
-                <Input id="sub-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <div className="flex min-w-0 gap-2">
+                <Input id="sub-date" className="min-w-0" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
                 <Button variant="outline" disabled={busy || !date} onClick={() => void act({ orgId: client.id, action: "set", date }, t("adm.sub.saved"))}>
                   {t("common.save")}
                 </Button>
@@ -446,7 +452,7 @@ function SubscriptionSheet({ client, onClose }: { client: ClientRow | null; onCl
             </div>
             <div className="grid gap-2 border-t pt-4">
               <p className="text-sm font-medium">{t("adm.sub.rulesTitle")}</p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 <Field label={t("adm.sub.reminderDays")} htmlFor="sub-remind">
                   <Input id="sub-remind" type="number" min={0} max={60} value={rules.reminderDays} onChange={(e) => setRules({ ...rules, reminderDays: e.target.value })} />
                 </Field>
@@ -475,6 +481,7 @@ function SubscriptionSheet({ client, onClose }: { client: ClientRow | null; onCl
                 ))}
               </div>
             </div>
+            <PricingForm client={client} onDone={onClose} />
             <div className="flex flex-wrap gap-2 border-t pt-4">
               {sub.state !== "unlimited" && (
                 <Button variant="outline" size="sm" disabled={busy} onClick={() => void act({ orgId: client.id, action: "unlimited" }, t("adm.sub.saved"))}>
@@ -508,5 +515,241 @@ function PlanBadge({ plan }: { plan: string }) {
     <span className={`inline-block rounded-md px-2 py-0.5 text-xs font-medium ${ia ? "bg-blue-50 text-blue-700" : "bg-muted text-muted-foreground"}`}>
       {t(ia ? "adm.plan.ia" : "adm.plan.essentiel")}
     </span>
+  )
+}
+
+const money = (v: number, cur: string) => formatMoneyExact(v, cur)
+const monthName = (m: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(undefined, { month: "short" })
+
+/** Vos chiffres de vendeur : encaissements, revenu annuel prévu, packs, échéances et clients coupés. */
+function Revenue({ revenue: r, onOpen }: { revenue: RevenueOverview; onOpen: (orgId: string) => void }) {
+  const t = useT()
+  const max = Math.max(1, ...r.byMonth.map((m) => m.amount))
+  const year = todayTunis().slice(0, 4)
+  return (
+    <section className="grid gap-3" aria-labelledby="rev-title">
+      <h2 id="rev-title" className="sr-only">{t("adm.rev.title")}</h2>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat testId="rev-year" label={t("adm.rev.year", { year })} value={money(r.year, r.currency)} hint={t("adm.rev.ttc")} />
+        <Stat testId="rev-month" label={t("adm.rev.month")} value={money(r.month, r.currency)} hint={t("adm.rev.ttc")} />
+        <Stat
+          testId="rev-annual"
+          label={t("adm.rev.annual")}
+          value={money(r.annual, r.currency)}
+          hint={r.withoutPrice ? t("adm.rev.noPrice", { n: r.withoutPrice }) : t("adm.rev.ht")}
+        />
+        <Stat
+          testId="rev-plans"
+          label={t("adm.rev.plans")}
+          value={`${r.plans.essentiel} · ${r.plans.ia}`}
+          hint={t("adm.rev.plansHint", { e: r.plans.essentiel, ia: r.plans.ia })}
+        />
+      </div>
+      <div className="grid gap-3 lg:grid-cols-3">
+        <div className="rounded-xl border bg-card p-4">
+          <p className="text-sm font-medium">{t("adm.rev.chart")}</p>
+          <div className="mt-3 flex h-28 items-end gap-1" role="img" aria-label={t("adm.rev.chart")}>
+            {r.byMonth.map((m) => (
+              <div key={m.month} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${m.month} : ${money(m.amount, r.currency)}`}>
+                <div className="w-full rounded-t bg-primary/80" style={{ height: `${Math.max(m.amount ? 4 : 1, (m.amount / max) * 96)}px`, opacity: m.amount ? 1 : 0.25 }} />
+                <span className="text-[10px] text-muted-foreground">{monthName(m.month)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="rounded-xl border bg-card p-4" data-testid="rev-upcoming">
+          <p className="text-sm font-medium">{t("adm.rev.upcoming")}</p>
+          {r.upcoming.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">{t("adm.rev.none")}</p>
+          ) : (
+            <ul className="mt-2 grid gap-1.5 text-sm">
+              {r.upcoming.slice(0, 6).map((u) => (
+                <li key={u.id} className="flex items-center justify-between gap-2">
+                  <button type="button" className="truncate text-left font-medium hover:underline" onClick={() => onOpen(u.id)}>
+                    {u.name}
+                  </button>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {formatDate(u.paidUntil)}
+                    {u.price !== null ? ` · ${money(u.price, r.currency)}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {r.suspended.length > 0 && (
+            <div className="mt-3 border-t pt-3" data-testid="rev-suspended">
+              <p className="text-sm font-medium text-destructive">{t("adm.rev.suspended", { n: r.suspended.length })}</p>
+              <ul className="mt-1 grid gap-1 text-sm">
+                {r.suspended.slice(0, 5).map((s) => (
+                  <li key={s.id} className="flex items-center justify-between gap-2">
+                    <button type="button" className="truncate text-left hover:underline" onClick={() => onOpen(s.id)}>
+                      {s.name}
+                    </button>
+                    {s.ownerEmail && (
+                      <a className="shrink-0 text-xs text-primary hover:underline" href={`mailto:${s.ownerEmail}`}>
+                        {t("adm.rev.write")}
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+        <div className="rounded-xl border bg-card p-4" data-testid="rev-payments">
+          <p className="text-sm font-medium">{t("adm.rev.payments")}</p>
+          {r.payments.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">{t("adm.rev.noPayments")}</p>
+          ) : (
+            <ul className="mt-2 grid gap-1.5 text-sm">
+              {r.payments.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate">
+                    <span className="font-medium">{p.orgName}</span>
+                    <span className="text-xs text-muted-foreground"> · {formatDate(p.paidAt)}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
+                    {money(p.amount, r.currency)}
+                    {p.invoiceId && (
+                      <Link to="/billing/$invoiceId" params={{ invoiceId: p.invoiceId }} className="text-primary" aria-label={t("adm.rev.invoiceAria", { n: p.invoiceNumber ?? "" })} title={p.invoiceNumber ?? ""}>
+                        <FileTextIcon className="size-3.5" />
+                      </Link>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** Paiement reçu : prolonge, crée la facture acquittée dans votre facturation et l'envoie au client. */
+function PaymentForm({ client, revenue, mailEnabled, onDone }: { client: ClientRow; revenue: RevenueOverview; mailEnabled: boolean; onDone: () => void }) {
+  const t = useT()
+  const { run, busy } = useAction()
+  const blank = () => ({
+    amount: client.price !== null ? String(client.price) : "",
+    months: String((MONTH_CHOICES as readonly number[]).includes(client.billingMonths) ? client.billingMonths : 12),
+    paidAt: todayTunis(),
+    method: "virement",
+    invoice: true,
+    email: mailEnabled && !!client.ownerEmail,
+  })
+  const [f, setF] = useState(blank)
+  useEffect(() => setF(blank()), [client.id])
+  const amount = Number(f.amount.replace(",", "."))
+  const valid = f.amount.trim() !== "" && Number.isFinite(amount) && amount >= 0
+  const totals = valid && f.invoice ? computeTotals([{ quantity: 1, unitPrice: amount, taxRate: revenue.taxRate }], revenue.stamp, currencyDecimals(revenue.currency)) : null
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    let res: Awaited<ReturnType<typeof recordSubscriptionPayment>> | null = null
+    const ok = await run(async () => {
+      res = await recordSubscriptionPayment({
+        data: { orgId: client.id, amount, months: Number(f.months), paidAt: f.paidAt, method: f.method as "virement", invoice: f.invoice, email: f.invoice && f.email },
+      })
+    })
+    if (!ok || !res) return
+    const r: Awaited<ReturnType<typeof recordSubscriptionPayment>> = res
+    const until = formatDate(r.paidUntil)
+    if (r.invoiceNumber && r.emailSent) toast.ok(t("adm.pay.doneSent", { n: r.invoiceNumber, email: r.ownerEmail ?? "", date: until }))
+    else if (r.invoiceNumber) {
+      toast.ok(t("adm.pay.doneInvoice", { n: r.invoiceNumber, date: until }))
+      if (f.email) toast.error(t("adm.pay.mailFailed"))
+    } else toast.ok(t("adm.pay.done", { date: until }))
+    onDone()
+  }
+  return (
+    <form onSubmit={submit} className="grid min-w-0 gap-3 rounded-lg border bg-muted/30 p-3" aria-labelledby="pay-title">
+      <p id="pay-title" className="text-sm font-medium">{t("adm.pay.title")}</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Field label={t("adm.pay.amount", { cur: revenue.currency })} htmlFor="pay-amount">
+          <Input id="pay-amount" inputMode="decimal" required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
+        </Field>
+        <Field label={t("adm.pay.months")} htmlFor="pay-months">
+          <SelectNative id="pay-months" value={f.months} onChange={(v) => setF({ ...f, months: v })} options={MONTH_CHOICES.map((m) => ({ value: String(m), label: monthLabel(t, m) }))} />
+        </Field>
+        <Field label={t("adm.pay.date")} htmlFor="pay-date">
+          <Input id="pay-date" type="date" required value={f.paidAt} onChange={(e) => setF({ ...f, paidAt: e.target.value })} />
+        </Field>
+        <Field label={t("adm.pay.method")} htmlFor="pay-method">
+          <SelectNative id="pay-method" value={f.method} onChange={(v) => setF({ ...f, method: v })} options={PAYMENT_METHODS.map((x) => ({ value: x, label: t(`bill.pay.method.${x}` as TKey) }))} />
+        </Field>
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="size-4 accent-primary" checked={f.invoice} onChange={(e) => setF({ ...f, invoice: e.target.checked })} />
+        {t("adm.pay.invoice")}
+      </label>
+      <label className={`flex items-center gap-2 text-sm ${!f.invoice || !mailEnabled || !client.ownerEmail ? "opacity-50" : ""}`}>
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          disabled={!f.invoice || !mailEnabled || !client.ownerEmail}
+          checked={f.invoice && f.email}
+          onChange={(e) => setF({ ...f, email: e.target.checked })}
+        />
+        <span className="min-w-0 [overflow-wrap:anywhere]">{t("adm.pay.email", { email: client.ownerEmail ?? "—" })}</span>
+      </label>
+      {totals && (
+        <p className="text-xs text-muted-foreground" data-testid="pay-total">
+          {t("adm.pay.total", { ht: money(totals.subtotal, revenue.currency), tva: money(totals.taxTotal, revenue.currency), stamp: money(totals.stamp, revenue.currency), ttc: money(totals.total, revenue.currency) })}
+        </p>
+      )}
+      <Button type="submit" size="sm" className="w-fit" disabled={busy || !valid}>
+        {t("adm.pay.submit")}
+      </Button>
+    </form>
+  )
+}
+
+/** Prix de l'abonnement et coordonnées imprimées sur la facture du client. */
+function PricingForm({ client, onDone }: { client: ClientRow; onDone: () => void }) {
+  const t = useT()
+  const { run, busy } = useAction()
+  const blank = () => ({
+    price: client.price !== null ? String(client.price) : "",
+    billingMonths: String(client.billingMonths),
+    billingTaxId: client.billingTaxId ?? "",
+    billingAddress: client.billingAddress ?? "",
+  })
+  const [f, setF] = useState(blank)
+  useEffect(() => setF(blank()), [client.id])
+  const price = f.price.trim() === "" ? null : Number(f.price.replace(",", "."))
+  const valid = price === null || (Number.isFinite(price) && price >= 0)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const ok = await run(
+      () =>
+        setSubscription({
+          data: { orgId: client.id, action: "pricing", price, billingMonths: Number(f.billingMonths), billingTaxId: f.billingTaxId.trim() || null, billingAddress: f.billingAddress.trim() || null },
+        }),
+      t("adm.price.saved"),
+    )
+    if (ok) onDone()
+  }
+  return (
+    <form onSubmit={submit} className="grid min-w-0 gap-2 border-t pt-4" aria-labelledby="price-title">
+      <p id="price-title" className="text-sm font-medium">{t("adm.price.title")}</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Field label={t("adm.price.price")} htmlFor="price-amount">
+          <Input id="price-amount" inputMode="decimal" placeholder="800" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
+        </Field>
+        <Field label={t("adm.price.period")} htmlFor="price-months">
+          <SelectNative id="price-months" value={f.billingMonths} onChange={(v) => setF({ ...f, billingMonths: v })} options={MONTH_CHOICES.map((m) => ({ value: String(m), label: monthLabel(t, m) }))} />
+        </Field>
+      </div>
+      <Field label={t("adm.price.taxId")} htmlFor="price-tax">
+        <Input id="price-tax" value={f.billingTaxId} onChange={(e) => setF({ ...f, billingTaxId: e.target.value })} />
+      </Field>
+      <Field label={t("adm.price.address")} htmlFor="price-address">
+        <Input id="price-address" value={f.billingAddress} onChange={(e) => setF({ ...f, billingAddress: e.target.value })} />
+      </Field>
+      <p className="text-xs text-muted-foreground">{t("adm.price.hint")}</p>
+      <Button type="submit" variant="outline" size="sm" className="w-fit" disabled={busy || !valid}>
+        {t("common.save")}
+      </Button>
+    </form>
   )
 }

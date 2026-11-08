@@ -137,3 +137,91 @@ export function subscriptionMail(stage: "pre" | "due" | "suspended", org: string
     { title: "Your access is suspended", lines: [`The access of ${org} to the Flowproodz CRM is suspended for lack of payment.`, `Your data is kept: contact us at ${contact} to reactivate your account.`] },
   )
 }
+
+const money = (amount: number, currency: string, locale: string) => new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount)
+
+/** Facture d'abonnement acquittée, envoyée au client après son paiement. */
+export function subscriptionInvoiceMail(o: { orgName: string; number: string; amount: number; currency: string; paidUntil: string; token: string; issuer: string }) {
+  const url = `${appUrl()}/i/${o.token}`
+  return render(
+    `Facture ${o.number} : merci pour votre paiement / Invoice ${o.number}: thank you for your payment`,
+    {
+      title: "Merci pour votre paiement",
+      lines: [
+        `Bonjour ${o.orgName},`,
+        `Nous avons bien reçu votre paiement de ${money(o.amount, o.currency, "fr-FR")}. Votre abonnement Flowproodz est actif jusqu'au ${fmtFr(o.paidUntil)}.`,
+        `Votre facture acquittée ${o.number} est disponible en ligne : vous pouvez l'imprimer ou l'enregistrer en PDF.`,
+        `Cordialement, ${o.issuer}`,
+      ],
+      button: { label: "Voir ma facture", url },
+    },
+    {
+      title: "Thank you for your payment",
+      lines: [
+        `Hello ${o.orgName},`,
+        `We have received your payment of ${money(o.amount, o.currency, "en-GB")}. Your Flowproodz subscription is active until ${fmtEn(o.paidUntil)}.`,
+        `Your paid invoice ${o.number} is available online: you can print it or save it as a PDF.`,
+        `Kind regards, ${o.issuer}`,
+      ],
+      button: { label: "View my invoice", url },
+    },
+  )
+}
+
+export type DigestItem = { type: string; title: string; when: string | null; contact: string | null }
+const TYPE_EN: Record<string, string> = { "Tâche": "Task", "Appel": "Call", "Rendez-vous": "Meeting", "Note": "Note" }
+export type DigestData = {
+  name: string
+  orgName: string
+  today: string
+  tasks: DigestItem[]
+  overdue: DigestItem[]
+  overdueCount: number
+  leads: { name: string; source: string | null }[]
+  leadsCount: number
+}
+
+/** Résumé du matin, dans la langue choisie par l'utilisateur. */
+export function digestMail(lang: "fr" | "en", d: DigestData) {
+  const fr = lang === "fr"
+  const date = fr ? fmtFr(d.today) : fmtEn(d.today)
+  const subject = fr ? `Votre journée du ${date} : ${d.tasks.length} tâche(s), ${d.overdueCount} en retard` : `Your day, ${date}: ${d.tasks.length} task(s), ${d.overdueCount} overdue`
+  const item = (i: DigestItem) => [i.when, `${fr ? i.type : (TYPE_EN[i.type] ?? i.type)}${fr ? " : " : ": "}${i.title}`, i.contact ? `(${i.contact})` : null].filter(Boolean).join(" · ")
+  const sections: { title: string; items: string[]; more: number }[] = []
+  if (d.tasks.length) sections.push({ title: fr ? "Aujourd'hui" : "Today", items: d.tasks.map(item), more: 0 })
+  if (d.overdue.length) sections.push({ title: fr ? "En retard" : "Overdue", items: d.overdue.map(item), more: d.overdueCount - d.overdue.length })
+  if (d.leads.length)
+    sections.push({ title: fr ? "Nouveaux prospects (24 h)" : "New leads (24 h)", items: d.leads.map((l) => (l.source ? `${l.name} · ${l.source}` : l.name)), more: d.leadsCount - d.leads.length })
+  const moreLabel = (n: number) => (fr ? `… et ${n} autre(s)` : `… and ${n} more`)
+  const url = `${appUrl()}/dashboard`
+  const settingsUrl = `${appUrl()}/settings?section=profile`
+  const hello = fr ? `Bonjour ${d.name},` : `Hello ${d.name},`
+  const intro = fr ? `Voici votre journée dans ${d.orgName}.` : `Here is your day in ${d.orgName}.`
+  const button = fr ? "Ouvrir mon CRM" : "Open my CRM"
+  const stop = fr ? "Vous ne voulez plus ce résumé ? Désactivez-le dans vos paramètres :" : "Don't want this summary? Turn it off in your settings:"
+  const html =
+    `<div style="font-family:Arial,sans-serif;color:#17212B;line-height:1.5;max-width:560px">` +
+    `<p style="margin:0 0 6px">${esc(hello)}</p><p style="margin:0 0 16px">${esc(intro)}</p>` +
+    sections
+      .map(
+        (s) =>
+          `<h3 style="margin:16px 0 6px;font-size:15px">${esc(s.title)}</h3><ul style="margin:0;padding-left:18px">` +
+          s.items.map((i) => `<li style="margin:0 0 4px">${esc(i)}</li>`).join("") +
+          (s.more > 0 ? `<li style="margin:0 0 4px;color:#666">${esc(moreLabel(s.more))}</li>` : "") +
+          `</ul>`,
+      )
+      .join("") +
+    `<p style="margin:20px 0"><a href="${esc(url)}" style="display:inline-block;background:#FC5F00;color:#17212B;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">${esc(button)}</a></p>` +
+    `<p style="margin-top:24px;font-size:12px;color:#888">${esc(stop)} <a href="${esc(settingsUrl)}" style="color:#888">${esc(settingsUrl)}</a></p></div>`
+  const text = [
+    hello,
+    intro,
+    ...sections.flatMap((s) => ["", s.title, ...s.items.map((i) => `- ${i}`), ...(s.more > 0 ? [moreLabel(s.more)] : [])]),
+    "",
+    `${button} : ${url}`,
+    "",
+    `${stop} ${settingsUrl}`,
+  ].join("\n")
+  return { subject, html, text }
+}
+

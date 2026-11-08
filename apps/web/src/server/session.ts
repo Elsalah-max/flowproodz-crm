@@ -21,6 +21,8 @@ export type SessionInfo = {
   currency: string
   subscription: Subscription
   plan: Plan
+  dailyDigest: boolean
+  mailLang: "fr" | "en"
 }
 
 async function loadSession(): Promise<SessionInfo | null> {
@@ -30,6 +32,8 @@ async function loadSession(): Promise<SessionInfo | null> {
     .select({
       role: member.role,
       platformAdmin: user.platformAdmin,
+      dailyDigest: user.dailyDigest,
+      mailLang: user.mailLang,
       organizationId: member.organizationId,
       organizationName: organization.name,
       currency: organization.currency,
@@ -56,6 +60,8 @@ async function loadSession(): Promise<SessionInfo | null> {
     currency: row.currency,
     subscription: subscriptionOf(row),
     plan: row.plan === "ia" ? "ia" : "essentiel",
+    dailyDigest: row.dailyDigest,
+    mailLang: row.mailLang === "en" ? "en" : "fr",
   }
 }
 

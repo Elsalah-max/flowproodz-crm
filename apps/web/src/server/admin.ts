@@ -2,10 +2,12 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { account, member, organization, session, signupInvite, user } from "@/db/schema"
-import { PLANS, addMonths, daysBetween, todayTunis } from "@/lib/subscription"
+import { account, billingSettings, invoice, invoiceItem, invoicePayment, member, organization, session, signupInvite, subscriptionPayment, user } from "@/db/schema"
+import { PAYMENT_METHODS, computeTotals, currencyDecimals, roundTo } from "@/lib/invoice-math"
+import { PLANS, addMonths, daysBetween, subscriptionOf, todayTunis } from "@/lib/subscription"
 import { auth } from "./auth"
-import { inviteMail, platformMailEnabled, sendPlatformMail } from "./platform-mail"
+import { ensureSettings } from "./billing-core"
+import { inviteMail, platformMailEnabled, sendPlatformMail, subscriptionInvoiceMail } from "./platform-mail"
 import { platformAdminOnly } from "./session"
 import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
 
@@ -22,6 +24,10 @@ export type ClientRow = {
   graceDays: number
   reminderDays: number
   plan: string
+  price: number | null
+  billingMonths: number
+  billingTaxId: string | null
+  billingAddress: string | null
   ownerId: string | null
   ownerName: string | null
   ownerEmail: string | null
@@ -31,9 +37,106 @@ export type ClientRow = {
   lastLogin: Date | null
 }
 
+export type RevenueOverview = {
+  currency: string
+  taxRate: number
+  stamp: number
+  year: number
+  month: number
+  /** Revenu annuel prévu (hors taxes) des clients actifs, d'après leur prix. */
+  annual: number
+  withoutPrice: number
+  plans: { essentiel: number; ia: number }
+  states: { active: number; expiring: number; grace: number; suspended: number; unlimited: number }
+  byMonth: { month: string; amount: number }[]
+  upcoming: { id: string; name: string; paidUntil: string; price: number | null }[]
+  suspended: { id: string; name: string; ownerEmail: string | null; paidUntil: string | null }[]
+  payments: { id: string; orgName: string; amount: number; paidAt: string; months: number; invoiceId: string | null; invoiceNumber: string | null; emailedAt: Date | null }[]
+}
+
+/** Chiffres du vendeur : encaissements, revenu annuel prévu, packs, échéances proches, clients coupés. */
+async function revenueOverview(adminOrgId: string, clients: ClientRow[]): Promise<RevenueOverview> {
+  const today = todayTunis()
+  const [admin] = await db.select({ currency: organization.currency }).from(organization).where(eq(organization.id, adminOrgId)).limit(1)
+  const others = clients.filter((c) => c.id !== adminOrgId)
+  const states = { active: 0, expiring: 0, grace: 0, suspended: 0, unlimited: 0 }
+  const plans = { essentiel: 0, ia: 0 }
+  let annual = 0
+  let withoutPrice = 0
+  const upcoming: RevenueOverview["upcoming"] = []
+  const suspended: RevenueOverview["suspended"] = []
+  for (const c of others) {
+    const sub = subscriptionOf(c, today)
+    states[sub.state]++
+    if (sub.state === "suspended") {
+      suspended.push({ id: c.id, name: c.name, ownerEmail: c.ownerEmail, paidUntil: c.paidUntil })
+      continue
+    }
+    plans[c.plan === "ia" ? "ia" : "essentiel"]++
+    if (sub.state === "unlimited") continue
+    if (c.price === null) withoutPrice++
+    else annual += (c.price * 12) / Math.max(1, c.billingMonths)
+    if (c.paidUntil && daysBetween(today, c.paidUntil) <= 30) upcoming.push({ id: c.id, name: c.name, paidUntil: c.paidUntil, price: c.price })
+  }
+  upcoming.sort((a, b) => a.paidUntil.localeCompare(b.paidUntil))
+  const yearStart = `${today.slice(0, 4)}-01-01`
+  const monthStart = `${today.slice(0, 7)}-01`
+  const from = addMonths(monthStart, -11)
+  const notAdmin = sql`${subscriptionPayment.organizationId} <> ${adminOrgId}`
+  const rows = await db
+    .select({ month: sql<string>`to_char(${subscriptionPayment.paidAt}, 'YYYY-MM')`, amount: sql<string>`sum(${subscriptionPayment.amount})` })
+    .from(subscriptionPayment)
+    .where(and(sql`${subscriptionPayment.paidAt} >= ${from}`, notAdmin))
+    .groupBy(sql`1`)
+  const byKey = new Map(rows.map((r) => [r.month, Number(r.amount)]))
+  const byMonth = Array.from({ length: 12 }, (_, i) => {
+    const m = addMonths(from, i).slice(0, 7)
+    return { month: m, amount: byKey.get(m) ?? 0 }
+  })
+  const [sums = { year: "0", month: "0" }] = await db
+    .select({
+      year: sql<string>`coalesce(sum(${subscriptionPayment.amount}) filter (where ${subscriptionPayment.paidAt} >= ${yearStart}), 0)`,
+      month: sql<string>`coalesce(sum(${subscriptionPayment.amount}) filter (where ${subscriptionPayment.paidAt} >= ${monthStart}), 0)`,
+    })
+    .from(subscriptionPayment)
+    .where(notAdmin)
+  const payments = await db
+    .select({
+      id: subscriptionPayment.id,
+      orgName: organization.name,
+      amount: subscriptionPayment.amount,
+      paidAt: subscriptionPayment.paidAt,
+      months: subscriptionPayment.months,
+      invoiceId: subscriptionPayment.invoiceId,
+      invoiceNumber: subscriptionPayment.invoiceNumber,
+      emailedAt: subscriptionPayment.emailedAt,
+    })
+    .from(subscriptionPayment)
+    .innerJoin(organization, eq(organization.id, subscriptionPayment.organizationId))
+    .orderBy(desc(subscriptionPayment.paidAt), desc(subscriptionPayment.createdAt))
+    .limit(10)
+  const cur = admin?.currency ?? "TND"
+  const [bs] = await db.select({ taxRate: billingSettings.defaultTaxRate, stamp: billingSettings.stampAmount }).from(billingSettings).where(eq(billingSettings.organizationId, adminOrgId)).limit(1)
+  return {
+    currency: cur,
+    taxRate: bs ? Number(bs.taxRate) : cur === "TND" ? 19 : 20,
+    stamp: bs ? Number(bs.stamp) : cur === "TND" ? 1 : 0,
+    year: Number(sums.year),
+    month: Number(sums.month),
+    annual: roundTo(annual, currencyDecimals(cur)),
+    withoutPrice,
+    plans,
+    states,
+    byMonth,
+    upcoming,
+    suspended,
+    payments: payments.map((p) => ({ ...p, amount: Number(p.amount) })),
+  }
+}
+
 export const getAdminOverview = createServerFn({ method: "GET" })
   .middleware([platformAdminOnly])
-  .handler(async () => {
+  .handler(async ({ context }) => {
     const [totals = { organizations: 0, users: 0, week: 0, month: 0 }] = await db
       .select({
         organizations: sql<number>`(select count(*)::int from organization)`,
@@ -54,6 +157,10 @@ export const getAdminOverview = createServerFn({ method: "GET" })
         graceDays: organization.graceDays,
         reminderDays: organization.reminderDays,
         plan: organization.plan,
+        price: sql<number | null>`${organization.price}::float8`,
+        billingMonths: organization.billingMonths,
+        billingTaxId: organization.billingTaxId,
+        billingAddress: organization.billingAddress,
         ownerId: sql<string | null>`(select u.id from member m join "user" u on u.id = m.user_id where m.organization_id = ${ORG_ID} and m.role = 'owner' order by m.created_at limit 1)`,
         ownerName: sql<string | null>`(select u.name from member m join "user" u on u.id = m.user_id where m.organization_id = ${ORG_ID} and m.role = 'owner' order by m.created_at limit 1)`,
         ownerEmail: sql<string | null>`(select u.email from member m join "user" u on u.id = m.user_id where m.organization_id = ${ORG_ID} and m.role = 'owner' order by m.created_at limit 1)`,
@@ -66,7 +173,7 @@ export const getAdminOverview = createServerFn({ method: "GET" })
       .from(organization)
       .orderBy(desc(organization.createdAt))
 
-    return { totals, clients, mailEnabled: platformMailEnabled() }
+    return { totals, clients, mailEnabled: platformMailEnabled(), revenue: await revenueOverview(context.session.organizationId, clients) }
   })
 
 const createClientInput = z.object({
@@ -186,6 +293,14 @@ const subscriptionInput = z.discriminatedUnion("action", [
   z.object({ orgId: z.string().min(1), action: z.literal("reactivate") }),
   z.object({ orgId: z.string().min(1), action: z.literal("rules"), graceDays: z.number().int().min(0).max(60), reminderDays: z.number().int().min(0).max(60) }),
   z.object({ orgId: z.string().min(1), action: z.literal("plan"), plan: z.enum(PLANS) }),
+  z.object({
+    orgId: z.string().min(1),
+    action: z.literal("pricing"),
+    price: z.number().min(0).max(1_000_000).nullable(),
+    billingMonths: z.number().int().min(1).max(36),
+    billingTaxId: z.string().trim().max(60).nullable(),
+    billingAddress: z.string().trim().max(300).nullable(),
+  }),
 ])
 
 /** Prolonger (client qui a payé), fixer une date, rendre illimité, suspendre ou réactiver un espace client. */
@@ -208,7 +323,126 @@ export const setSubscription = createServerFn({ method: "POST" })
     else if (data.action === "reactivate") set = { ...set, suspendedAt: null }
     // Nouveau délai ou rappel : les e-mails déjà envoyés pour cette échéance ne repartent pas.
     else if (data.action === "rules") set = { ...set, graceDays: data.graceDays, reminderDays: data.reminderDays }
+    else if (data.action === "pricing")
+      set = { ...set, price: data.price === null ? null : String(data.price), billingMonths: data.billingMonths, billingTaxId: data.billingTaxId || null, billingAddress: data.billingAddress || null }
     else set = { ...set, plan: data.plan }
     await db.update(organization).set(set).where(eq(organization.id, data.orgId))
     return { ok: true }
+  })
+
+const paymentInput = z.object({
+  orgId: z.string().min(1),
+  /** Montant hors taxes de la période payée. */
+  amount: z.number().min(0).max(1_000_000),
+  months: z.number().int().min(1).max(36),
+  paidAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide"),
+  method: z.enum(PAYMENT_METHODS).default("virement"),
+  invoice: z.boolean().default(true),
+  email: z.boolean().default(true),
+})
+
+/** Paiement reçu d'un client : prolonge l'abonnement, crée la facture (payée) dans votre facturation et l'envoie au client. */
+export const recordSubscriptionPayment = createServerFn({ method: "POST" })
+  .middleware([platformAdminOnly])
+  .validator(paymentInput)
+  .handler(async ({ data, context }) => {
+    const adminOrgId = context.session.organizationId
+    if (data.orgId === adminOrgId) throw new Error("Choisissez l'espace d'un client.")
+    const [admin] = await db.select({ currency: organization.currency }).from(organization).where(eq(organization.id, adminOrgId)).limit(1)
+    const currency = admin?.currency ?? "TND"
+    const decimals = currencyDecimals(currency)
+    const settings = data.invoice ? await ensureSettings(adminOrgId, currency) : null
+    const [owner] = await db
+      .select({ email: user.email })
+      .from(member)
+      .innerJoin(user, eq(user.id, member.userId))
+      .where(and(eq(member.organizationId, data.orgId), eq(member.role, "owner")))
+      .orderBy(member.createdAt)
+      .limit(1)
+
+    const result = await db.transaction(async (tx) => {
+      const [org] = await tx.select().from(organization).where(eq(organization.id, data.orgId)).for("update").limit(1)
+      if (!org) throw new Error("Client introuvable")
+      const today = todayTunis()
+      // Même règle que « Prolonger » : encore actif ou payé pendant le délai, on repart de l'échéance.
+      const from = org.paidUntil && daysBetween(org.paidUntil, today) <= org.graceDays ? org.paidUntil : today
+      const to = addMonths(from, data.months)
+      const planLabel = org.plan === "ia" ? "Pack IA" : "Pack Essentiel"
+      let invoiceId: string | null = null
+      let invoiceNumber: string | null = null
+      let shareToken: string | null = null
+      let total = roundTo(data.amount, decimals)
+      if (settings) {
+        const line = { quantity: 1, unitPrice: roundTo(data.amount, decimals), taxRate: Number(settings.defaultTaxRate) }
+        const totals = computeTotals([line], Number(settings.stampAmount), decimals)
+        total = totals.total
+        const [counter] = await tx
+          .update(billingSettings)
+          .set({ nextNumber: sql`${billingSettings.nextNumber} + 1` })
+          .where(eq(billingSettings.organizationId, adminOrgId))
+          .returning({ next: billingSettings.nextNumber, prefix: billingSettings.prefix })
+        if (!counter) throw new Error("Réglages de facturation introuvables")
+        invoiceId = newId()
+        invoiceNumber = `${counter.prefix}-${data.paidAt.slice(0, 4)}-${String(counter.next - 1).padStart(4, "0")}`
+        shareToken = newId().replace(/-/g, "")
+        await tx.insert(invoice).values({
+          id: invoiceId,
+          organizationId: adminOrgId,
+          number: invoiceNumber,
+          status: "sent",
+          clientName: org.name,
+          clientAddress: org.billingAddress,
+          clientTaxId: org.billingTaxId,
+          clientEmail: owner?.email ?? null,
+          issueDate: data.paidAt,
+          dueDate: data.paidAt,
+          template: settings.defaultTemplate,
+          currency,
+          subtotal: String(totals.subtotal),
+          taxTotal: String(totals.taxTotal),
+          stamp: String(totals.stamp),
+          total: String(totals.total),
+          notes: `Abonnement du ${from} au ${to}. Facture acquittée.`,
+          shareToken,
+        })
+        await tx.insert(invoiceItem).values({
+          id: newId(),
+          invoiceId,
+          position: 0,
+          description: `Abonnement Flowproodz CRM, ${planLabel}, ${data.months} mois (du ${from} au ${to})`,
+          quantity: "1",
+          unitPrice: String(line.unitPrice),
+          taxRate: String(line.taxRate),
+        })
+        await tx.insert(invoicePayment).values({ id: newId(), invoiceId, organizationId: adminOrgId, amount: String(total), paidAt: data.paidAt, method: data.method, reference: "Abonnement" })
+      }
+      const paymentId = newId()
+      await tx.insert(subscriptionPayment).values({
+        id: paymentId,
+        organizationId: org.id,
+        amount: String(total),
+        currency,
+        months: data.months,
+        paidAt: data.paidAt,
+        method: data.method,
+        periodFrom: from,
+        periodTo: to,
+        invoiceId,
+        invoiceNumber,
+      })
+      await tx.update(organization).set({ paidUntil: to, suspendedAt: null, lastReminder: null, updatedAt: new Date() }).where(eq(organization.id, org.id))
+      return { paymentId, invoiceId, invoiceNumber, shareToken, total, to, orgName: org.name, issuer: settings?.legalName || "Flowproodz" }
+    })
+
+    let emailSent = false
+    if (data.email && result.invoiceId && result.invoiceNumber && result.shareToken && owner?.email) {
+      const mail = subscriptionInvoiceMail({ orgName: result.orgName, number: result.invoiceNumber, amount: result.total, currency, paidUntil: result.to, token: result.shareToken, issuer: result.issuer })
+      emailSent = (await sendPlatformMail({ to: owner.email, ...mail })).sent
+      if (emailSent) {
+        const now = new Date()
+        await db.update(subscriptionPayment).set({ emailedAt: now }).where(eq(subscriptionPayment.id, result.paymentId))
+        await db.update(invoice).set({ emailedAt: now }).where(eq(invoice.id, result.invoiceId))
+      }
+    }
+    return { ok: true, invoiceId: result.invoiceId, invoiceNumber: result.invoiceNumber, paidUntil: result.to, total: result.total, emailSent, ownerEmail: owner?.email ?? null }
   })

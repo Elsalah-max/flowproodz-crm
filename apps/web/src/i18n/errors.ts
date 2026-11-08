@@ -44,6 +44,7 @@ const EXACT: Record<string, string> = {
   "Période invalide": "Invalid period",
   "Période trop longue": "Period too long",
   "Réglages de facturation introuvables": "Billing settings not found",
+  "Choisissez l'espace d'un client.": "Choose a client workspace.",
   "Session expirée, veuillez vous reconnecter.": "Session expired, please sign in again.",
   "Seul un brouillon peut être marqué comme envoyé": "Only a draft can be marked as sent",
   "Seul un brouillon peut être modifié. Annulez la facture pour en créer une nouvelle.": "Only a draft can be edited. Cancel the invoice to create a new one.",

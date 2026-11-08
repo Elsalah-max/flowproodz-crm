@@ -11,6 +11,21 @@ import { emitEvent } from "./webhooks"
 const num = (v: string | null | undefined) => Number(v ?? 0)
 const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 
+/** Réglages de facturation de l'espace, créés avec les valeurs par défaut (TVA 19 %, timbre 1 TND) au premier besoin. */
+export async function ensureSettings(orgId: string, currency: string) {
+  await db
+    .insert(billingSettings)
+    .values({
+      organizationId: orgId,
+      defaultTaxRate: currency === "TND" ? "19" : "20",
+      stampAmount: currency === "TND" ? "1" : "0",
+    })
+    .onConflictDoNothing()
+  const [row] = await db.select().from(billingSettings).where(eq(billingSettings.organizationId, orgId)).limit(1)
+  if (!row) throw new Error("Réglages de facturation introuvables")
+  return row
+}
+
 export async function paidByInvoice(orgId: string, ids?: string[]) {
   const rows = await db
     .select({ invoiceId: invoicePayment.invoiceId, paid: sql<string>`coalesce(sum(${invoicePayment.amount}), 0)` })

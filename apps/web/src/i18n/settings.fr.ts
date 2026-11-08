@@ -18,6 +18,11 @@ export const settingsFr = {
   "set.profile.confirmPassword": "Mot de passe (pour confirmer)",
   "set.profile.changeEmail": "Modifier l'e-mail",
   "set.profile.saved": "Profil enregistré",
+  "set.digest.title": "Résumé du matin",
+  "set.digest.hint": "Chaque matin à 8 h, un e-mail avec vos tâches et rendez-vous du jour, les relances en retard et les nouveaux prospects. Rien à signaler : pas d'e-mail.",
+  "set.digest.enable": "Recevoir le résumé du matin",
+  "set.digest.lang": "Langue de l'e-mail",
+  "set.digest.saved": "Préférences enregistrées",
   "set.profile.emailSaved": "E-mail modifié",
 
   "set.security.title": "Sécurité",

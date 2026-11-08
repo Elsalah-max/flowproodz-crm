@@ -106,6 +106,15 @@ export const updateProfile = createServerFn({ method: "POST" })
     return { ok: true }
   })
 
+/** Résumé du matin par e-mail : activé ou non, et sa langue. */
+export const updateMailPrefs = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ dailyDigest: z.boolean(), mailLang: z.enum(["fr", "en"]) }))
+  .handler(async ({ data, context }) => {
+    await db.update(user).set({ dailyDigest: data.dailyDigest, mailLang: data.mailLang, updatedAt: new Date() }).where(eq(user.id, context.session.userId))
+    return { ok: true }
+  })
+
 export const changePassword = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(

@@ -13,7 +13,7 @@ import {
   roundTo,
 } from "@/lib/invoice-math"
 import type { InvoiceStatus } from "@/lib/invoice-math"
-import { deliverInvoiceEmail, paidByInvoice, recordPayment } from "./billing-core"
+import { deliverInvoiceEmail, ensureSettings, paidByInvoice, recordPayment } from "./billing-core"
 import { authed } from "./session"
 import { emitEvent } from "./webhooks"
 import { idInput, newId, optText } from "./util"
@@ -25,20 +25,6 @@ const num = (v: string | null | undefined) => Number(v ?? 0)
 // ---------------------------------------------------------------------------
 // Réglages de l'émetteur
 // ---------------------------------------------------------------------------
-
-async function ensureSettings(orgId: string, currency: string) {
-  await db
-    .insert(billingSettings)
-    .values({
-      organizationId: orgId,
-      defaultTaxRate: currency === "TND" ? "19" : "20",
-      stampAmount: currency === "TND" ? "1" : "0",
-    })
-    .onConflictDoNothing()
-  const [row] = await db.select().from(billingSettings).where(eq(billingSettings.organizationId, orgId)).limit(1)
-  if (!row) throw new Error("Réglages de facturation introuvables")
-  return row
-}
 
 export type BillingSettingsData = {
   legalName: string | null

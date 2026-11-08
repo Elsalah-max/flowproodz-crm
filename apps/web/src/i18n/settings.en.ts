@@ -20,6 +20,11 @@ export const settingsEn: Record<keyof typeof settingsFr, string> = {
   "set.profile.confirmPassword": "Password (to confirm)",
   "set.profile.changeEmail": "Change email",
   "set.profile.saved": "Profile saved",
+  "set.digest.title": "Morning summary",
+  "set.digest.hint": "Every morning at 8 am, an email with today's tasks and meetings, overdue follow-ups and new leads. Nothing to report: no email.",
+  "set.digest.enable": "Receive the morning summary",
+  "set.digest.lang": "Email language",
+  "set.digest.saved": "Preferences saved",
   "set.profile.emailSaved": "Email changed",
 
   "set.security.title": "Security",

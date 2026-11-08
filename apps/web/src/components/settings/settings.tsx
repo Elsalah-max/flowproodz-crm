@@ -17,7 +17,7 @@ import { errorMessage } from "@/lib/format"
 import { listCompanies } from "@/server/companies"
 import { listContacts } from "@/server/contacts"
 import { listDeals } from "@/server/deals"
-import { changeEmail, changePassword, updateOrganization, updateProfile } from "@/server/team"
+import { changeEmail, changePassword, updateMailPrefs, updateOrganization, updateProfile } from "@/server/team"
 import type { CURRENCIES } from "@/server/util"
 
 export const SETTING_SECTIONS = ["profile", "security", "appearance", "workspace", "data"] as const
@@ -149,7 +149,54 @@ function ProfileSection() {
           {t("set.profile.changeEmail")}
         </Button>
       </form>
+
+      <DigestPrefs />
     </Section>
+  )
+}
+
+/** Résumé du matin : e-mail de 8 h avec les tâches du jour, les retards et les nouveaux prospects. */
+function DigestPrefs() {
+  const t = useI18n().t
+  const { session } = useRouteContext({ from: "/_app" })
+  const { run, busy } = useAction()
+  const [prefs, setPrefs] = useState({ dailyDigest: session.dailyDigest, mailLang: session.mailLang })
+  return (
+    <form
+      className="grid max-w-md gap-4 border-t pt-5"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault()
+        void run(() => updateMailPrefs({ data: prefs }), t("set.digest.saved"))
+      }}
+    >
+      <div>
+        <h3 className="text-sm font-medium">{t("set.digest.title")}</h3>
+        <p className="text-xs text-muted-foreground">{t("set.digest.hint")}</p>
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={prefs.dailyDigest}
+          onChange={(e) => setPrefs({ ...prefs, dailyDigest: e.target.checked })}
+        />
+        {t("set.digest.enable")}
+      </label>
+      <Field label={t("set.digest.lang")} htmlFor="p-maillang">
+        <select
+          id="p-maillang"
+          className="h-9 w-fit rounded-md border bg-background px-3 text-sm"
+          value={prefs.mailLang}
+          onChange={(e) => setPrefs({ ...prefs, mailLang: e.target.value === "en" ? "en" : "fr" })}
+        >
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+        </select>
+      </Field>
+      <Button type="submit" variant="outline" className="w-fit" disabled={busy}>
+        {t("common.save")}
+      </Button>
+    </form>
   )
 }
 

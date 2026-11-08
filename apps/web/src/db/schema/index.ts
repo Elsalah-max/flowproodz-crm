@@ -11,6 +11,10 @@ export const user = pgTable("user", {
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
   platformAdmin: boolean("platform_admin").notNull().default(false),
+  /** Résumé du matin par e-mail (tâches du jour, retards, nouveaux prospects). */
+  dailyDigest: boolean("daily_digest").notNull().default(true),
+  mailLang: text("mail_lang").notNull().default("fr"),
+  lastDigest: date("last_digest", { mode: "string" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -71,6 +75,11 @@ export const organization = pgTable("organization", {
   reminderDays: integer("reminder_days").notNull().default(3),
   /** Pack : « essentiel » ou « ia » (agent Oryxos branché). */
   plan: text("plan").notNull().default("essentiel"),
+  /** Prix hors taxes de l'abonnement pour billing_months mois, et coordonnées de facturation du client. */
+  price: numeric("price", { precision: 14, scale: 3 }),
+  billingMonths: integer("billing_months").notNull().default(12),
+  billingTaxId: text("billing_tax_id"),
+  billingAddress: text("billing_address"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -440,3 +449,22 @@ export const metaLead = pgTable(
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.leadId] })],
 )
+
+/** Paiements d'abonnement reçus des clients, avec la facture créée dans l'espace de l'administrateur. */
+export const subscriptionPayment = pgTable("subscription_payment", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  amount: numeric("amount", { precision: 14, scale: 3 }).notNull(),
+  currency: text("currency").notNull(),
+  months: integer("months").notNull(),
+  paidAt: date("paid_at", { mode: "string" }).notNull(),
+  method: text("method").notNull().default("virement"),
+  periodFrom: date("period_from", { mode: "string" }),
+  periodTo: date("period_to", { mode: "string" }),
+  invoiceId: text("invoice_id").references(() => invoice.id, { onDelete: "set null" }),
+  invoiceNumber: text("invoice_number"),
+  emailedAt: timestamp("emailed_at"),
+  createdAt: createdAt(),
+})
