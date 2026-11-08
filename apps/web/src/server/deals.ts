@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq, ilike, or } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { company, contact, deal } from "@/db/schema"
+import { company, contact, deal, member } from "@/db/schema"
 import { authed } from "./session"
 import { emitEvent } from "./webhooks"
 import { DEAL_SOURCES, DEAL_STAGES, STAGE_PROBABILITY, idInput, likePattern, newId } from "./util"
@@ -19,6 +19,7 @@ export type DealRow = {
   contactName: string | null
   companyId: string | null
   companyName: string | null
+  ownerId: string | null
 }
 
 export const listDeals = createServerFn({ method: "GET" })
@@ -44,6 +45,7 @@ export const listDeals = createServerFn({ method: "GET" })
         lastName: contact.lastName,
         companyId: deal.companyId,
         companyName: company.name,
+        ownerId: deal.ownerId,
       })
       .from(deal)
       .leftJoin(contact, eq(contact.id, deal.contactId))
@@ -62,6 +64,7 @@ export const listDeals = createServerFn({ method: "GET" })
       contactName: r.firstName ? `${r.firstName} ${r.lastName ?? ""}`.trim() : null,
       companyId: r.companyId,
       companyName: r.companyName,
+      ownerId: r.ownerId,
     }))
   })
 
@@ -74,6 +77,8 @@ const saveInput = z.object({
   expectedCloseAt: z.string().nullish().transform((v) => (v ? new Date(v) : null)),
   contactId: z.string().nullish().transform((v) => v || null),
   companyId: z.string().nullish().transform((v) => v || null),
+  /** Responsable ; absent = inchangé (création : l'auteur). */
+  ownerId: z.string().nullish(),
 })
 
 export const saveDeal = createServerFn({ method: "POST" })
@@ -98,7 +103,17 @@ export const saveDeal = createServerFn({ method: "POST" })
         .limit(1)
       if (!c) throw new Error("Entreprise invalide")
     }
+    if (data.ownerId) {
+      const [m] = await db
+        .select({ id: member.id })
+        .from(member)
+        .where(and(eq(member.userId, data.ownerId), eq(member.organizationId, orgId)))
+        .limit(1)
+      if (!m) throw new Error("Responsable invalide")
+    }
+    const owner = data.ownerId === undefined ? {} : { ownerId: data.ownerId || null }
     const values = {
+      ...owner,
       name: data.name,
       amount: data.amount.toFixed(2),
       stage: data.stage,
@@ -119,7 +134,7 @@ export const saveDeal = createServerFn({ method: "POST" })
       return { id: data.id }
     }
     const id = newId()
-    await db.insert(deal).values({ id, organizationId: orgId, ...values })
+    await db.insert(deal).values({ id, organizationId: orgId, ownerId: context.session.userId, ...values })
     return { id }
   })
 

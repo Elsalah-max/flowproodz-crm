@@ -6,6 +6,7 @@ import {
   ReceiptText,
   Building2,
   CalendarDays,
+  ChartColumn,
   Handshake,
   LayoutDashboard,
   Mail,
@@ -21,7 +22,10 @@ import {
 export const navigation = [
   {
     label: "nav.overview",
-    items: [{ title: "nav.dashboard", url: "/dashboard", icon: LayoutDashboard }],
+    items: [
+      { title: "nav.dashboard", url: "/dashboard", icon: LayoutDashboard },
+      { title: "nav.reports", url: "/reports", icon: ChartColumn },
+    ],
   },
   {
     label: "nav.crm",

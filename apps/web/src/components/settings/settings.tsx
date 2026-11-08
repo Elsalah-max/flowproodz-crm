@@ -9,14 +9,12 @@ import { Input } from "@workspace/ui/components/input"
 import { CurrencySelect } from "@/components/crm/currency-select"
 import { Field, useAction } from "@/components/crm/kit"
 import { LanguageSwitcher } from "@/components/crm/language-switcher"
+import { InstallAppCard } from "@/components/install-app"
 import { PasswordInput } from "@/components/crm/password-input"
 import { toast } from "@/components/toast"
 import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
 import { errorMessage } from "@/lib/format"
-import { listCompanies } from "@/server/companies"
-import { listContacts } from "@/server/contacts"
-import { listDeals } from "@/server/deals"
 import { changeEmail, changePassword, updateMailPrefs, updateOrganization, updateProfile } from "@/server/team"
 import type { CURRENCIES } from "@/server/util"
 
@@ -277,6 +275,7 @@ function AppearanceSection() {
         <p className="mb-3 text-xs text-muted-foreground">{t("set.appearance.languageHint")}</p>
         <LanguageSwitcher />
       </div>
+      <InstallAppCard />
     </Section>
   )
 }
@@ -319,36 +318,39 @@ function WorkspaceSection() {
   )
 }
 
-const csvCell = (v: string | number | null | undefined) => {
-  const s = String(v ?? "")
-  return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
+const EXPORTS: { id: string; label: TKey }[] = [
+  { id: "contacts", label: "set.data.contacts" },
+  { id: "companies", label: "set.data.companies" },
+  { id: "deals", label: "set.data.deals" },
+  { id: "activities", label: "set.data.activities" },
+  { id: "notes", label: "set.data.notes" },
+  { id: "conversations", label: "set.data.conversations" },
+  { id: "invoices", label: "set.data.invoices" },
+  { id: "invoice_lines", label: "set.data.invoiceLines" },
+  { id: "payments", label: "set.data.payments" },
+  { id: "expenses", label: "set.data.expenses" },
+]
 
 function DataSection() {
-  const t = useI18n().t
+  const { t, lang } = useI18n()
+  const { session } = useRouteContext({ from: "/_app" })
   const [busy, setBusy] = useState<string | null>(null)
 
-  const exportData = async (kind: "contacts" | "companies" | "deals") => {
-    setBusy(kind)
+  // Téléchargement via fetch : une erreur (droits, session) s'affiche au lieu d'ouvrir une page JSON.
+  const download = async (kind: string, format: "csv" | "xlsx") => {
+    setBusy(`${kind}:${format}`)
     try {
-      let rows: (string | number | null | undefined)[][] = []
-      if (kind === "contacts") {
-        const d = await listContacts({})
-        rows = [["Prénom", "Nom", "E-mail", "Téléphone", "Pays", "Entreprise", "Statut"], ...d.map((c) => [c.firstName, c.lastName, c.email, c.phone, c.country, c.companyName, c.status])]
-      } else if (kind === "companies") {
-        const d = await listCompanies({})
-        rows = [["Nom", "Site web", "E-mail", "Téléphone", "Adresse"], ...d.map((c) => [c.name, c.website, c.email, c.phone, c.address])]
-      } else {
-        const d = await listDeals({})
-        rows = [["Titre", "Entreprise", "Contact", "Montant", "Étape", "Source"], ...d.map((x) => [x.name, x.companyName, x.contactName, x.amount, x.stage, x.source])]
+      const res = await fetch(`/api/export/${kind}?format=${format}&lang=${lang}`)
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null
+        throw new Error(body?.error ?? res.statusText)
       }
-      if (rows.length === 1) return toast.error(t("set.data.empty"))
-      const csv = "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n")
+      const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `${kind}.${format}`
       const a = document.createElement("a")
-      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }))
-      a.download = `${kind}-${new Date().toISOString().slice(0, 10)}.csv`
+      a.href = URL.createObjectURL(await res.blob())
+      a.download = name
       a.click()
-      URL.revokeObjectURL(a.href)
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
       toast.ok(t("set.data.exported"))
     } catch (e) {
       toast.error(errorMessage(e))
@@ -357,25 +359,40 @@ function DataSection() {
     }
   }
 
-  const items = [
-    { id: "contacts", label: t("set.data.contacts") },
-    { id: "companies", label: t("set.data.companies") },
-    { id: "deals", label: t("set.data.deals") },
-  ] as const
+  if (session.role !== "owner") {
+    return (
+      <Section title={t("set.data.title")} hint={t("set.data.hint")}>
+        <p className="text-sm text-muted-foreground">{t("set.data.ownerOnly")}</p>
+      </Section>
+    )
+  }
 
   return (
     <Section title={t("set.data.title")} hint={t("set.data.hint")}>
+      <div className="mb-4 flex flex-col gap-3 rounded-lg border bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">{t("set.data.allTitle")}</p>
+          <p className="text-xs text-muted-foreground">{t("set.data.allHint")}</p>
+        </div>
+        <Button disabled={busy !== null} onClick={() => void download("all", "xlsx")} data-testid="export-all">
+          <DownloadIcon /> {busy === "all:xlsx" ? t("kit.busy") : t("set.data.allButton")}
+        </Button>
+      </div>
       <ul className="divide-y rounded-lg border">
-        {items.map((i) => (
-          <li key={i.id} className="flex items-center justify-between gap-3 p-4">
-            <span className="text-sm font-medium">{i.label}</span>
-            <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void exportData(i.id)}>
-              <DownloadIcon /> {t("set.data.download")}
-            </Button>
+        {EXPORTS.map((i) => (
+          <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
+            <span className="text-sm font-medium">{t(i.label)}</span>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={busy !== null} aria-label={`${t(i.label)} — CSV`} onClick={() => void download(i.id, "csv")}>
+                <DownloadIcon /> CSV
+              </Button>
+              <Button variant="outline" size="sm" disabled={busy !== null} aria-label={`${t(i.label)} — Excel`} onClick={() => void download(i.id, "xlsx")}>
+                <DownloadIcon /> Excel
+              </Button>
+            </div>
           </li>
         ))}
       </ul>
     </Section>
   )
 }
-

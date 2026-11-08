@@ -23,6 +23,8 @@ export type SessionInfo = {
   plan: Plan
   dailyDigest: boolean
   mailLang: "fr" | "en"
+  /** Espace de démonstration (données fictives, effacées après 24 h). */
+  demo: boolean
 }
 
 async function loadSession(): Promise<SessionInfo | null> {
@@ -42,6 +44,7 @@ async function loadSession(): Promise<SessionInfo | null> {
       graceDays: organization.graceDays,
       reminderDays: organization.reminderDays,
       plan: organization.plan,
+      isDemo: organization.isDemo,
     })
     .from(member)
     .innerJoin(organization, eq(organization.id, member.organizationId))
@@ -62,6 +65,7 @@ async function loadSession(): Promise<SessionInfo | null> {
     plan: row.plan === "ia" ? "ia" : "essentiel",
     dailyDigest: row.dailyDigest,
     mailLang: row.mailLang === "en" ? "en" : "fr",
+    demo: row.isDemo,
   }
 }
 
@@ -91,6 +95,24 @@ export const ownerOnly = createMiddleware({ type: "function" })
     if (context.session.role !== "owner") {
       throw new Error("Action réservée au propriétaire de l'espace.")
     }
+    return next()
+  })
+
+export const DEMO_BLOCKED = "Indisponible dans la démo. Demandez votre accès pour utiliser cette fonction."
+
+/** Middleware : refusé dans un espace de démonstration (comptes, mots de passe, connexions externes). */
+export const notDemo = createMiddleware({ type: "function" })
+  .middleware([authed])
+  .server(async ({ next, context }) => {
+    if (context.session.demo) throw new Error(DEMO_BLOCKED)
+    return next()
+  })
+
+/** Middleware : propriétaire, hors démonstration. */
+export const ownerNotDemo = createMiddleware({ type: "function" })
+  .middleware([ownerOnly])
+  .server(async ({ next, context }) => {
+    if (context.session.demo) throw new Error(DEMO_BLOCKED)
     return next()
   })
 

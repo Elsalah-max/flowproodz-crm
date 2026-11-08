@@ -84,6 +84,9 @@ function AdminPage() {
         <Stat testId="adm-week" label={t("adm.stat.week")} value={totals.week} />
         <Stat testId="adm-month" label={t("adm.stat.month")} value={totals.month} />
       </div>
+      {totals.demos > 0 && (
+        <p className="text-sm text-muted-foreground" data-testid="adm-demos">{t("adm.stat.demos", { n: totals.demos })}</p>
+      )}
 
       {!mailEnabled && (
         <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">

@@ -5,6 +5,7 @@ import { ArrowRight, LayoutDashboard, Mail, Users } from "lucide-react"
 import { buttonVariants } from "@workspace/ui/components/button"
 import { useT } from "@/i18n"
 import type { TKey } from "@/i18n"
+import { DemoButton } from "@/components/demo-button"
 import { HeroBackground } from "./hero-background"
 import { pressable, step } from "./motion"
 
@@ -52,9 +53,7 @@ export function Hero() {
               </Link>
             </motion.div>
             <motion.div {...pressable}>
-              <a href="#fonctionnalites" className={`${buttonVariants({ size: "lg", variant: "outline" })} h-11 px-6`}>
-                {t("lp.hero.secondary")}
-              </a>
+              <DemoButton size="lg" variant="outline" className="h-11 gap-2 px-6" />
             </motion.div>
           </div>
         </div>

@@ -58,7 +58,7 @@ export const settingsEn: Record<keyof typeof settingsFr, string> = {
   "set.workspace.saved": "Company saved",
 
   "set.data.title": "Data",
-  "set.data.hint": "Export your data at any time as CSV (Excel compatible).",
+  "set.data.hint": "Your data belongs to you: download it at any time, as CSV or Excel.",
   "set.data.contacts": "Contacts",
   "set.data.companies": "Companies",
   "set.data.deals": "Deals",

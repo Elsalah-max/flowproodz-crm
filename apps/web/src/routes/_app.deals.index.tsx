@@ -37,6 +37,7 @@ import { archiveDeal, listDeals, moveDeal, saveDeal  } from "@/server/deals"
 import type {DealRow} from "@/server/deals";
 import { listCompanies } from "@/server/companies"
 import { listContacts } from "@/server/contacts"
+import { listMembers } from "@/server/team"
 import { DEAL_STAGES  } from "@/server/util"
 import type {DealStage} from "@/server/util";
 import { useI18n } from "@/i18n"
@@ -49,15 +50,17 @@ export const Route = createFileRoute("/_app/deals/")({
   }),
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: async ({ deps }) => {
-    const [deals, contacts, companies] = await Promise.all([
+    const [deals, contacts, companies, members] = await Promise.all([
       listDeals({ data: { q: deps.q } }),
       listContacts({}),
       listCompanies({}),
+      listMembers(),
     ])
     return {
       deals,
       contacts: contacts.map((c) => ({ id: c.id, name: fullName(c) })),
       companies: companies.map((c) => ({ id: c.id, name: c.name })),
+      members: members.map((m) => ({ id: m.userId, name: m.name })),
     }
   },
   component: DealsPage,
@@ -71,12 +74,13 @@ type Draft = {
   expectedCloseAt: string
   contactId: string
   companyId: string
+  ownerId?: string
 }
 
 const EMPTY: Draft = { name: "", amount: "", stage: "Prospect", expectedCloseAt: "", contactId: "", companyId: "" }
 
 function DealsPage() {
-  const { deals, contacts, companies } = Route.useLoaderData()
+  const { deals, contacts, companies, members } = Route.useLoaderData()
   const { t, tp, tv } = useI18n()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
@@ -112,6 +116,7 @@ function DealsPage() {
         expectedCloseAt: toLocalInput(d.expectedCloseAt).slice(0, 10),
         contactId: d.contactId ?? "",
         companyId: d.companyId ?? "",
+        ownerId: d.ownerId ?? "",
       },
     })
 
@@ -219,6 +224,7 @@ function DealsPage() {
         initial={sheet.draft}
         contacts={contacts}
         companies={companies}
+        members={members}
       />
       <ConfirmDialog
         open={toArchive !== null}
@@ -325,12 +331,14 @@ function DealSheet({
   initial,
   contacts,
   companies,
+  members,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   initial: Draft
   contacts: { id: string; name: string }[]
   companies: { id: string; name: string }[]
+  members: { id: string; name: string }[]
 }) {
   const { t, tv } = useI18n()
   const [form, setForm] = useState(initial)
@@ -352,6 +360,7 @@ function DealSheet({
             expectedCloseAt: form.expectedCloseAt || null,
             contactId: form.contactId || null,
             companyId: form.companyId || null,
+            ...(form.ownerId !== undefined ? { ownerId: form.ownerId || null } : {}),
           },
         }),
       form.id ? t("deals.saved") : t("deals.created"),
@@ -407,6 +416,17 @@ function DealSheet({
                 options={contacts.map((c) => ({ value: c.id, label: c.name }))}
               />
             </Field>
+            {members.length > 1 && (
+              <Field label={t("deals.f.owner")} htmlFor="d-owner">
+                <SelectNative
+                  id="d-owner"
+                  value={form.ownerId ?? ""}
+                  onChange={(v) => setForm({ ...form, ownerId: v })}
+                  placeholder={t("kit.none")}
+                  options={members.map((m) => ({ value: m.id, label: m.name }))}
+                />
+              </Field>
+            )}
             <Field label={t("deals.f.close")} htmlFor="d-close">
               <Input
                 id="d-close"

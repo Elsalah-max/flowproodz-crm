@@ -56,7 +56,7 @@ export const settingsFr = {
   "set.workspace.saved": "Entreprise enregistrée",
 
   "set.data.title": "Données",
-  "set.data.hint": "Exportez vos données à tout moment au format CSV (compatible Excel).",
+  "set.data.hint": "Vos données vous appartiennent : téléchargez-les à tout moment, en CSV ou en Excel.",
   "set.data.contacts": "Contacts",
   "set.data.companies": "Entreprises",
   "set.data.deals": "Opportunités",

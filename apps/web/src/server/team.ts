@@ -5,7 +5,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { account, member, organization, user } from "@/db/schema"
 import { auth } from "./auth"
-import { authed, ownerOnly } from "./session"
+import { authed, notDemo, ownerNotDemo, ownerOnly } from "./session"
 import { CURRENCIES, newId } from "./util"
 
 export type TeamMember = {
@@ -35,7 +35,7 @@ const addInput = z.object({
 })
 
 export const addMember = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(addInput)
   .handler(async ({ data, context }) => {
     const [exists] = await db.select({ id: user.id }).from(user).where(eq(user.email, data.email)).limit(1)
@@ -63,7 +63,7 @@ export const addMember = createServerFn({ method: "POST" })
   })
 
 export const removeMember = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(z.object({ userId: z.string().min(1) }))
   .handler(async ({ data, context }) => {
     if (data.userId === context.session.userId) throw new Error("Vous ne pouvez pas retirer votre propre compte.")
@@ -78,7 +78,7 @@ export const removeMember = createServerFn({ method: "POST" })
   })
 
 export const resetMemberPassword = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(z.object({ userId: z.string().min(1), password: z.string().min(8, "8 caractères minimum").max(128) }))
   .handler(async ({ data, context }) => {
     const [target] = await db
@@ -116,7 +116,7 @@ export const updateMailPrefs = createServerFn({ method: "POST" })
   })
 
 export const changePassword = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([notDemo])
   .validator(
     z.object({
       currentPassword: z.string().min(1, "Mot de passe actuel requis"),
@@ -147,7 +147,7 @@ export const updateOrganization = createServerFn({ method: "POST" })
   })
 
 export const changeEmail = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([notDemo])
   .validator(
     z.object({
       email: z.string().trim().toLowerCase().email("E-mail invalide"),

@@ -80,6 +80,8 @@ export const organization = pgTable("organization", {
   billingMonths: integer("billing_months").notNull().default(12),
   billingTaxId: text("billing_tax_id"),
   billingAddress: text("billing_address"),
+  /** Espace de démonstration : effacé automatiquement après 24 h. */
+  isDemo: boolean("is_demo").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -154,6 +156,8 @@ export const deal = pgTable("deal", {
   expectedCloseAt: timestamp("expected_close_at"),
   contactId: text("contact_id").references(() => contact.id, { onDelete: "set null" }),
   companyId: text("company_id").references(() => company.id, { onDelete: "set null" }),
+  /** Responsable (membre de l'équipe) ; utilisé par les rapports. */
+  ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
   archived: boolean("archived").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -173,6 +177,9 @@ export const activity = pgTable("activity", {
   contactId: text("contact_id").references(() => contact.id, { onDelete: "set null" }),
   companyId: text("company_id").references(() => company.id, { onDelete: "set null" }),
   dealId: text("deal_id").references(() => deal.id, { onDelete: "set null" }),
+  ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+  /** Membre qui a marqué l'activité comme faite. */
+  doneBy: text("done_by").references(() => user.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -222,6 +229,10 @@ export const billingSettings = pgTable("billing_settings", {
   nextNumber: integer("next_number").notNull().default(1),
   stampAmount: numeric("stamp_amount", { precision: 14, scale: 3 }).notNull().default("0"),
   footerNote: text("footer_note"),
+  /** Relance automatique des factures en retard : tous les N jours après l'échéance, au plus remind_max fois. */
+  autoRemind: boolean("auto_remind").notNull().default(false),
+  remindEveryDays: integer("remind_every_days").notNull().default(7),
+  remindMax: integer("remind_max").notNull().default(3),
   updatedAt: updatedAt(),
 })
 
@@ -250,6 +261,8 @@ export const invoice = pgTable("invoice", {
   total: numeric("total", { precision: 14, scale: 3 }).notNull().default("0"),
   notes: text("notes"),
   shareToken: text("share_token").unique(),
+  reminderCount: integer("reminder_count").notNull().default(0),
+  lastRemindedOn: date("last_reminded_on", { mode: "string" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })

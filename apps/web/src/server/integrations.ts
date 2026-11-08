@@ -9,7 +9,7 @@ import { revokeGmail } from "./gmail-oauth"
 import { metaEnabled, removeConnection } from "./meta-oauth"
 import { publicBaseUrl, sendOrgMail } from "./mailer"
 import { syncMetaLeads } from "./meta-leads"
-import { authed, ownerOnly } from "./session"
+import { authed, notDemo, ownerNotDemo } from "./session"
 import { META_KINDS, WEBHOOK_EVENTS, idInput, newId } from "./util"
 import type { MetaKind } from "./util"
 import { assertPublicUrl, deliverToWebhook, emitEvent } from "./webhooks"
@@ -75,7 +75,7 @@ const emailInput = z.object({
 })
 
 export const saveEmailSettings = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(emailInput)
   .handler(async ({ data, context }) => {
     const orgId = context.session.organizationId
@@ -100,7 +100,7 @@ export const saveEmailSettings = createServerFn({ method: "POST" })
   })
 
 export const removeEmailSettings = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .handler(async ({ context }) => {
     await revokeGmail(context.session.organizationId)
     await db.delete(integrationEmail).where(eq(integrationEmail.organizationId, context.session.organizationId))
@@ -108,7 +108,7 @@ export const removeEmailSettings = createServerFn({ method: "POST" })
   })
 
 export const sendTestEmail = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(z.object({ to: z.string().trim().email("Adresse invalide") }))
   .handler(async ({ data, context }) => {
     await sendOrgMail(context.session.organizationId, {
@@ -121,7 +121,7 @@ export const sendTestEmail = createServerFn({ method: "POST" })
 
 // ---------- Calendrier (ICS) ----------
 export const enableCalendar = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .handler(async ({ context }) => {
     const orgId = context.session.organizationId
     const token = randomToken(24)
@@ -130,7 +130,7 @@ export const enableCalendar = createServerFn({ method: "POST" })
   })
 
 export const disableCalendar = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .handler(async ({ context }) => {
     await db.delete(integrationCalendar).where(eq(integrationCalendar.organizationId, context.session.organizationId))
     return { ok: true }
@@ -140,7 +140,7 @@ export const disableCalendar = createServerFn({ method: "POST" })
 const eventsSchema = z.array(z.enum(WEBHOOK_EVENTS)).min(1, "Choisissez au moins un événement")
 
 export const createWebhook = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(z.object({ url: z.string().trim().min(1, "Adresse requise").max(500), events: eventsSchema }))
   .handler(async ({ data, context }) => {
     await assertPublicUrl(data.url)
@@ -150,7 +150,7 @@ export const createWebhook = createServerFn({ method: "POST" })
   })
 
 export const toggleWebhook = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(z.object({ id: z.string().min(1), active: z.boolean() }))
   .handler(async ({ data, context }) => {
     await db.update(integrationWebhook).set({ active: data.active }).where(and(eq(integrationWebhook.id, data.id), eq(integrationWebhook.organizationId, context.session.organizationId)))
@@ -158,7 +158,7 @@ export const toggleWebhook = createServerFn({ method: "POST" })
   })
 
 export const deleteWebhook = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(idInput)
   .handler(async ({ data, context }) => {
     await db.delete(integrationWebhook).where(and(eq(integrationWebhook.id, data.id), eq(integrationWebhook.organizationId, context.session.organizationId)))
@@ -166,7 +166,7 @@ export const deleteWebhook = createServerFn({ method: "POST" })
   })
 
 export const testWebhook = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(idInput)
   .handler(async ({ data, context }) => {
     const orgId = context.session.organizationId
@@ -179,7 +179,7 @@ export const testWebhook = createServerFn({ method: "POST" })
 
 // ---------- Clés d'API ----------
 export const createApiKey = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(z.object({ name: z.string().trim().min(1, "Nom requis").max(60), access: z.enum(["read", "write"]).default("write") }))
   .handler(async ({ data, context }) => {
     const key = `fp_${randomToken(24)}`
@@ -189,7 +189,7 @@ export const createApiKey = createServerFn({ method: "POST" })
   })
 
 export const deleteApiKey = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(idInput)
   .handler(async ({ data, context }) => {
     await db.delete(integrationApiKey).where(and(eq(integrationApiKey.id, data.id), eq(integrationApiKey.organizationId, context.session.organizationId)))
@@ -199,7 +199,7 @@ export const deleteApiKey = createServerFn({ method: "POST" })
 // ---------- Agent IA (Oryxos) ----------
 /** Pack IA : crée en un clic la clé de l'agent et, si l'adresse est donnée, l'alerte « message reçu » vers l'agent. */
 export const connectAgent = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(z.object({ name: z.string().trim().min(1).max(60).default("Agent Oryxos"), webhookUrl: z.string().trim().max(500).optional() }))
   .handler(async ({ data, context }) => {
     if (context.session.plan !== "ia") throw new Error("L'agent IA est réservé au pack IA. Contactez Flowproodz pour changer de pack.")
@@ -218,7 +218,7 @@ export const connectAgent = createServerFn({ method: "POST" })
 
 // ---------- Prospects des publicités Facebook / Instagram ----------
 export const importMetaLeads = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([notDemo])
   .handler(async ({ context }) => {
     try {
       return await syncMetaLeads(context.session.organizationId)
@@ -311,7 +311,7 @@ export const importContactsCsv = createServerFn({ method: "POST" })
 
 // ---------- Formulaire de capture de leads (site web) ----------
 export const enableLeadForm = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .handler(async ({ context }) => {
     const token = randomToken(16)
     await db
@@ -322,7 +322,7 @@ export const enableLeadForm = createServerFn({ method: "POST" })
   })
 
 export const disableLeadForm = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .handler(async ({ context }) => {
     await db.delete(integrationLeadForm).where(eq(integrationLeadForm.organizationId, context.session.organizationId))
     return { ok: true }
@@ -330,7 +330,7 @@ export const disableLeadForm = createServerFn({ method: "POST" })
 
 // ---------- Meta (Facebook, Instagram, WhatsApp) ----------
 export const disconnectMeta = createServerFn({ method: "POST" })
-  .middleware([ownerOnly])
+  .middleware([ownerNotDemo])
   .validator(z.object({ kind: z.enum(META_KINDS) }))
   .handler(async ({ data, context }) => {
     await removeConnection(context.session.organizationId, data.kind)

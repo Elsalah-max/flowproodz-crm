@@ -135,6 +135,11 @@ function InvoiceDetail() {
             <p className="text-xs text-muted-foreground">
               {t("bill.col.due")} : {formatDate(inv.dueDate)}
             </p>
+            {inv.reminderCount > 0 && (
+              <p className="text-xs text-muted-foreground" data-testid="detail-reminders">
+                {t("bill.remind.sent", { n: inv.reminderCount, date: inv.lastRemindedOn ? formatDate(inv.lastRemindedOn) : "—" })}
+              </p>
+            )}
           </section>
 
           <section className="grid gap-3 rounded-xl border bg-card p-4">

@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { billingSettings, company, contact, invoice, invoiceItem, invoicePayment } from "@/db/schema"
+import { billingSettings, company, contact, integrationEmail, invoice, invoiceItem, invoicePayment } from "@/db/schema"
 import {
   INVOICE_TEMPLATES,
   PAYMENT_METHODS,
@@ -39,6 +39,9 @@ export type BillingSettingsData = {
   prefix: string
   stampAmount: number
   footerNote: string | null
+  autoRemind: boolean
+  remindEveryDays: number
+  remindMax: number
 }
 
 function toSettings(r: typeof billingSettings.$inferSelect): BillingSettingsData {
@@ -55,6 +58,9 @@ function toSettings(r: typeof billingSettings.$inferSelect): BillingSettingsData
     prefix: r.prefix,
     stampAmount: num(r.stampAmount),
     footerNote: r.footerNote,
+    autoRemind: r.autoRemind,
+    remindEveryDays: r.remindEveryDays,
+    remindMax: r.remindMax,
   }
 }
 
@@ -62,7 +68,13 @@ export const getBillingSettings = createServerFn({ method: "GET" })
   .middleware([authed])
   .handler(async ({ context }) => {
     const c = context as unknown as Ctx
-    return toSettings(await ensureSettings(c.session.organizationId, c.session.currency))
+    const settings = toSettings(await ensureSettings(c.session.organizationId, c.session.currency))
+    const [mail] = await db
+      .select({ id: integrationEmail.organizationId })
+      .from(integrationEmail)
+      .where(eq(integrationEmail.organizationId, c.session.organizationId))
+      .limit(1)
+    return { ...settings, emailReady: !!mail }
   })
 
 const settingsInput = z.object({
@@ -78,6 +90,9 @@ const settingsInput = z.object({
   prefix: z.string().trim().min(1, "Préfixe requis").max(10).regex(/^[A-Za-z0-9-]+$/, "Lettres, chiffres et tirets uniquement"),
   stampAmount: z.number().min(0).max(1000),
   footerNote: optText(300),
+  autoRemind: z.boolean().default(false),
+  remindEveryDays: z.number().int().min(1, "Au moins 1 jour").max(90).default(7),
+  remindMax: z.number().int().min(1).max(10).default(3),
 })
 
 export const saveBillingSettings = createServerFn({ method: "POST" })
@@ -101,6 +116,9 @@ export const saveBillingSettings = createServerFn({ method: "POST" })
         prefix: data.prefix.toUpperCase(),
         stampAmount: String(data.stampAmount),
         footerNote: data.footerNote,
+        autoRemind: data.autoRemind,
+        remindEveryDays: data.remindEveryDays,
+        remindMax: data.remindMax,
         updatedAt: new Date(),
       })
       .where(eq(billingSettings.organizationId, c.session.organizationId))
@@ -197,6 +215,8 @@ export const getInvoice = createServerFn({ method: "GET" })
         clientEmail: inv.clientEmail,
         contactPhone: ct?.phone ?? null,
         emailedAt: inv.emailedAt,
+        reminderCount: inv.reminderCount,
+        lastRemindedOn: inv.lastRemindedOn,
         issueDate: inv.issueDate,
         dueDate: inv.dueDate,
         template: inv.template,

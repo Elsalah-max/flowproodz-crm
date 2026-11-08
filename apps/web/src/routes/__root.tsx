@@ -6,6 +6,14 @@ import { ThemeProvider } from "@workspace/ui/components/theme-provider"
 import { Toaster } from "@/components/toast"
 import { I18nProvider, useT } from "@/i18n"
 
+// Appli installable : enregistre le service worker (pages hors connexion, fichiers statiques en cache).
+const swScript = `
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); });
+}
+window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.__fpInstall = e; window.dispatchEvent(new Event("fp-installable")); });
+`
+
 const themeInitScript = `
 (function() {
   try {
@@ -24,8 +32,13 @@ export const Route = createRootRoute({
       },
       {
         name: "viewport",
-        content: "width=device-width, initial-scale=1",
+        content: "width=device-width, initial-scale=1, viewport-fit=cover",
       },
+      { name: "theme-color", content: "#17212B" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
+      { name: "apple-mobile-web-app-title", content: "Flowproodz" },
         {
           title: "Flowproodz",
         },
@@ -57,6 +70,8 @@ export const Route = createRootRoute({
         type: "image/x-icon",
         href: `${import.meta.env.BASE_URL}favicon.ico`,
       },
+      { rel: "manifest", href: "/manifest.json" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
     ],
   }),
 
@@ -82,6 +97,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       <head>
         <HeadContent />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: swScript }} />
       </head>
 
       <body>

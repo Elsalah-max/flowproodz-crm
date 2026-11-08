@@ -1,6 +1,13 @@
 /** Messages d'erreur renvoyés par le serveur (en français) et leur version anglaise. */
 const EXACT: Record<string, string> = {
   "2000 contacts maximum par import": "2,000 contacts maximum per import",
+  "Indisponible dans la démo. Demandez votre accès pour utiliser cette fonction.": "Not available in the demo. Request access to use this feature.",
+  "Trop de démos créées. Réessayez dans une heure.": "Too many demos created. Try again in an hour.",
+  "La démo est momentanément indisponible.": "The demo is temporarily unavailable.",
+  "Responsable invalide": "Invalid owner",
+  "Au moins 1 jour": "At least 1 day",
+  "Export inconnu": "Unknown export",
+  "Espace introuvable": "Workspace not found",
   "Accès réservé à l'administrateur de la plateforme.": "Access restricted to the platform administrator.",
   "Action réservée au propriétaire de l'espace.": "Only the workspace owner can do this.",
   "Activité introuvable": "Activity not found",

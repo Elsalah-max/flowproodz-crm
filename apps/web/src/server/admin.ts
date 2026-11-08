@@ -137,12 +137,14 @@ async function revenueOverview(adminOrgId: string, clients: ClientRow[]): Promis
 export const getAdminOverview = createServerFn({ method: "GET" })
   .middleware([platformAdminOnly])
   .handler(async ({ context }) => {
-    const [totals = { organizations: 0, users: 0, week: 0, month: 0 }] = await db
+    // Les espaces de démonstration (effacés après 24 h) ne comptent pas comme des clients.
+    const [totals = { organizations: 0, users: 0, week: 0, month: 0, demos: 0 }] = await db
       .select({
-        organizations: sql<number>`(select count(*)::int from organization)`,
-        users: sql<number>`(select count(*)::int from "user")`,
-        week: sql<number>`(select count(*)::int from organization where created_at > now() - interval '7 days')`,
-        month: sql<number>`(select count(*)::int from organization where created_at > now() - interval '30 days')`,
+        organizations: sql<number>`(select count(*)::int from organization where not is_demo)`,
+        users: sql<number>`(select count(*)::int from "user" u where not exists (select 1 from member m join organization o on o.id = m.organization_id where m.user_id = u.id and o.is_demo))`,
+        week: sql<number>`(select count(*)::int from organization where not is_demo and created_at > now() - interval '7 days')`,
+        month: sql<number>`(select count(*)::int from organization where not is_demo and created_at > now() - interval '30 days')`,
+        demos: sql<number>`(select count(*)::int from organization where is_demo and created_at > now() - interval '30 days')`,
       })
       .from(sql`(select 1) as t`)
 
@@ -171,6 +173,7 @@ export const getAdminOverview = createServerFn({ method: "GET" })
         lastLogin: sql<Date | null>`(select max(s.created_at) from session s join member m on m.user_id = s.user_id where m.organization_id = ${ORG_ID})`.mapWith(session.createdAt),
       })
       .from(organization)
+      .where(eq(organization.isDemo, false))
       .orderBy(desc(organization.createdAt))
 
     return { totals, clients, mailEnabled: platformMailEnabled(), revenue: await revenueOverview(context.session.organizationId, clients) }

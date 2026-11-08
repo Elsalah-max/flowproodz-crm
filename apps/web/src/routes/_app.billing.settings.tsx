@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
-import { createFileRoute } from "@tanstack/react-router"
+import { Link, createFileRoute } from "@tanstack/react-router"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Textarea } from "@workspace/ui/components/textarea"
@@ -39,8 +39,11 @@ function BillingSettingsPage() {
     prefix: s.prefix,
     stampAmount: String(s.stampAmount),
     footerNote: s.footerNote ?? "",
+    autoRemind: s.autoRemind,
+    remindEveryDays: String(s.remindEveryDays),
+    remindMax: String(s.remindMax),
   })
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const set = (k: Exclude<keyof typeof f, "autoRemind">) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }))
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -60,6 +63,9 @@ function BillingSettingsPage() {
             prefix: f.prefix,
             stampAmount: toNum(f.stampAmount),
             footerNote: f.footerNote,
+            autoRemind: f.autoRemind,
+            remindEveryDays: Math.max(1, Math.round(toNum(f.remindEveryDays))),
+            remindMax: Math.max(1, Math.round(toNum(f.remindMax))),
           },
         }),
       t("bill.toast.settingsSaved"),
@@ -111,6 +117,38 @@ function BillingSettingsPage() {
         <Field label={t("bill.set.footer")} htmlFor="bs-footer" className="sm:col-span-2">
           <Input id="bs-footer" value={f.footerNote} onChange={set("footerNote")} />
         </Field>
+      </section>
+
+      <section className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2" aria-labelledby="bs-remind-title">
+        <div className="sm:col-span-2">
+          <h2 id="bs-remind-title" className="font-medium">{t("bill.remind.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("bill.remind.hint")}</p>
+        </div>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input
+            type="checkbox"
+            id="bs-autoremind"
+            className="mt-0.5 size-4 accent-primary"
+            checked={f.autoRemind}
+            onChange={(e) => setF((x) => ({ ...x, autoRemind: e.target.checked }))}
+          />
+          <span>{t("bill.remind.enable")}</span>
+        </label>
+        <Field label={t("bill.remind.every")} htmlFor="bs-every">
+          <Input id="bs-every" type="number" min={1} max={90} disabled={!f.autoRemind} value={f.remindEveryDays} onChange={set("remindEveryDays")} />
+        </Field>
+        <Field label={t("bill.remind.max")} htmlFor="bs-max">
+          <Input id="bs-max" type="number" min={1} max={10} disabled={!f.autoRemind} value={f.remindMax} onChange={set("remindMax")} />
+        </Field>
+        <p className="text-xs text-muted-foreground sm:col-span-2" data-testid="remind-example">
+          {t("bill.remind.example", { n: Math.max(1, Math.round(toNum(f.remindEveryDays))), max: Math.max(1, Math.round(toNum(f.remindMax))) })}
+        </p>
+        {f.autoRemind && !s.emailReady && (
+          <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 sm:col-span-2">
+            {t("bill.remind.noMail")}{" "}
+            <Link to="/integrations" className="font-medium underline">{t("bill.remind.noMailLink")}</Link>
+          </p>
+        )}
       </section>
 
       <section className="grid gap-3 rounded-xl border bg-card p-5">

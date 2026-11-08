@@ -152,7 +152,7 @@ export const saveActivity = createServerFn({ method: "POST" })
       return { id: data.id }
     }
     const id = newId()
-    await db.insert(activity).values({ id, organizationId: orgId, ...values })
+    await db.insert(activity).values({ id, organizationId: orgId, ownerId: context.session.userId, ...values })
     return { id }
   })
 
@@ -162,7 +162,7 @@ export const setActivityDone = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const updated = await db
       .update(activity)
-      .set({ done: data.done, completedAt: data.done ? new Date() : null, updatedAt: new Date() })
+      .set({ done: data.done, completedAt: data.done ? new Date() : null, doneBy: data.done ? context.session.userId : null, updatedAt: new Date() })
       .where(and(eq(activity.id, data.id), eq(activity.organizationId, context.session.organizationId)))
       .returning({ id: activity.id })
     if (updated.length === 0) throw new Error("Activité introuvable")

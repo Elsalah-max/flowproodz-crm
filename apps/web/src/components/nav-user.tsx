@@ -1,7 +1,7 @@
 "use client"
 
 import { Link, useNavigate } from "@tanstack/react-router"
-import { ChevronsUpDownIcon, LogOutIcon, SettingsIcon } from "lucide-react"
+import { ChevronsUpDownIcon, DownloadIcon, LogOutIcon, SettingsIcon } from "lucide-react"
 
 import {
   DropdownMenu,
@@ -14,6 +14,7 @@ import {
 } from "@workspace/ui/components/dropdown-menu"
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@workspace/ui/components/sidebar"
 import { ThemeToggle } from "@workspace/ui/components/theme-toggle"
+import { useInstallApp } from "@/components/install-app"
 import { toast } from "@/components/toast"
 import { errorMessage } from "@/lib/format"
 import { signOut } from "@/server/session"
@@ -34,6 +35,7 @@ export function NavUser({ user }: { user: { name: string; email: string; role: s
   const { isMobile } = useSidebar()
   const navigate = useNavigate()
   const t = useT()
+  const installApp = useInstallApp()
 
   const handleLogout = async () => {
     try {
@@ -81,6 +83,12 @@ export function NavUser({ user }: { user: { name: string; email: string; role: s
               <SettingsIcon />
               {t("user.settings")}
             </DropdownMenuItem>
+            {installApp.state === "ready" && (
+              <DropdownMenuItem onClick={() => void installApp.install()}>
+                <DownloadIcon />
+                {t("pwa.install")}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={handleLogout}>
               <LogOutIcon />

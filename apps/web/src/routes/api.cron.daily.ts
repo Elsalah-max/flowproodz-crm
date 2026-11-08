@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router"
 
 // Appelée chaque matin par Vercel Cron (en-tête « Authorization: Bearer CRON_SECRET »), ou par le cron du serveur :
-// rappels d'abonnement, import des prospects des publicités Facebook / Instagram, puis résumé du matin.
+// rappels d'abonnement, import des prospects Facebook / Instagram, résumé du matin, relance des factures en retard
+// et effacement des démos de plus de 24 h.
+const TASKS = ["subscriptions", "digest", "reminders", "demo"] as const
+
 export const Route = createFileRoute("/api/cron/daily")({
   server: {
     handlers: {
@@ -9,20 +12,26 @@ export const Route = createFileRoute("/api/cron/daily")({
         const secret = process.env.CRON_SECRET
         if (!secret) return Response.json({ error: "CRON_SECRET non configuré" }, { status: 503 })
         if (request.headers.get("authorization") !== `Bearer ${secret}`) return Response.json({ error: "unauthorized" }, { status: 401 })
-        const [{ runSubscriptionReminders }, { syncAllMetaLeads }, { runDailyDigest }] = await Promise.all([
+        const [{ runSubscriptionReminders }, { syncAllMetaLeads }, { runDailyDigest }, { runInvoiceReminders }, { cleanupDemos }] = await Promise.all([
           import("@/server/subscription-cron"),
           import("@/server/meta-leads"),
           import("@/server/digest-cron"),
+          import("@/server/invoice-reminder-cron"),
+          import("@/server/demo"),
         ])
         const url = new URL(request.url)
         // Paramètre de test : simule une autre date (AAAA-MM-JJ).
         const today = url.searchParams.get("today") ?? undefined
         const day = today && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : undefined
-        const only = url.searchParams.get("only")
-        const subscriptions = only && only !== "subscriptions" ? null : await runSubscriptionReminders(day)
+        // ?only=… : n'exécute qu'une tâche (tests, relance manuelle).
+        const only = url.searchParams.get("only") as (typeof TASKS)[number] | null
+        const run = (task: (typeof TASKS)[number]) => !only || only === task
+        const subscriptions = run("subscriptions") ? await runSubscriptionReminders(day) : null
         const metaLeads = only ? [] : await syncAllMetaLeads()
-        const digest = only && only !== "digest" ? null : await runDailyDigest(day)
-        return Response.json({ ...(subscriptions ?? {}), metaLeads, digest })
+        const digest = run("digest") ? await runDailyDigest(day) : null
+        const invoiceReminders = run("reminders") ? await runInvoiceReminders(day) : null
+        const demos = run("demo") ? await cleanupDemos() : null
+        return Response.json({ ...(subscriptions ?? {}), metaLeads, digest, invoiceReminders, demos })
       },
     },
   },

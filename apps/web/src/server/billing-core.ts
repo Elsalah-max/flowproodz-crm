@@ -76,8 +76,15 @@ export async function deliverInvoiceEmail(orgId: string, data: InvoiceEmailInput
   const messageHtml = data.message ? `<p>${esc(data.message).split("\n").join("<br>")}</p>` : ""
   const html = `<div style="font-family:Arial,sans-serif;color:#17212B;line-height:1.5"><p>${esc(lines[0]!)}</p><p>${esc(intro)}</p>${messageHtml}<p><strong>${esc(amountLine)}</strong><br>${esc(dueLine)}</p><p><a href="${esc(link)}" style="display:inline-block;background:#FC5F00;color:#17212B;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">${fr ? "Voir la facture" : "View invoice"}</a></p><p>${fr ? "Cordialement," : "Kind regards,"}<br>${esc(issuer)}</p></div>`
   await sendOrgMail(orgId, { to: data.to, subject, text: lines.join("\n"), html })
-  await db.update(invoice).set({ clientEmail: inv.clientEmail ?? data.to, emailedAt: new Date() }).where(eq(invoice.id, inv.id))
-  return { ok: true }
+  await db
+    .update(invoice)
+    .set({
+      clientEmail: inv.clientEmail ?? data.to,
+      emailedAt: new Date(),
+      ...(overdue ? { reminderCount: sql`${invoice.reminderCount} + 1`, lastRemindedOn: data.today } : {}),
+    })
+    .where(eq(invoice.id, inv.id))
+  return { ok: true, reminder: overdue }
 }
 
 

@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { DemoButton } from "@/components/demo-button"
 import type { FormEvent } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Button } from "@workspace/ui/components/button"
@@ -170,6 +171,12 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
           >
             {mode === "login" ? t("login.toRegister") : t("login.toLogin")}
           </button>
+        )}
+        {mode === "login" && (
+          <div className="grid gap-2 border-t pt-4 text-center">
+            <p className="text-xs text-muted-foreground">{t("demo.loginHint")}</p>
+            <DemoButton variant="outline" />
+          </div>
         )}
       </form>
       <Analytics />

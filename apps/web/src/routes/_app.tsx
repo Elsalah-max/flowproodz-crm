@@ -1,5 +1,5 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router"
-import { AlertTriangleIcon } from "lucide-react"
+import { AlertTriangleIcon, SparklesIcon } from "lucide-react"
 
 import { RouteError, RoutePending } from "@/components/crm/kit"
 import { AppHeader } from "@/components/app-header"
@@ -31,12 +31,29 @@ function AppLayout() {
       <SidebarInset className="overflow-hidden">
         <AppHeader />
         <SubscriptionBanner />
+        <DemoBanner />
         {/* min-w-0 sur les enfants des grilles : un tableau large défile dans sa carte au lieu d'élargir la page. */}
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 [&_.grid>*]:min-w-0">
           <Outlet />
         </main>
       </SidebarInset>
     </SidebarProvider>
+  )
+}
+
+/** Espace de démonstration : données fictives, effacées après 24 h. */
+function DemoBanner() {
+  const t = useT()
+  const { session } = Route.useRouteContext()
+  if (!session.demo) return null
+  return (
+    <div role="status" data-testid="demo-banner" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-primary/10 px-4 py-2 text-sm">
+      <SparklesIcon className="size-4 shrink-0 text-primary" />
+      <span className="min-w-0 flex-1">{t("demo.banner")}</span>
+      <a href="mailto:contact@proodz.com?subject=Acc%C3%A8s%20Flowproodz%20CRM" className="font-medium text-primary underline-offset-4 hover:underline">
+        {t("demo.getAccess")}
+      </a>
+    </div>
   )
 }
 
