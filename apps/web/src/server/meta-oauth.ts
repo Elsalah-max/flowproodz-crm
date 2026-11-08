@@ -56,7 +56,7 @@ export function authorizeUrl(origin: string, state: string, kind: MetaKind) {
   return `${urls().dialog}?${q.toString()}`
 }
 
-async function graph<T>(path: string, params: Record<string, string>): Promise<T> {
+export async function graph<T>(path: string, params: Record<string, string>): Promise<T> {
   const res = await fetch(`${urls().graph}${path}?${new URLSearchParams(params).toString()}`, { signal: AbortSignal.timeout(15_000) })
   const json = (await res.json().catch(() => ({}))) as T & { error?: { message?: string } }
   if (!res.ok) throw new Error(json.error?.message ?? `HTTP ${res.status}`)

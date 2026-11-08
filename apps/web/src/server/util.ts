@@ -50,7 +50,7 @@ export const CURRENCIES = ["TND", "EUR", "USD", "GBP", "MAD", "DZD", "LYD", "EGP
 export type Currency = (typeof CURRENCIES)[number]
 export const DEFAULT_CURRENCY: Currency = "TND"
 
-export const WEBHOOK_EVENTS = ["contact.created", "deal.won", "invoice.sent", "payment.received", "invoice.paid"] as const
+export const WEBHOOK_EVENTS = ["contact.created", "message.received", "deal.won", "invoice.sent", "payment.received", "invoice.paid"] as const
 
 
 export const META_KINDS = ["facebook", "instagram", "whatsapp"] as const

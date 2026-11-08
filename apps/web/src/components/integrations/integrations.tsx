@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
 import type { FormEvent, ReactNode } from "react"
-import { CalendarIcon, CheckIcon, CopyIcon, KeyRoundIcon, MailIcon, MegaphoneIcon, PlugZapIcon, SearchIcon, Trash2Icon, WebhookIcon } from "lucide-react"
+import { BotIcon, CalendarIcon, CheckIcon, CopyIcon, DownloadIcon, KeyRoundIcon, LockIcon, MailIcon, MegaphoneIcon, PlugZapIcon, SearchIcon, Trash2Icon, WebhookIcon } from "lucide-react"
 import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
@@ -14,6 +14,7 @@ import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
 import { errorMessage } from "@/lib/format"
 import {
+  connectAgent,
   createApiKey,
   createWebhook,
   deleteApiKey,
@@ -24,6 +25,7 @@ import {
   enableCalendar,
   enableLeadForm,
   importContactsCsv,
+  importMetaLeads,
   removeEmailSettings,
   saveEmailSettings,
   sendTestEmail,
@@ -78,7 +80,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp"
+type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent"
 
 type CatalogItem = {
   id: string
@@ -111,6 +113,10 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
         { id: "facebook", name: "Facebook", desc: "cat.desc.facebook", icon: <Logo><SiFacebook /></Logo>, color: "bg-[#1877F2]", kind: "connect", connected: data.meta.enabled ? !!data.meta.connections.facebook : !!data.leadToken, panel: data.meta.enabled ? "metaFacebook" : "leads" },
         { id: "instagram", name: "Instagram", desc: "cat.desc.instagram", icon: <Logo><FaInstagram /></Logo>, color: "bg-[#E4405F]", kind: "connect", connected: data.meta.enabled ? !!data.meta.connections.instagram : !!data.leadToken, panel: data.meta.enabled ? "metaInstagram" : "leads" },
       ],
+    },
+    {
+      title: "cat.group.ai",
+      items: [{ id: "agent", name: "Agent IA (Oryxos)", desc: "cat.desc.agent", icon: <Logo><BotIcon /></Logo>, color: "bg-[#1084FE]", kind: "connect", connected: data.plan === "ia" && data.apiKeys.length > 0, panel: "agent" }],
     },
     {
       title: "cat.group.developers",
@@ -154,6 +160,8 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
       )
     case "import":
       return <ImportCard />
+    case "agent":
+      return <AgentCard data={data} />
     case "leads":
       return (
         <div className="grid gap-5">
@@ -333,6 +341,7 @@ function MetaPanel({ kind, data }: { kind: MetaKind; data: Data }) {
           <div className="grid gap-3">
             <p className="text-sm font-medium">{t("int.meta.connectedAs", { account: conn.name })}</p>
             {conn.detail && <p className="text-xs text-muted-foreground">{conn.detail}</p>}
+            {kind !== "whatsapp" && <MetaLeadsImport />}
             <div>
               <Button type="button" variant="outline" disabled={dis} onClick={() => run(() => disconnectMeta({ data: { kind } }), t("int.meta.disconnected", { name }))}>
                 {t("int.meta.disconnect", { name })}
@@ -895,5 +904,100 @@ function MarketingInfoCard() {
         <p className="text-sm text-muted-foreground">{t("mkt.social.hint")}</p>
       </Card>
     </div>
+  )
+}
+
+/** Importe les prospects des formulaires publicitaires (Lead Ads) de la Page connectée ; l'import a aussi lieu chaque matin. */
+function MetaLeadsImport() {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const [result, setResult] = useState<{ imported: number; existing: number; forms: number } | null>(null)
+  return (
+    <div className="grid gap-2 rounded-lg border bg-muted/30 p-3">
+      <p className="text-sm font-medium">{t("int.metaLeads.title")}</p>
+      <p className="text-xs text-muted-foreground">{t("int.metaLeads.hint")}</p>
+      <Button
+        type="button"
+        variant="outline"
+        className="w-fit"
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            setResult(await importMetaLeads())
+          })
+        }
+      >
+        <DownloadIcon /> {busy ? t("int.metaLeads.running") : t("int.metaLeads.cta")}
+      </Button>
+      {result && <p role="status" className="text-sm">{t("int.metaLeads.result", { imported: result.imported, existing: result.existing, forms: result.forms })}</p>}
+    </div>
+  )
+}
+
+/** Pack IA : branche un agent Oryxos sur ce CRM (clé, serveur MCP, alerte « message reçu »). */
+function AgentCard({ data }: { data: Data }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const [hook, setHook] = useState("")
+  const [made, setMade] = useState<{ key: string; mcpUrl: string; webhookSecret: string | null } | null>(null)
+  if (data.plan !== "ia") {
+    return (
+      <Card title="Agent IA (Oryxos)" hint={t("int.agent.hint")} icon={<LockIcon className="size-4" />} status={<Pill tone="neutral">{t("int.agent.locked")}</Pill>}>
+        <p className="text-sm text-muted-foreground">{t("int.agent.upgrade")}</p>
+      </Card>
+    )
+  }
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    await run(async () => {
+      setMade(await connectAgent({ data: { name: "Agent Oryxos", webhookUrl: hook.trim() || undefined } }))
+    }, t("int.agent.done"))
+  }
+  return (
+    <Card title="Agent IA (Oryxos)" hint={t("int.agent.hint")} icon={<BotIcon className="size-4" />} status={<Pill tone="blue">{t("int.agent.plan")}</Pill>}>
+      {!data.owner ? (
+        <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
+      ) : made ? (
+        <div className="grid gap-4 text-sm">
+          <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2">{t("int.agent.once")}</p>
+          <Field label={t("int.agent.mcpUrl")} htmlFor="ag-url">
+            <div className="flex gap-2">
+              <Input id="ag-url" readOnly value={made.mcpUrl} />
+              <CopyButton value={made.mcpUrl} />
+            </div>
+          </Field>
+          <Field label={t("int.agent.header")} htmlFor="ag-key">
+            <div className="flex gap-2">
+              <Input id="ag-key" readOnly value={`Authorization: Bearer ${made.key}`} />
+              <CopyButton value={`Authorization: Bearer ${made.key}`} />
+            </div>
+          </Field>
+          {made.webhookSecret && (
+            <Field label={t("int.agent.secret")} htmlFor="ag-secret">
+              <div className="flex gap-2">
+                <Input id="ag-secret" readOnly value={made.webhookSecret} />
+                <CopyButton value={made.webhookSecret} />
+              </div>
+            </Field>
+          )}
+          <ol className="grid list-decimal gap-1 pl-5 text-muted-foreground">
+            <li>{t("int.agent.step1")}</li>
+            <li>{t("int.agent.step2")}</li>
+            <li>{t("int.agent.step3")}</li>
+          </ol>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="grid gap-3">
+          <p className="text-sm text-muted-foreground">{t("int.agent.what")}</p>
+          <Field label={t("int.agent.hookUrl")} htmlFor="ag-hook">
+            <Input id="ag-hook" type="url" placeholder="https://…/hooks/…" value={hook} onChange={(e) => setHook(e.target.value)} />
+          </Field>
+          <p className="text-xs text-muted-foreground">{t("int.agent.hookHint")}</p>
+          <Button type="submit" className="w-fit" disabled={busy}>
+            <BotIcon /> {t("int.agent.cta")}
+          </Button>
+        </form>
+      )}
+    </Card>
   )
 }

@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, ilike, lt, lte, or, sql } from "drizzle-orm"
 import type { SQL } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { activity, apiRequestLog, company, contact, conversation, deal, integrationApiKey, invoice, invoiceItem, invoicePayment, message, organization } from "@/db/schema"
+import { activity, apiRequestLog, company, contact, contactNote, conversation, deal, integrationApiKey, invoice, invoiceItem, invoicePayment, message, organization } from "@/db/schema"
 import { API_RATE_LIMIT_PER_MINUTE } from "@/lib/api-spec"
 import { countryFromPhone, isCountryCode } from "@/lib/countries"
 import { subscriptionOf } from "@/lib/subscription"
@@ -10,7 +10,7 @@ import { PAYMENT_METHODS, currencyDecimals, deriveStatus, roundTo } from "@/lib/
 import { ACTIVITY_TYPES } from "./activities"
 import { deliverInvoiceEmail, paidByInvoice, recordPayment } from "./billing-core"
 import { sha256 } from "./crypto"
-import { CONTACT_STATUSES } from "./contacts"
+import { CONTACT_STATUSES, customFieldsSchema } from "./contacts"
 import { receiveMessage } from "./inbound"
 import { DEAL_SOURCES, DEAL_STAGES, STAGE_PROBABILITY, likePattern, newId } from "./util"
 import { emitEvent } from "./webhooks"
@@ -87,6 +87,7 @@ const contactOut = (c: typeof contact.$inferSelect) => ({
   instagram: c.instagram,
   twitter: c.twitter,
   tiktok: c.tiktok,
+  customFields: c.customFields ?? {},
   createdAt: iso(c.createdAt),
   updatedAt: iso(c.updatedAt),
 })
@@ -114,9 +115,12 @@ const contactFields = {
   instagram: optStr(200),
   twitter: optStr(200),
   tiktok: optStr(200),
+  customFields: customFieldsSchema.optional(),
 }
+// En modification, les informations sont fusionnées avec l'existant : une valeur vide retire l'information.
+const customFieldsPatch = z.record(z.string().trim().min(1).max(60), z.string().trim().max(1000))
 const contactCreate = z.object({ ...contactFields, lastName: contactFields.lastName.default(""), status: contactFields.status.default("prospect") })
-const contactPatch = z.object(contactFields).partial()
+const contactPatch = z.object({ ...contactFields, customFields: customFieldsPatch }).partial()
 
 const digits = (v: string) => v.replace(/\D/g, "")
 
@@ -231,7 +235,16 @@ const patchContact: Handler = async (ctx, params) => {
     const dup = await findDuplicate(ctx.orgId, d.email ?? null, d.phone ?? null, params.id)
     if (dup) throw fail(409, "duplicate", "Un autre contact a déjà cet e-mail ou ce téléphone.", { existingId: dup })
   }
-  const [c] = await db.update(contact).set({ ...d, updatedAt: new Date() }).where(and(eq(contact.id, params.id!), eq(contact.organizationId, ctx.orgId))).returning()
+  const { customFields: patchFields, ...rest } = d
+  let customFields: Record<string, string> | null | undefined
+  if (patchFields) {
+    const [cur] = await db.select({ f: contact.customFields }).from(contact).where(and(eq(contact.id, params.id!), eq(contact.organizationId, ctx.orgId))).limit(1)
+    const merged = { ...(cur?.f ?? {}), ...patchFields }
+    for (const [k, v] of Object.entries(merged)) if (v === "") delete merged[k]
+    if (Object.keys(merged).length > 30) throw fail(400, "validation_error", "30 informations maximum.")
+    customFields = Object.keys(merged).length ? merged : null
+  }
+  const [c] = await db.update(contact).set({ ...rest, ...(customFields !== undefined ? { customFields } : {}), updatedAt: new Date() }).where(and(eq(contact.id, params.id!), eq(contact.organizationId, ctx.orgId))).returning()
   if (!c) throw fail(404, "not_found", "Contact introuvable.")
   return json(contactOut(c))
 }
@@ -548,6 +561,25 @@ const replyH: Handler = async (ctx, params) => {
   return json({ id }, 201)
 }
 
+// ---------- notes et comptes rendus ----------
+const noteOut = (n: typeof contactNote.$inferSelect) => ({ id: n.id, contactId: n.contactId, content: n.content, authorName: n.authorName, createdAt: iso(n.createdAt), updatedAt: iso(n.updatedAt) })
+
+const listNotes: Handler = async (ctx, params) => {
+  await assertContact(ctx.orgId, params.id, "id")
+  const rows = await db.select().from(contactNote).where(and(eq(contactNote.contactId, params.id!), eq(contactNote.organizationId, ctx.orgId))).orderBy(desc(contactNote.createdAt))
+  return json({ data: rows.map(noteOut) })
+}
+
+const addNote: Handler = async (ctx, params) => {
+  const d = await body(ctx, z.object({ content: z.string().trim().min(1, "Texte requis").max(10_000), authorName: z.string().trim().max(100).optional() }))
+  await assertContact(ctx.orgId, params.id, "id")
+  const id = newId()
+  await db.insert(contactNote).values({ id, organizationId: ctx.orgId, contactId: params.id!, content: d.content, authorName: d.authorName ?? ctx.keyName })
+  await db.update(contact).set({ updatedAt: new Date() }).where(eq(contact.id, params.id!))
+  const [n] = await db.select().from(contactNote).where(eq(contactNote.id, id)).limit(1)
+  return json(noteOut(n!), 201)
+}
+
 const meH: Handler = async (ctx) => {
   const [org] = await db.select({ id: organization.id, name: organization.name, currency: organization.currency }).from(organization).where(eq(organization.id, ctx.orgId)).limit(1)
   return json({ version: "v1", organization: org, key: { name: ctx.keyName, scopes: ctx.scopes } })
@@ -564,6 +596,8 @@ export const ROUTES: Route[] = [
   { method: "GET", pattern: "/contacts/:id", scope: "read", handler: getContactH },
   { method: "PATCH", pattern: "/contacts/:id", scope: "write", handler: patchContact },
   { method: "DELETE", pattern: "/contacts/:id", scope: "write", handler: archiveContact },
+  { method: "GET", pattern: "/contacts/:id/notes", scope: "read", handler: listNotes },
+  { method: "POST", pattern: "/contacts/:id/notes", scope: "write", handler: addNote },
   { method: "GET", pattern: "/companies", scope: "read", handler: listCompanies },
   { method: "POST", pattern: "/companies", scope: "write", handler: createCompany },
   { method: "GET", pattern: "/companies/:id", scope: "read", handler: getCompanyH },
@@ -629,7 +663,7 @@ export async function handleApi(request: Request, path: string): Promise<Respons
     if (!key.scopes.includes(route.scope) && !(route.scope === "read" && key.scopes.includes("write"))) throw fail(403, "forbidden", "Cette clé est en lecture seule : créez une clé « lecture et écriture » pour modifier des données.")
     void db.update(integrationApiKey).set({ lastUsedAt: new Date() }).where(eq(integrationApiKey.id, row.id)).catch(() => {})
     const [org] = await db
-      .select({ currency: organization.currency, paidUntil: organization.paidUntil, suspendedAt: organization.suspendedAt })
+      .select({ currency: organization.currency, paidUntil: organization.paidUntil, suspendedAt: organization.suspendedAt, graceDays: organization.graceDays })
       .from(organization)
       .where(eq(organization.id, row.organizationId))
       .limit(1)

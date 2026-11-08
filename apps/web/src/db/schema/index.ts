@@ -1,4 +1,4 @@
-﻿import { boolean, date, integer, numeric, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core"
+﻿import { boolean, date, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core"
 
 const createdAt = () => timestamp("created_at").notNull().defaultNow()
 const updatedAt = () => timestamp("updated_at").notNull().defaultNow()
@@ -66,6 +66,11 @@ export const organization = pgTable("organization", {
   suspendedAt: timestamp("suspended_at"),
   /** Dernier e-mail d'abonnement envoyé, sous la forme « AAAA-MM-JJ:étape ». */
   lastReminder: text("last_reminder"),
+  /** Jours de délai après l'échéance avant la coupure, et jours avant l'échéance pour le rappel (réglés par client). */
+  graceDays: integer("grace_days").notNull().default(2),
+  reminderDays: integer("reminder_days").notNull().default(3),
+  /** Pack : « essentiel » ou « ia » (agent Oryxos branché). */
+  plan: text("plan").notNull().default("essentiel"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -109,6 +114,8 @@ export const contact = pgTable("contact", {
   email: text("email"),
   phone: text("phone"),
   country: text("country"),
+  /** Informations libres : { "Budget": "5000 TND", "Besoin": "site e-commerce" … }. */
+  customFields: jsonb("custom_fields").$type<Record<string, string>>(),
   companyId: text("company_id"),
   status: text("status").notNull().default("prospect"),
   tags: text("tags"),
@@ -398,7 +405,38 @@ export const signupInvite = pgTable("signup_invite", {
   note: text("note"),
   /** Durée offerte à l'inscription, en mois (0 = illimité). */
   months: integer("months").notNull().default(1),
+  plan: text("plan").notNull().default("essentiel"),
   emailSentAt: timestamp("email_sent_at"),
   createdAt: createdAt(),
   usedAt: timestamp("used_at"),
 })
+
+/** Notes et comptes rendus d'échanges avec un contact. */
+export const contactNote = pgTable("contact_note", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  contactId: text("contact_id")
+    .notNull()
+    .references(() => contact.id, { onDelete: "cascade" }),
+  content: text("content").notNull(),
+  authorId: text("author_id"),
+  authorName: text("author_name"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+/** Prospects déjà importés depuis les formulaires publicitaires Facebook / Instagram. */
+export const metaLead = pgTable(
+  "meta_lead",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    leadId: text("lead_id").notNull(),
+    contactId: text("contact_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.leadId] })],
+)

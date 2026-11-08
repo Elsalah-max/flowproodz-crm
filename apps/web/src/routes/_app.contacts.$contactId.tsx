@@ -31,6 +31,8 @@ import { ContactSheet } from "@/components/crm/contact-sheet"
 import { ActivitySheet, EMPTY_ACTIVITY } from "@/components/crm/activity-sheet"
 import type { ActivityDraft } from "@/components/crm/activity-sheet"
 import { ContactSocialCard } from "@/components/contacts/details/contact-social-card"
+import { ContactNotes } from "@/components/contacts/details/contact-notes"
+import { ContactFieldsCard } from "@/components/contacts/details/contact-fields-card"
 import { StatusPill } from "@/components/billing/billing-ui"
 import { formatDate, formatDateTime, formatMoney, formatMoneyExact, fullName } from "@/lib/format"
 import { localToday } from "@/lib/invoice-math"
@@ -84,7 +86,7 @@ function Section({ title, count, action, children }: { title: string; count: num
 const Empty = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>
 
 function ContactPage() {
-  const { contact: c, deals, activities, conversations, invoices, companies } = Route.useLoaderData()
+  const { contact: c, deals, activities, conversations, invoices, companies, notes } = Route.useLoaderData()
   const navigate = useNavigate()
   const { t, tv, lang } = useI18n()
   const { run, busy } = useAction()
@@ -155,6 +157,8 @@ function ContactPage() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="grid content-start gap-4 lg:col-span-2">
+          <ContactNotes contactId={c.id} notes={notes} />
+
           <Section
             title={t("ct.deals")}
             count={deals.length}
@@ -266,6 +270,7 @@ function ContactPage() {
         </div>
 
         <div className="grid content-start gap-4">
+          <ContactFieldsCard contactId={c.id} fields={c.customFields} />
           <ContactSocialCard
             contact={{ ...c, name, company: c.companyName ?? undefined, phone: c.phone ?? undefined }}
             onChanged={() => undefined}

@@ -7,7 +7,7 @@ import { sendPlatformMail, subscriptionMail } from "./platform-mail"
 
 export async function runSubscriptionReminders(today = todayTunis()) {
   const orgs = await db
-    .select({ id: organization.id, name: organization.name, paidUntil: organization.paidUntil, suspendedAt: organization.suspendedAt, lastReminder: organization.lastReminder })
+    .select({ id: organization.id, name: organization.name, paidUntil: organization.paidUntil, suspendedAt: organization.suspendedAt, lastReminder: organization.lastReminder, graceDays: organization.graceDays, reminderDays: organization.reminderDays })
     .from(organization)
     .where(and(isNotNull(organization.paidUntil), isNull(organization.suspendedAt)))
   const sent: { org: string; stage: string; to: string[]; ok: boolean }[] = []
@@ -20,7 +20,7 @@ export async function runSubscriptionReminders(today = todayTunis()) {
       .from(member)
       .innerJoin(user, eq(user.id, member.userId))
       .where(and(eq(member.organizationId, org.id), eq(member.role, "owner")))
-    const mail = subscriptionMail(stage, org.name, org.paidUntil, sub.cutoff ?? org.paidUntil)
+    const mail = subscriptionMail(stage, org.name, org.paidUntil, sub.cutoff ?? org.paidUntil, sub.graceDays)
     const results = await Promise.all(owners.map((o) => sendPlatformMail({ to: o.email, ...mail })))
     const ok = results.some((r) => r.sent)
     // Noté seulement si au moins un e-mail est parti : sinon on réessaie demain.

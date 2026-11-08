@@ -39,7 +39,7 @@ const NEW_LEAD: ContactDraft = { ...EMPTY_CONTACT, status: "prospect" }
 
 function LeadsPage() {
   const { leads, companies } = Route.useLoaderData()
-  const { t, tp, lang } = useI18n()
+  const { t, tp, tv, lang } = useI18n()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const [q, setQ] = useState(search.q ?? "")
@@ -104,6 +104,7 @@ function LeadsPage() {
                 <TableHead className="hidden md:table-cell">{t("leads.col.email")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("leads.col.phone")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("leads.col.country")}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t("leads.col.origin")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("leads.col.company")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("leads.col.added")}</TableHead>
                 <TableHead className="text-right">{t("leads.col.actions")}</TableHead>
@@ -122,6 +123,16 @@ function LeadsPage() {
                     <TableCell className="hidden md:table-cell">{c.email ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell className="hidden md:table-cell">{c.phone ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell className="hidden md:table-cell whitespace-nowrap">{c.country ? countryLabel(c.country, lang) : <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="hidden lg:table-cell">
+                      {c.source ? (
+                        <span className="grid">
+                          <span>{tv("source", c.source)}</span>
+                          {c.campaign && <span className="max-w-48 truncate text-xs text-muted-foreground">{c.campaign}</span>}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     <TableCell className="hidden md:table-cell">{c.companyName ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell className="hidden md:table-cell">{formatDate(c.createdAt)}</TableCell>
                     <TableCell>

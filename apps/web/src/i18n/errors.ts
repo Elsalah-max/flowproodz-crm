@@ -57,6 +57,11 @@ const EXACT: Record<string, string> = {
   "Ce lien n'est plus valable. Demandez un nouveau lien.": "This link is no longer valid. Ask for a new one.",
   "Vous ne pouvez pas suspendre votre propre espace.": "You cannot suspend your own workspace.",
   "Client introuvable": "Client not found",
+  "Note introuvable": "Note not found",
+  "La note est vide": "The note is empty",
+  "30 informations maximum": "30 pieces of information maximum",
+  "L'agent IA est réservé au pack IA. Contactez Flowproodz pour changer de pack.": "The AI agent is part of the AI plan. Contact Flowproodz to change plan.",
+  "Connectez d'abord votre Page Facebook (Intégrations > Réseaux sociaux).": "Connect your Facebook Page first (Integrations > Social networks).",
   "L'envoi d'e-mails n'est pas configuré (SMTP).": "Email sending is not configured (SMTP).",
   "Envoi impossible : vérifiez les réglages SMTP.": "Sending failed: check the SMTP settings.",
   "Un numéro de téléphone (8 chiffres minimum) ou un e-mail est requis.": "A phone number (at least 8 digits) or an email is required.",
@@ -68,6 +73,7 @@ const EXACT: Record<string, string> = {
 
 const PREFIXES: [string, string][] = [
   ["Envoi impossible : ", "Could not send: "],
+  ["Import impossible : ", "Import failed: "],
   ["Échec de l'envoi : ", "Sending failed: "],
 ]
 

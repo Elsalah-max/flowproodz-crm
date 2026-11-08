@@ -25,6 +25,7 @@ import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppIntegrationsRouteImport } from './routes/_app.integrations'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
+import { Route as ApiMcpRouteImport } from './routes/api.mcp'
 import { Route as DocsApiRouteImport } from './routes/docs.api'
 import { Route as ITokenRouteImport } from './routes/i.$token'
 import { Route as AppBillingIndexRouteImport } from './routes/_app.billing.index'
@@ -42,7 +43,7 @@ import { Route as AppDealsIndexRouteImport } from './routes/_app.deals.index'
 import { Route as AppLeadsIndexRouteImport } from './routes/_app.leads.index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$token'
-import { Route as ApiCronSubscriptionsRouteImport } from './routes/api.cron.subscriptions'
+import { Route as ApiCronDailyRouteImport } from './routes/api.cron.daily'
 import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
 import { Route as ApiV1SplatRouteImport } from './routes/api.v1.$'
 import { Route as AppBillingEditInvoiceIdRouteImport } from './routes/_app.billing.edit.$invoiceId'
@@ -130,6 +131,11 @@ const AppTeamRoute = AppTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocsApiRoute = DocsApiRouteImport.update({
   id: '/docs/api',
   path: '/docs/api',
@@ -215,9 +221,9 @@ const ApiCalendarTokenRoute = ApiCalendarTokenRouteImport.update({
   path: '/api/calendar/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiCronSubscriptionsRoute = ApiCronSubscriptionsRouteImport.update({
-  id: '/api/cron/subscriptions',
-  path: '/api/cron/subscriptions',
+const ApiCronDailyRoute = ApiCronDailyRouteImport.update({
+  id: '/api/cron/daily',
+  path: '/api/cron/daily',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiLeadTokenRoute = ApiLeadTokenRouteImport.update({
@@ -276,6 +282,7 @@ export interface FileRoutesByFullPath {
   '/integrations': typeof AppIntegrationsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
   '/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
@@ -288,7 +295,7 @@ export interface FileRoutesByFullPath {
   '/contacts/$contactId': typeof AppContactsContactIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
-  '/api/cron/subscriptions': typeof ApiCronSubscriptionsRoute
+  '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/': typeof AppBillingIndexRoute
@@ -318,6 +325,7 @@ export interface FileRoutesByTo {
   '/integrations': typeof AppIntegrationsRoute
   '/settings': typeof AppSettingsRoute
   '/team': typeof AppTeamRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
   '/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
@@ -330,7 +338,7 @@ export interface FileRoutesByTo {
   '/contacts/$contactId': typeof AppContactsContactIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
-  '/api/cron/subscriptions': typeof ApiCronSubscriptionsRoute
+  '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing': typeof AppBillingIndexRoute
@@ -362,6 +370,7 @@ export interface FileRoutesById {
   '/_app/integrations': typeof AppIntegrationsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/team': typeof AppTeamRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
   '/_app/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
@@ -374,7 +383,7 @@ export interface FileRoutesById {
   '/_app/contacts/$contactId': typeof AppContactsContactIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
-  '/api/cron/subscriptions': typeof ApiCronSubscriptionsRoute
+  '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/billing/': typeof AppBillingIndexRoute
@@ -406,6 +415,7 @@ export interface FileRouteTypes {
     | '/integrations'
     | '/settings'
     | '/team'
+    | '/api/mcp'
     | '/docs/api'
     | '/i/$token'
     | '/billing/$invoiceId'
@@ -418,7 +428,7 @@ export interface FileRouteTypes {
     | '/contacts/$contactId'
     | '/api/auth/$'
     | '/api/calendar/$token'
-    | '/api/cron/subscriptions'
+    | '/api/cron/daily'
     | '/api/lead/$token'
     | '/api/v1/$'
     | '/billing/'
@@ -448,6 +458,7 @@ export interface FileRouteTypes {
     | '/integrations'
     | '/settings'
     | '/team'
+    | '/api/mcp'
     | '/docs/api'
     | '/i/$token'
     | '/billing/$invoiceId'
@@ -460,7 +471,7 @@ export interface FileRouteTypes {
     | '/contacts/$contactId'
     | '/api/auth/$'
     | '/api/calendar/$token'
-    | '/api/cron/subscriptions'
+    | '/api/cron/daily'
     | '/api/lead/$token'
     | '/api/v1/$'
     | '/billing'
@@ -491,6 +502,7 @@ export interface FileRouteTypes {
     | '/_app/integrations'
     | '/_app/settings'
     | '/_app/team'
+    | '/api/mcp'
     | '/docs/api'
     | '/i/$token'
     | '/_app/billing/$invoiceId'
@@ -503,7 +515,7 @@ export interface FileRouteTypes {
     | '/_app/contacts/$contactId'
     | '/api/auth/$'
     | '/api/calendar/$token'
-    | '/api/cron/subscriptions'
+    | '/api/cron/daily'
     | '/api/lead/$token'
     | '/api/v1/$'
     | '/_app/billing/'
@@ -527,11 +539,12 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
   SuspenduRoute: typeof SuspenduRoute
+  ApiMcpRoute: typeof ApiMcpRoute
   DocsApiRoute: typeof DocsApiRoute
   ITokenRoute: typeof ITokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCalendarTokenRoute: typeof ApiCalendarTokenRoute
-  ApiCronSubscriptionsRoute: typeof ApiCronSubscriptionsRoute
+  ApiCronDailyRoute: typeof ApiCronDailyRoute
   ApiLeadTokenRoute: typeof ApiLeadTokenRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiIntegrationsGmailCallbackRoute: typeof ApiIntegrationsGmailCallbackRoute
@@ -654,6 +667,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTeamRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docs/api': {
       id: '/docs/api'
       path: '/docs/api'
@@ -773,11 +793,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCalendarTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/cron/subscriptions': {
-      id: '/api/cron/subscriptions'
-      path: '/api/cron/subscriptions'
-      fullPath: '/api/cron/subscriptions'
-      preLoaderRoute: typeof ApiCronSubscriptionsRouteImport
+    '/api/cron/daily': {
+      id: '/api/cron/daily'
+      path: '/api/cron/daily'
+      fullPath: '/api/cron/daily'
+      preLoaderRoute: typeof ApiCronDailyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/lead/$token': {
@@ -893,11 +913,12 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
   SuspenduRoute: SuspenduRoute,
+  ApiMcpRoute: ApiMcpRoute,
   DocsApiRoute: DocsApiRoute,
   ITokenRoute: ITokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCalendarTokenRoute: ApiCalendarTokenRoute,
-  ApiCronSubscriptionsRoute: ApiCronSubscriptionsRoute,
+  ApiCronDailyRoute: ApiCronDailyRoute,
   ApiLeadTokenRoute: ApiLeadTokenRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiIntegrationsGmailCallbackRoute: ApiIntegrationsGmailCallbackRoute,

@@ -1,6 +1,7 @@
-// Abonnement d'un espace client : date de fin, délai de paiement de 2 jours, puis accès coupé.
+// Abonnement d'un espace client : date de fin, délai de paiement (réglable par client), puis accès coupé.
 // Aucun code serveur ici : utilisé aussi par l'interface (Administration).
 
+/** Valeurs par défaut ; chaque client a les siennes (graceDays, reminderDays), réglées dans Administration. */
 export const GRACE_DAYS = 2
 export const REMINDER_DAYS_BEFORE = 3
 export const MONTH_CHOICES = [1, 3, 6, 12] as const
@@ -27,6 +28,8 @@ export function addMonths(d: string, n: number): string {
 
 export type SubState = "unlimited" | "active" | "expiring" | "grace" | "suspended"
 
+type OrgSub = { paidUntil: string | null; suspendedAt: Date | string | null; graceDays?: number | null; reminderDays?: number | null }
+
 export type Subscription = {
   state: SubState
   paidUntil: string | null
@@ -35,24 +38,29 @@ export type Subscription = {
   /** Jours restants avant la fin (négatif une fois dépassée). */
   daysLeft: number | null
   manual: boolean
+  graceDays: number
+  reminderDays: number
 }
 
-export function subscriptionOf(org: { paidUntil: string | null; suspendedAt: Date | string | null }, today = todayTunis()): Subscription {
+export function subscriptionOf(org: OrgSub, today = todayTunis()): Subscription {
+  const graceDays = org.graceDays ?? GRACE_DAYS
+  const reminderDays = org.reminderDays ?? REMINDER_DAYS_BEFORE
   const paidUntil = org.paidUntil
-  const cutoff = paidUntil ? addDays(paidUntil, GRACE_DAYS) : null
+  const cutoff = paidUntil ? addDays(paidUntil, graceDays) : null
   const daysLeft = paidUntil ? daysBetween(today, paidUntil) : null
-  if (org.suspendedAt) return { state: "suspended", paidUntil, cutoff, daysLeft, manual: true }
-  if (!paidUntil || !cutoff || daysLeft === null) return { state: "unlimited", paidUntil: null, cutoff: null, daysLeft: null, manual: false }
-  if (today >= cutoff) return { state: "suspended", paidUntil, cutoff, daysLeft, manual: false }
-  if (today >= paidUntil) return { state: "grace", paidUntil, cutoff, daysLeft, manual: false }
-  if (daysLeft <= REMINDER_DAYS_BEFORE) return { state: "expiring", paidUntil, cutoff, daysLeft, manual: false }
-  return { state: "active", paidUntil, cutoff, daysLeft, manual: false }
+  const base = { paidUntil, cutoff, daysLeft, graceDays, reminderDays }
+  if (org.suspendedAt) return { ...base, state: "suspended", manual: true }
+  if (!paidUntil || !cutoff || daysLeft === null) return { ...base, state: "unlimited", paidUntil: null, cutoff: null, daysLeft: null, manual: false }
+  if (today >= cutoff) return { ...base, state: "suspended", manual: false }
+  if (today >= paidUntil) return { ...base, state: "grace", manual: false }
+  if (daysLeft <= reminderDays) return { ...base, state: "expiring", manual: false }
+  return { ...base, state: "active", manual: false }
 }
 
 export type ReminderStage = "pre" | "due" | "suspended"
 
 /** E-mail à envoyer aujourd'hui (le plus avancé si des jours ont été manqués), ou null. */
-export function reminderToSend(org: { paidUntil: string | null; suspendedAt: Date | string | null; lastReminder: string | null }, today = todayTunis()): ReminderStage | null {
+export function reminderToSend(org: OrgSub & { lastReminder: string | null }, today = todayTunis()): ReminderStage | null {
   if (!org.paidUntil || org.suspendedAt) return null
   const sub = subscriptionOf(org, today)
   const stage: ReminderStage | null = sub.state === "suspended" ? "suspended" : sub.state === "grace" ? "due" : sub.state === "expiring" ? "pre" : null
@@ -62,3 +70,6 @@ export function reminderToSend(org: { paidUntil: string | null; suspendedAt: Dat
   if (lastDate === org.paidUntil && lastStage && order.indexOf(lastStage as ReminderStage) >= order.indexOf(stage)) return null
   return stage
 }
+
+export const PLANS = ["essentiel", "ia"] as const
+export type Plan = (typeof PLANS)[number]

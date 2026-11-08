@@ -59,5 +59,7 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
     await tx.insert(message).values({ id: newId(), conversationId: convId, content: input.text, authorId: null, authorName: author, fromCustomer: true })
   })
 
+  // Un agent (Oryxos…) abonné à cet événement peut répondre aussitôt dans la conversation.
+  emitEvent(orgId, "message.received", { conversationId: convId, contactId: c.id, contactName: author, channel, text: input.text, email, phone, contactCreated: created })
   return { contactId: c.id, conversationId: convId, contactCreated: created }
 }

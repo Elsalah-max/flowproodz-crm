@@ -7,7 +7,8 @@ import { googleEnabled } from "./auth"
 import { encryptSecret, randomToken, sha256 } from "./crypto"
 import { revokeGmail } from "./gmail-oauth"
 import { metaEnabled, removeConnection } from "./meta-oauth"
-import { sendOrgMail } from "./mailer"
+import { publicBaseUrl, sendOrgMail } from "./mailer"
+import { syncMetaLeads } from "./meta-leads"
 import { authed, ownerOnly } from "./session"
 import { META_KINDS, WEBHOOK_EVENTS, idInput, newId } from "./util"
 import type { MetaKind } from "./util"
@@ -46,6 +47,8 @@ export const getIntegrations = createServerFn({ method: "GET" })
     return {
       meta: { enabled: metaEnabled(), connections },
       owner,
+      plan: context.session.plan,
+      mcpUrl: `${publicBaseUrl()}/api/mcp`,
       events: [...WEBHOOK_EVENTS] as string[],
       email: email
         ? { host: email.host, port: email.port, secure: email.secure, username: email.username ?? "", hasPassword: !!email.passwordEnc, fromName: email.fromName ?? "", fromEmail: email.fromEmail, provider: email.provider, oauthEmail: email.oauthEmail ?? "" }
@@ -191,6 +194,37 @@ export const deleteApiKey = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await db.delete(integrationApiKey).where(and(eq(integrationApiKey.id, data.id), eq(integrationApiKey.organizationId, context.session.organizationId)))
     return { ok: true }
+  })
+
+// ---------- Agent IA (Oryxos) ----------
+/** Pack IA : crée en un clic la clé de l'agent et, si l'adresse est donnée, l'alerte « message reçu » vers l'agent. */
+export const connectAgent = createServerFn({ method: "POST" })
+  .middleware([ownerOnly])
+  .validator(z.object({ name: z.string().trim().min(1).max(60).default("Agent Oryxos"), webhookUrl: z.string().trim().max(500).optional() }))
+  .handler(async ({ data, context }) => {
+    if (context.session.plan !== "ia") throw new Error("L'agent IA est réservé au pack IA. Contactez Flowproodz pour changer de pack.")
+    const orgId = context.session.organizationId
+    let webhookSecret: string | null = null
+    if (data.webhookUrl) {
+      await assertPublicUrl(data.webhookUrl)
+      webhookSecret = `whsec_${randomToken(20)}`
+      await db.insert(integrationWebhook).values({ id: newId(), organizationId: orgId, url: data.webhookUrl, secret: webhookSecret, events: ["message.received", "contact.created"].join(",") })
+    }
+    const key = `fp_${randomToken(24)}`
+    await db.insert(integrationApiKey).values({ id: newId(), organizationId: orgId, name: data.name, keyHash: sha256(key), prefix: key.slice(0, 7), scopes: "read,write" })
+    // La clé n'est affichée qu'une seule fois.
+    return { key, mcpUrl: `${publicBaseUrl()}/api/mcp`, webhookSecret }
+  })
+
+// ---------- Prospects des publicités Facebook / Instagram ----------
+export const importMetaLeads = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .handler(async ({ context }) => {
+    try {
+      return await syncMetaLeads(context.session.organizationId)
+    } catch (e) {
+      throw new Error(`Import impossible : ${e instanceof Error ? e.message.slice(0, 200) : "erreur"}`)
+    }
   })
 
 // ---------- Import CSV de contacts ----------

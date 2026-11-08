@@ -115,7 +115,9 @@ export function resetMail(url: string) {
   )
 }
 
-export function subscriptionMail(stage: "pre" | "due" | "suspended", org: string, paidUntil: string, cutoff: string) {
+export function subscriptionMail(stage: "pre" | "due" | "suspended", org: string, paidUntil: string, cutoff: string, graceDays = 2) {
+  const daysFr = graceDays === 1 ? "1 jour" : `${graceDays} jours`
+  const daysEn = graceDays === 1 ? "1 day" : `${graceDays} days`
   const contact = contactEmail()
   if (stage === "pre")
     return render(
@@ -126,8 +128,8 @@ export function subscriptionMail(stage: "pre" | "due" | "suspended", org: string
   if (stage === "due")
     return render(
       `Paiement attendu : accès suspendu le ${fmtFr(cutoff)}`,
-      { title: "Votre abonnement est arrivé à échéance", lines: [`L'abonnement Flowproodz de ${org} s'est terminé le ${fmtFr(paidUntil)}.`, `Vous avez 2 jours pour régler votre renouvellement. Sans paiement, votre accès sera suspendu le ${fmtFr(cutoff)}.`, `Vos données sont conservées. Pour payer ou poser une question : ${contact}.`] },
-      { title: "Your subscription has ended", lines: [`The Flowproodz subscription of ${org} ended on ${fmtEn(paidUntil)}.`, `You have 2 days to renew. Without payment, your access will be suspended on ${fmtEn(cutoff)}.`, `Your data is kept. To pay or ask a question: ${contact}.`] },
+      { title: "Votre abonnement est arrivé à échéance", lines: [`L'abonnement Flowproodz de ${org} s'est terminé le ${fmtFr(paidUntil)}.`, `Vous avez ${daysFr} pour régler votre renouvellement. Sans paiement, votre accès sera suspendu le ${fmtFr(cutoff)}.`, `Vos données sont conservées. Pour payer ou poser une question : ${contact}.`] },
+      { title: "Your subscription has ended", lines: [`The Flowproodz subscription of ${org} ended on ${fmtEn(paidUntil)}.`, `You have ${daysEn} to renew. Without payment, your access will be suspended on ${fmtEn(cutoff)}.`, `Your data is kept. To pay or ask a question: ${contact}.`] },
     )
   return render(
     "Votre accès Flowproodz est suspendu / Your Flowproodz access is suspended",

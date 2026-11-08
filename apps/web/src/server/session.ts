@@ -5,7 +5,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { member, organization, user } from "@/db/schema"
 import { subscriptionOf } from "@/lib/subscription"
-import type { Subscription } from "@/lib/subscription"
+import type { Plan, Subscription } from "@/lib/subscription"
 import { contactEmail } from "./platform-mail"
 import { NOT_INVITED, auth, claimInvite, googleEnabled, isInvited, publicSignup, sendWelcome } from "./auth"
 import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
@@ -20,6 +20,7 @@ export type SessionInfo = {
   organizationName: string
   currency: string
   subscription: Subscription
+  plan: Plan
 }
 
 async function loadSession(): Promise<SessionInfo | null> {
@@ -34,6 +35,9 @@ async function loadSession(): Promise<SessionInfo | null> {
       currency: organization.currency,
       paidUntil: organization.paidUntil,
       suspendedAt: organization.suspendedAt,
+      graceDays: organization.graceDays,
+      reminderDays: organization.reminderDays,
+      plan: organization.plan,
     })
     .from(member)
     .innerJoin(organization, eq(organization.id, member.organizationId))
@@ -51,6 +55,7 @@ async function loadSession(): Promise<SessionInfo | null> {
     organizationName: row.organizationName,
     currency: row.currency,
     subscription: subscriptionOf(row),
+    plan: row.plan === "ia" ? "ia" : "essentiel",
   }
 }
 
@@ -155,7 +160,7 @@ export const register = createServerFn({ method: "POST" })
       body: { name: data.name, email: data.email, password: data.password },
     })
     const orgId = newId()
-    const paidUntil = await claimInvite(data.email)
+    const { paidUntil, plan } = await claimInvite(data.email)
     await db.transaction(async (tx) => {
       if (total === 0) await tx.update(user).set({ platformAdmin: true }).where(eq(user.id, created.user.id))
       await tx.insert(organization).values({
@@ -164,6 +169,7 @@ export const register = createServerFn({ method: "POST" })
         slug: `${slugify(data.organizationName)}-${orgId.slice(0, 6)}`,
         currency: data.currency,
         paidUntil,
+        plan,
       })
       await tx.insert(member).values({
         id: newId(),

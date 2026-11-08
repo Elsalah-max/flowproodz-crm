@@ -45,6 +45,7 @@ const contactFields: Record<string, Field> = {
   instagram: { type: "string" },
   twitter: { type: "string" },
   tiktok: { type: "string" },
+  customFields: { type: "object", description: "Informations libres, clé → valeur (ex. { \"Budget\": \"5000 TND\" }). En création : la liste complète. En modification : fusionnée avec l'existant, une valeur vide retire l'information." },
 }
 const withRequired = (f: Record<string, Field>, names: string[]) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, names.includes(k) ? { ...v, required: true } : v]))
 
@@ -82,6 +83,8 @@ export const API_ENDPOINTS: Endpoint[] = [
   { method: "POST", path: "/invoices/{id}/reminder", scope: "write", tag: "Factures", summary: "Envoie la facture ou une relance par e-mail au client, avec le SMTP ou le Gmail connecté de l'espace.", body: { to: { type: "string", description: "Adresse du destinataire (par défaut : e-mail du client de la facture)" }, message: { type: "string", description: "Phrase personnelle ajoutée au message" }, lang: { type: "string", enum: ["fr", "en"] } } },
 
   { method: "POST", path: "/messages", scope: "write", tag: "Inbox", summary: "Enregistre un message reçu d'un canal (WhatsApp, e-mail…) : retrouve ou crée le contact par téléphone ou e-mail et range le message dans l'Inbox.", body: { channel: { type: "string", enum: ["WhatsApp", "E-mail", "Téléphone", "Autre"] }, text: { type: "string", required: true }, name: { type: "string" }, phone: { type: "string", description: "Téléphone ou e-mail obligatoire" }, email: { type: "string" }, subject: { type: "string" } } },
+  { method: "GET", path: "/contacts/{id}/notes", scope: "read", tag: "Contacts", summary: "Notes et comptes rendus d'échanges du contact (les plus récents d'abord)." },
+  { method: "POST", path: "/contacts/{id}/notes", scope: "write", tag: "Contacts", summary: "Ajoute une note ou un compte rendu d'échange au contact.", body: { content: { type: "string", required: true }, authorName: { type: "string", description: "Nom affiché (par défaut : le nom de la clé)" } } },
   { method: "GET", path: "/conversations", scope: "read", tag: "Inbox", summary: "Liste des conversations de l'Inbox.", query: { status: { type: "string", enum: ["open", "resolved"] }, contactId: { type: "string" }, ...page } },
   { method: "GET", path: "/conversations/{id}", scope: "read", tag: "Inbox", summary: "Une conversation et ses messages." },
   { method: "POST", path: "/conversations/{id}/messages", scope: "write", tag: "Inbox", summary: "Ajoute un message à une conversation (par exemple la réponse envoyée au client).", body: { text: { type: "string", required: true }, authorName: { type: "string", description: "Nom affiché (par défaut : le nom de la clé)" } } },
@@ -89,6 +92,7 @@ export const API_ENDPOINTS: Endpoint[] = [
 
 export const API_EVENTS = [
   { name: "contact.created", description: "Un contact vient d'être créé." },
+  { name: "message.received", description: "Un client a écrit (WhatsApp, e-mail, formulaire…) : conversationId, contactId, channel, text." },
   { name: "deal.won", description: "Une opportunité est passée à « Gagnée »." },
   { name: "invoice.sent", description: "Une facture a été marquée comme envoyée." },
   { name: "payment.received", description: "Un paiement a été enregistré." },

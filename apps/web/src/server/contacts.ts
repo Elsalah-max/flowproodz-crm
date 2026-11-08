@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq, ilike, or } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { activity, company, contact, conversation, deal } from "@/db/schema"
+import { activity, company, contact, contactNote, conversation, deal } from "@/db/schema"
 import { authed } from "./session"
 import { emitEvent } from "./webhooks"
 import { normalizeUrl } from "@/lib/marketing"
@@ -18,6 +18,8 @@ export type ContactRow = {
   email: string | null
   phone: string | null
   country: string | null
+  source: string | null
+  campaign: string | null
   status: string
   companyId: string | null
   companyName: string | null
@@ -55,6 +57,8 @@ export const listContacts = createServerFn({ method: "GET" })
         email: contact.email,
         phone: contact.phone,
         country: contact.country,
+        source: contact.source,
+        campaign: contact.campaign,
         status: contact.status,
         companyId: contact.companyId,
         companyName: company.name,
@@ -96,6 +100,7 @@ export const getContact = createServerFn({ method: "GET" })
         instagram: contact.instagram,
         twitter: contact.twitter,
         tiktok: contact.tiktok,
+        customFields: contact.customFields,
         companyId: contact.companyId,
         companyName: company.name,
         createdAt: contact.createdAt,
@@ -121,7 +126,12 @@ export const getContact = createServerFn({ method: "GET" })
       .where(and(eq(conversation.contactId, row.id), eq(conversation.organizationId, orgId)))
       .orderBy(desc(conversation.updatedAt))
       .limit(20)
-    return { contact: withCountry(row), deals, activities, conversations }
+    const notes = await db
+      .select({ id: contactNote.id, content: contactNote.content, authorName: contactNote.authorName, createdAt: contactNote.createdAt, updatedAt: contactNote.updatedAt })
+      .from(contactNote)
+      .where(and(eq(contactNote.contactId, row.id), eq(contactNote.organizationId, orgId)))
+      .orderBy(desc(contactNote.createdAt))
+    return { contact: withCountry(row), deals, activities, conversations, notes }
   })
 
 const saveInput = z.object({
@@ -243,5 +253,66 @@ export const saveContactMarketing = createServerFn({ method: "POST" })
       .where(and(eq(contact.id, id), eq(contact.organizationId, context.session.organizationId)))
       .returning({ id: contact.id })
     if (updated.length === 0) throw new Error("Contact introuvable")
+    return { ok: true }
+  })
+
+// ---------- informations libres ----------
+/** Clés et valeurs nettoyées : 30 champs maximum, vides retirés. */
+export const customFieldsSchema = z
+  .record(z.string().trim().min(1).max(60), z.string().trim().max(1000))
+  .transform((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== "")))
+  .refine((r) => Object.keys(r).length <= 30, "30 informations maximum")
+
+export const saveContactFields = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ id: z.string().min(1), fields: customFieldsSchema }))
+  .handler(async ({ data, context }) => {
+    const updated = await db
+      .update(contact)
+      .set({ customFields: Object.keys(data.fields).length ? data.fields : null, updatedAt: new Date() })
+      .where(and(eq(contact.id, data.id), eq(contact.organizationId, context.session.organizationId)))
+      .returning({ id: contact.id })
+    if (updated.length === 0) throw new Error("Contact introuvable")
+    return { ok: true }
+  })
+
+// ---------- notes et comptes rendus ----------
+const noteText = z.string().trim().min(1, "La note est vide").max(10_000)
+
+export const addContactNote = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ contactId: z.string().min(1), content: noteText }))
+  .handler(async ({ data, context }) => {
+    const { organizationId, userId, name } = context.session
+    const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, data.contactId), eq(contact.organizationId, organizationId))).limit(1)
+    if (!c) throw new Error("Contact introuvable")
+    const id = newId()
+    await db.insert(contactNote).values({ id, organizationId, contactId: c.id, content: data.content, authorId: userId, authorName: name })
+    await db.update(contact).set({ updatedAt: new Date() }).where(eq(contact.id, c.id))
+    return { id }
+  })
+
+export const updateContactNote = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ id: z.string().min(1), content: noteText }))
+  .handler(async ({ data, context }) => {
+    const updated = await db
+      .update(contactNote)
+      .set({ content: data.content, updatedAt: new Date() })
+      .where(and(eq(contactNote.id, data.id), eq(contactNote.organizationId, context.session.organizationId)))
+      .returning({ id: contactNote.id })
+    if (updated.length === 0) throw new Error("Note introuvable")
+    return { ok: true }
+  })
+
+export const deleteContactNote = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(idInput)
+  .handler(async ({ data, context }) => {
+    const r = await db
+      .delete(contactNote)
+      .where(and(eq(contactNote.id, data.id), eq(contactNote.organizationId, context.session.organizationId)))
+      .returning({ id: contactNote.id })
+    if (r.length === 0) throw new Error("Note introuvable")
     return { ok: true }
   })

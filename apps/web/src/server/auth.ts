@@ -26,14 +26,14 @@ export async function isInvited(email: string) {
   return !!row
 }
 
-/** Marque l'invitation comme utilisée et renvoie la fin d'abonnement qu'elle donne (null : illimité ou sans invitation). */
-export async function claimInvite(email: string): Promise<string | null> {
+/** Marque l'invitation comme utilisée ; renvoie la fin d'abonnement (null : illimité ou sans invitation) et le pack. */
+export async function claimInvite(email: string): Promise<{ paidUntil: string | null; plan: string }> {
   const [row] = await db
     .update(schema.signupInvite)
     .set({ usedAt: new Date() })
     .where(and(eq(schema.signupInvite.email, email.trim().toLowerCase()), isNull(schema.signupInvite.usedAt)))
-    .returning({ months: schema.signupInvite.months })
-  return row && row.months > 0 ? addMonths(todayTunis(), row.months) : null
+    .returning({ months: schema.signupInvite.months, plan: schema.signupInvite.plan })
+  return { paidUntil: row && row.months > 0 ? addMonths(todayTunis(), row.months) : null, plan: row?.plan ?? "essentiel" }
 }
 
 /** E-mail de bienvenue après l'inscription d'un client (sans effet si l'envoi n'est pas configuré). */
@@ -81,10 +81,10 @@ export const auth = betterAuth({
           const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(schema.user)
           const orgId = newId()
           const orgName = created.name?.trim() || created.email.split("@")[0] || "Mon entreprise"
-          const paidUntil = await claimInvite(created.email)
+          const { paidUntil, plan } = await claimInvite(created.email)
           await db.transaction(async (tx) => {
             if (total === 1) await tx.update(schema.user).set({ platformAdmin: true }).where(eq(schema.user.id, created.id))
-            await tx.insert(schema.organization).values({ id: orgId, name: orgName, slug: `${slugify(orgName)}-${orgId.slice(0, 6)}`, currency: DEFAULT_CURRENCY, paidUntil })
+            await tx.insert(schema.organization).values({ id: orgId, name: orgName, slug: `${slugify(orgName)}-${orgId.slice(0, 6)}`, currency: DEFAULT_CURRENCY, paidUntil, plan })
             await tx.insert(schema.member).values({ id: newId(), organizationId: orgId, userId: created.id, role: "owner" })
           })
           if (total > 1) await sendWelcome(created.email, created.name, paidUntil)
