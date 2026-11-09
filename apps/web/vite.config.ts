@@ -18,6 +18,28 @@ export default defineConfig(({ mode }) => {
     server: { port: 4002 },
     // Sur Vercel (VERCEL=1), Nitro produit des fonctions Vercel ; ailleurs, sortie Node pour server.mjs.
 // Cron Vercel : rappels d'abonnement et import des prospects Facebook chaque jour à 7 h UTC (8 h à Tunis).
-    plugins: [tailwindcss(), tanstackStart(), ...(process.env.VERCEL ? [nitro({ vercel: { config: { version: 3, crons: [{ path: "/api/cron/daily", schedule: "0 7 * * *" }] } } })] : []), viteReact()],
+    // Mêmes en-têtes de sécurité que server.mjs (serveur Node), appliqués aussi sur Vercel.
+    plugins: [
+      tailwindcss(),
+      tanstackStart(),
+      ...(process.env.VERCEL
+        ? [
+            nitro({
+              vercel: { config: { version: 3, crons: [{ path: "/api/cron/daily", schedule: "0 7 * * *" }] } },
+              routeRules: {
+                "/**": {
+                  headers: {
+                    "X-Content-Type-Options": "nosniff",
+                    "X-Frame-Options": "DENY",
+                    "Referrer-Policy": "strict-origin-when-cross-origin",
+                    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+                  },
+                },
+              },
+            }),
+          ]
+        : []),
+      viteReact(),
+    ],
   }
 })
