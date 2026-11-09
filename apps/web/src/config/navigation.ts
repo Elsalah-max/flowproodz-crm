@@ -1,6 +1,7 @@
 import {
   Activity,
   FileText,
+  FileSignature,
   Landmark,
   Plug,
   ReceiptText,
@@ -49,6 +50,7 @@ export const navigation = [
   {
     label: "nav.billing",
     items: [
+      { title: "nav.quotes", url: "/billing/quotes", icon: FileSignature },
       { title: "nav.invoices", url: "/billing", icon: FileText },
       { title: "nav.revenue", url: "/billing/revenue", icon: Landmark },
       { title: "nav.expenses", url: "/billing/expenses", icon: Wallet, ownerOnly: true },

@@ -4,6 +4,7 @@ import { useT } from "@/i18n"
 import type { TKey } from "@/i18n"
 import { INVOICE_TEMPLATES } from "@/lib/invoice-math"
 import type { InvoiceStatus, InvoiceTemplate } from "@/lib/invoice-math"
+import type { QuoteStatus } from "@/lib/quotes"
 
 const TONE: Record<InvoiceStatus, "neutral" | "blue" | "green" | "amber" | "red" | "violet"> = {
   draft: "neutral",
@@ -17,6 +18,19 @@ const TONE: Record<InvoiceStatus, "neutral" | "blue" | "green" | "amber" | "red"
 export function StatusPill({ status }: { status: InvoiceStatus }) {
   const t = useT()
   return <Pill tone={TONE[status]}>{t(`bill.status.${status}` as TKey)}</Pill>
+}
+
+const QUOTE_TONE: Record<QuoteStatus, "neutral" | "blue" | "green" | "amber" | "red" | "violet"> = {
+  draft: "neutral",
+  sent: "blue",
+  accepted: "green",
+  declined: "red",
+  expired: "amber",
+}
+
+export function QuoteStatusPill({ status }: { status: QuoteStatus }) {
+  const t = useT()
+  return <Pill tone={QUOTE_TONE[status]}>{t(`quote.status.${status}` as TKey)}</Pill>
 }
 
 /** Mini-aperçu de chaque modèle, pour le choix visuel. */

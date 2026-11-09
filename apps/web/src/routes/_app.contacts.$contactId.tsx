@@ -245,9 +245,14 @@ function ContactPage() {
             title={t("ct.invoices")}
             count={invoices.length}
             action={
-              <Link to="/billing/new" className={buttonVariants({ size: "sm", variant: "outline" })}>
-                <FileTextIcon /> {t("ct.newInvoice")}
-              </Link>
+              <span className="flex flex-wrap gap-2">
+                <Link to="/billing/quotes/new" search={{ contact: c.id }} className={buttonVariants({ size: "sm", variant: "outline" })} data-testid="ct-new-quote">
+                  <FileTextIcon /> {t("ct.newQuote")}
+                </Link>
+                <Link to="/billing/new" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  <FileTextIcon /> {t("ct.newInvoice")}
+                </Link>
+              </span>
             }
           >
             {invoices.length === 0 ? (

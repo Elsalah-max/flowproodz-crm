@@ -24,7 +24,15 @@ export type DocInvoice = {
 }
 export type DocItem = { id: string; description: string; quantity: number; unitPrice: number; taxRate: number }
 
-type Props = { invoice: DocInvoice; items: DocItem[]; issuer: BillingSettingsData | null; template?: string }
+type Props = {
+  invoice: Omit<DocInvoice, "status"> & { status: string }
+  items: DocItem[]
+  issuer: BillingSettingsData | null
+  template?: string
+  /** Devis : titre « DEVIS », « Valable jusqu'au », et la réponse du client si elle existe. */
+  kind?: "invoice" | "quote"
+  decision?: { status: "accepted" | "declined"; by: string | null; at: Date | string | null } | null
+}
 
 const NUIT = "#17212B"
 const ORANGE = "#FC5F00"
@@ -33,8 +41,10 @@ const ORANGE = "#FC5F00"
  * Document de facture imprimable. Les couleurs sont fixes (indépendantes du thème clair/sombre)
  * pour que l'impression et le PDF soient identiques à l'écran.
  */
-export function InvoiceDocument({ invoice, items, issuer, template }: Props) {
+export function InvoiceDocument({ invoice, items, issuer, template, kind = "invoice", decision }: Props) {
   const t = useT()
+  const quote = kind === "quote"
+  const title = quote ? t("quote.doc.title") : t("bill.doc.invoice")
   const tpl = template ?? invoice.template
   const cur = invoice.currency
   const m = (v: number) => formatMoneyExact(v, cur)
@@ -57,7 +67,7 @@ export function InvoiceDocument({ invoice, items, issuer, template }: Props) {
 
   const clientBlock = (
     <div className="text-sm leading-5">
-      <p className="text-xs font-semibold tracking-wide uppercase opacity-60">{t("bill.doc.billedTo")}</p>
+      <p className="text-xs font-semibold tracking-wide uppercase opacity-60">{quote ? t("quote.doc.for") : t("bill.doc.billedTo")}</p>
       <p className="mt-1 text-base font-semibold">{invoice.clientName}</p>
       {invoice.clientAddress && <p className="whitespace-pre-line">{invoice.clientAddress}</p>}
       {invoice.clientTaxId && (
@@ -77,7 +87,7 @@ export function InvoiceDocument({ invoice, items, issuer, template }: Props) {
         <span className="opacity-60">{t("bill.doc.issuedOn")}</span> {formatDate(invoice.issueDate)}
       </p>
       <p>
-        <span className="opacity-60">{t("bill.doc.dueOn")}</span> {formatDate(invoice.dueDate)}
+        <span className="opacity-60">{quote ? t("quote.doc.validUntil") : t("bill.doc.dueOn")}</span> {formatDate(invoice.dueDate)}
       </p>
     </div>
   )
@@ -85,8 +95,10 @@ export function InvoiceDocument({ invoice, items, issuer, template }: Props) {
   const head = tpl === "minimal" ? "border-b border-black" : tpl === "moderne" ? "" : ""
   const th = "px-3 py-2 text-left text-xs font-semibold tracking-wide uppercase"
 
+  // Sur téléphone, le tableau défile horizontalement au lieu de couper les colonnes.
   const table = (
-    <table className="w-full text-sm">
+    <div className="overflow-x-auto" data-testid="doc-lines">
+      <table className="w-full min-w-[520px] text-sm print:min-w-0">
       <thead>
         <tr
           className={
@@ -116,7 +128,8 @@ export function InvoiceDocument({ invoice, items, issuer, template }: Props) {
           </tr>
         ))}
       </tbody>
-    </table>
+      </table>
+    </div>
   )
 
   const row = (label: string, value: string, strong = false) => (
@@ -139,7 +152,7 @@ export function InvoiceDocument({ invoice, items, issuer, template }: Props) {
       >
         {row(t("bill.form.total"), m(invoice.total), true)}
       </div>
-      {invoice.paid > 0 && (
+      {!quote && invoice.paid > 0 && (
         <div className="mt-2">
           {row(t("bill.doc.paid"), m(invoice.paid))}
           {row(t("bill.doc.amountDue"), m(invoice.balance), true)}
@@ -169,6 +182,20 @@ export function InvoiceDocument({ invoice, items, issuer, template }: Props) {
         )}
         {issuer?.footerNote && <p className="mt-2 opacity-70">{issuer.footerNote}</p>}
       </div>
+      {quote && (
+        <div className="sm:col-span-2" data-testid="quote-signature">
+          {decision ? (
+            <p className={`rounded-md border px-3 py-2 text-sm font-medium ${decision.status === "accepted" ? "border-emerald-600 text-emerald-700" : "border-red-600 text-red-700"}`}>
+              {t(decision.status === "accepted" ? "quote.doc.acceptedBy" : "quote.doc.declinedBy", {
+                name: decision.by ?? "—",
+                date: decision.at ? formatDate(new Date(decision.at).toISOString().slice(0, 10)) : "—",
+              })}
+            </p>
+          ) : (
+            <p className="opacity-70">{t("quote.doc.signHint")}</p>
+          )}
+        </div>
+      )}
     </div>
   )
 
@@ -176,7 +203,7 @@ export function InvoiceDocument({ invoice, items, issuer, template }: Props) {
     return (
       <div id="invoice-print" className="overflow-hidden rounded-xl border bg-white text-[#17212B] shadow-sm">
         <div className="flex items-end justify-between px-8 py-6" style={{ backgroundColor: ORANGE }}>
-          <h2 className="text-3xl font-bold tracking-tight">{t("bill.doc.invoice")}</h2>
+          <h2 className="text-3xl font-bold tracking-tight">{title}</h2>
           <p className="text-lg font-semibold">{invoice.number}</p>
         </div>
         <div className="p-8">
@@ -199,7 +226,7 @@ export function InvoiceDocument({ invoice, items, issuer, template }: Props) {
     return (
       <div id="invoice-print" className="rounded-xl border bg-white p-8 text-black shadow-sm">
         <div className={`flex items-start justify-between pb-4 ${head}`}>
-          <h2 className="text-2xl font-light tracking-[0.3em]">{t("bill.doc.invoice")}</h2>
+          <h2 className="text-2xl font-light tracking-[0.3em]">{title}</h2>
           {meta}
         </div>
         <div className="mt-6 grid gap-6 sm:grid-cols-2">
@@ -219,7 +246,7 @@ export function InvoiceDocument({ invoice, items, issuer, template }: Props) {
         <div className="[&_*]:text-white">{issuerBlock}</div>
         <div className="text-right">
           <h2 className="text-3xl font-bold tracking-tight" style={{ color: ORANGE }}>
-            {t("bill.doc.invoice")}
+            {title}
           </h2>
           <p className="mt-1 text-sm">{invoice.number}</p>
         </div>

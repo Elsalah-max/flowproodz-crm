@@ -42,6 +42,8 @@ function BillingSettingsPage() {
     autoRemind: s.autoRemind,
     remindEveryDays: String(s.remindEveryDays),
     remindMax: String(s.remindMax),
+    quotePrefix: s.quotePrefix,
+    quoteValidityDays: String(s.quoteValidityDays),
   })
   const set = (k: Exclude<keyof typeof f, "autoRemind">) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }))
 
@@ -66,6 +68,8 @@ function BillingSettingsPage() {
             autoRemind: f.autoRemind,
             remindEveryDays: Math.max(1, Math.round(toNum(f.remindEveryDays))),
             remindMax: Math.max(1, Math.round(toNum(f.remindMax))),
+            quotePrefix: f.quotePrefix,
+            quoteValidityDays: Math.max(1, Math.round(toNum(f.quoteValidityDays))),
           },
         }),
       t("bill.toast.settingsSaved"),
@@ -116,6 +120,17 @@ function BillingSettingsPage() {
         </Field>
         <Field label={t("bill.set.footer")} htmlFor="bs-footer" className="sm:col-span-2">
           <Input id="bs-footer" value={f.footerNote} onChange={set("footerNote")} />
+        </Field>
+      </section>
+
+      <section className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2">
+        <h2 className="font-medium sm:col-span-2">{t("bill.set.quotes")}</h2>
+        <Field label={t("bill.set.quotePrefix")} htmlFor="bs-qprefix">
+          <Input id="bs-qprefix" value={f.quotePrefix} onChange={set("quotePrefix")} />
+          <p className="text-xs text-muted-foreground">{t("bill.set.prefixHint", { example: `${f.quotePrefix.toUpperCase() || "DEV"}-${new Date().getFullYear()}-0001` })}</p>
+        </Field>
+        <Field label={t("bill.set.quoteValidity")} htmlFor="bs-qvalid">
+          <Input id="bs-qvalid" type="number" min={1} max={365} value={f.quoteValidityDays} onChange={set("quoteValidityDays")} />
         </Field>
       </section>
 

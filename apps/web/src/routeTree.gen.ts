@@ -30,6 +30,7 @@ import { Route as AppTeamRouteImport } from './routes/_app.team'
 import { Route as ApiMcpRouteImport } from './routes/api.mcp'
 import { Route as DocsApiRouteImport } from './routes/docs.api'
 import { Route as ITokenRouteImport } from './routes/i.$token'
+import { Route as QTokenRouteImport } from './routes/q.$token'
 import { Route as AppBillingIndexRouteImport } from './routes/_app.billing.index'
 import { Route as AppBillingInvoiceIdRouteImport } from './routes/_app.billing.$invoiceId'
 import { Route as AppBillingExpensesRouteImport } from './routes/_app.billing.expenses'
@@ -50,10 +51,14 @@ import { Route as ApiExportKindRouteImport } from './routes/api.export.$kind'
 import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
 import { Route as ApiV1SplatRouteImport } from './routes/api.v1.$'
 import { Route as AppBillingEditInvoiceIdRouteImport } from './routes/_app.billing.edit.$invoiceId'
+import { Route as AppBillingQuotesIndexRouteImport } from './routes/_app.billing.quotes.index'
+import { Route as AppBillingQuotesQuoteIdRouteImport } from './routes/_app.billing.quotes.$quoteId'
+import { Route as AppBillingQuotesNewRouteImport } from './routes/_app.billing.quotes.new'
 import { Route as ApiIntegrationsGmailCallbackRouteImport } from './routes/api.integrations.gmail.callback'
 import { Route as ApiIntegrationsGmailStartRouteImport } from './routes/api.integrations.gmail.start'
 import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api.integrations.meta.callback'
 import { Route as ApiIntegrationsMetaStartRouteImport } from './routes/api.integrations.meta.start'
+import { Route as AppBillingQuotesEditQuoteIdRouteImport } from './routes/_app.billing.quotes.edit.$quoteId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -159,6 +164,11 @@ const ITokenRoute = ITokenRouteImport.update({
   path: '/i/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const QTokenRoute = QTokenRouteImport.update({
+  id: '/q/$token',
+  path: '/q/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppBillingIndexRoute = AppBillingIndexRouteImport.update({
   id: '/billing/',
   path: '/billing/',
@@ -259,6 +269,21 @@ const AppBillingEditInvoiceIdRoute = AppBillingEditInvoiceIdRouteImport.update({
   path: '/billing/edit/$invoiceId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBillingQuotesIndexRoute = AppBillingQuotesIndexRouteImport.update({
+  id: '/billing/quotes/',
+  path: '/billing/quotes/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingQuotesQuoteIdRoute = AppBillingQuotesQuoteIdRouteImport.update({
+  id: '/billing/quotes/$quoteId',
+  path: '/billing/quotes/$quoteId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBillingQuotesNewRoute = AppBillingQuotesNewRouteImport.update({
+  id: '/billing/quotes/new',
+  path: '/billing/quotes/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiIntegrationsGmailCallbackRoute =
   ApiIntegrationsGmailCallbackRouteImport.update({
     id: '/api/integrations/gmail/callback',
@@ -283,6 +308,12 @@ const ApiIntegrationsMetaStartRoute =
     path: '/api/integrations/meta/start',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AppBillingQuotesEditQuoteIdRoute =
+  AppBillingQuotesEditQuoteIdRouteImport.update({
+    id: '/billing/quotes/edit/$quoteId',
+    path: '/billing/quotes/edit/$quoteId',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -305,6 +336,7 @@ export interface FileRoutesByFullPath {
   '/api/mcp': typeof ApiMcpRoute
   '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
+  '/q/$token': typeof QTokenRoute
   '/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
   '/billing/expenses': typeof AppBillingExpensesRoute
   '/billing/new': typeof AppBillingNewRoute
@@ -325,10 +357,14 @@ export interface FileRoutesByFullPath {
   '/deals/': typeof AppDealsIndexRoute
   '/leads/': typeof AppLeadsIndexRoute
   '/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
+  '/billing/quotes/$quoteId': typeof AppBillingQuotesQuoteIdRoute
+  '/billing/quotes/new': typeof AppBillingQuotesNewRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
+  '/billing/quotes/': typeof AppBillingQuotesIndexRoute
+  '/billing/quotes/edit/$quoteId': typeof AppBillingQuotesEditQuoteIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -351,6 +387,7 @@ export interface FileRoutesByTo {
   '/api/mcp': typeof ApiMcpRoute
   '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
+  '/q/$token': typeof QTokenRoute
   '/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
   '/billing/expenses': typeof AppBillingExpensesRoute
   '/billing/new': typeof AppBillingNewRoute
@@ -371,10 +408,14 @@ export interface FileRoutesByTo {
   '/deals': typeof AppDealsIndexRoute
   '/leads': typeof AppLeadsIndexRoute
   '/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
+  '/billing/quotes/$quoteId': typeof AppBillingQuotesQuoteIdRoute
+  '/billing/quotes/new': typeof AppBillingQuotesNewRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
+  '/billing/quotes': typeof AppBillingQuotesIndexRoute
+  '/billing/quotes/edit/$quoteId': typeof AppBillingQuotesEditQuoteIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -399,6 +440,7 @@ export interface FileRoutesById {
   '/api/mcp': typeof ApiMcpRoute
   '/docs/api': typeof DocsApiRoute
   '/i/$token': typeof ITokenRoute
+  '/q/$token': typeof QTokenRoute
   '/_app/billing/$invoiceId': typeof AppBillingInvoiceIdRoute
   '/_app/billing/expenses': typeof AppBillingExpensesRoute
   '/_app/billing/new': typeof AppBillingNewRoute
@@ -419,10 +461,14 @@ export interface FileRoutesById {
   '/_app/deals/': typeof AppDealsIndexRoute
   '/_app/leads/': typeof AppLeadsIndexRoute
   '/_app/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
+  '/_app/billing/quotes/$quoteId': typeof AppBillingQuotesQuoteIdRoute
+  '/_app/billing/quotes/new': typeof AppBillingQuotesNewRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
+  '/_app/billing/quotes/': typeof AppBillingQuotesIndexRoute
+  '/_app/billing/quotes/edit/$quoteId': typeof AppBillingQuotesEditQuoteIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -447,6 +493,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/docs/api'
     | '/i/$token'
+    | '/q/$token'
     | '/billing/$invoiceId'
     | '/billing/expenses'
     | '/billing/new'
@@ -467,10 +514,14 @@ export interface FileRouteTypes {
     | '/deals/'
     | '/leads/'
     | '/billing/edit/$invoiceId'
+    | '/billing/quotes/$quoteId'
+    | '/billing/quotes/new'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
+    | '/billing/quotes/'
+    | '/billing/quotes/edit/$quoteId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -493,6 +544,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/docs/api'
     | '/i/$token'
+    | '/q/$token'
     | '/billing/$invoiceId'
     | '/billing/expenses'
     | '/billing/new'
@@ -513,10 +565,14 @@ export interface FileRouteTypes {
     | '/deals'
     | '/leads'
     | '/billing/edit/$invoiceId'
+    | '/billing/quotes/$quoteId'
+    | '/billing/quotes/new'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
+    | '/billing/quotes'
+    | '/billing/quotes/edit/$quoteId'
   id:
     | '__root__'
     | '/'
@@ -540,6 +596,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/docs/api'
     | '/i/$token'
+    | '/q/$token'
     | '/_app/billing/$invoiceId'
     | '/_app/billing/expenses'
     | '/_app/billing/new'
@@ -560,10 +617,14 @@ export interface FileRouteTypes {
     | '/_app/deals/'
     | '/_app/leads/'
     | '/_app/billing/edit/$invoiceId'
+    | '/_app/billing/quotes/$quoteId'
+    | '/_app/billing/quotes/new'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
+    | '/_app/billing/quotes/'
+    | '/_app/billing/quotes/edit/$quoteId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -578,6 +639,7 @@ export interface RootRouteChildren {
   ApiMcpRoute: typeof ApiMcpRoute
   DocsApiRoute: typeof DocsApiRoute
   ITokenRoute: typeof ITokenRoute
+  QTokenRoute: typeof QTokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCalendarTokenRoute: typeof ApiCalendarTokenRoute
   ApiCronDailyRoute: typeof ApiCronDailyRoute
@@ -739,6 +801,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ITokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/q/$token': {
+      id: '/q/$token'
+      path: '/q/$token'
+      fullPath: '/q/$token'
+      preLoaderRoute: typeof QTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/billing/': {
       id: '/_app/billing/'
       path: '/billing'
@@ -879,6 +948,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingEditInvoiceIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/billing/quotes/': {
+      id: '/_app/billing/quotes/'
+      path: '/billing/quotes'
+      fullPath: '/billing/quotes/'
+      preLoaderRoute: typeof AppBillingQuotesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing/quotes/$quoteId': {
+      id: '/_app/billing/quotes/$quoteId'
+      path: '/billing/quotes/$quoteId'
+      fullPath: '/billing/quotes/$quoteId'
+      preLoaderRoute: typeof AppBillingQuotesQuoteIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing/quotes/new': {
+      id: '/_app/billing/quotes/new'
+      path: '/billing/quotes/new'
+      fullPath: '/billing/quotes/new'
+      preLoaderRoute: typeof AppBillingQuotesNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/integrations/gmail/callback': {
       id: '/api/integrations/gmail/callback'
       path: '/api/integrations/gmail/callback'
@@ -906,6 +996,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/integrations/meta/start'
       preLoaderRoute: typeof ApiIntegrationsMetaStartRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/billing/quotes/edit/$quoteId': {
+      id: '/_app/billing/quotes/edit/$quoteId'
+      path: '/billing/quotes/edit/$quoteId'
+      fullPath: '/billing/quotes/edit/$quoteId'
+      preLoaderRoute: typeof AppBillingQuotesEditQuoteIdRouteImport
+      parentRoute: typeof AppRoute
     }
   }
 }
@@ -935,6 +1032,10 @@ interface AppRouteChildren {
   AppDealsIndexRoute: typeof AppDealsIndexRoute
   AppLeadsIndexRoute: typeof AppLeadsIndexRoute
   AppBillingEditInvoiceIdRoute: typeof AppBillingEditInvoiceIdRoute
+  AppBillingQuotesQuoteIdRoute: typeof AppBillingQuotesQuoteIdRoute
+  AppBillingQuotesNewRoute: typeof AppBillingQuotesNewRoute
+  AppBillingQuotesIndexRoute: typeof AppBillingQuotesIndexRoute
+  AppBillingQuotesEditQuoteIdRoute: typeof AppBillingQuotesEditQuoteIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -962,6 +1063,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppDealsIndexRoute: AppDealsIndexRoute,
   AppLeadsIndexRoute: AppLeadsIndexRoute,
   AppBillingEditInvoiceIdRoute: AppBillingEditInvoiceIdRoute,
+  AppBillingQuotesQuoteIdRoute: AppBillingQuotesQuoteIdRoute,
+  AppBillingQuotesNewRoute: AppBillingQuotesNewRoute,
+  AppBillingQuotesIndexRoute: AppBillingQuotesIndexRoute,
+  AppBillingQuotesEditQuoteIdRoute: AppBillingQuotesEditQuoteIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -978,6 +1083,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpRoute: ApiMcpRoute,
   DocsApiRoute: DocsApiRoute,
   ITokenRoute: ITokenRoute,
+  QTokenRoute: QTokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCalendarTokenRoute: ApiCalendarTokenRoute,
   ApiCronDailyRoute: ApiCronDailyRoute,

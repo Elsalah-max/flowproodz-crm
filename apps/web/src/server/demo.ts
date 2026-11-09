@@ -16,6 +16,8 @@ import {
   member,
   message,
   organization,
+  quote,
+  quoteItem,
   user,
 } from "@/db/schema"
 import { addDays, computeTotals } from "@/lib/invoice-math"
@@ -221,6 +223,7 @@ export async function seedDemo(orgId: string, ownerId: string) {
     defaultTaxRate: "19",
     stampAmount: "1",
     nextNumber: 7,
+    quoteNextNumber: 5,
     autoRemind: true,
   })
   type I = [client: number, companyIdx: number | null, issuedDaysAgo: number, termsDays: number, status: "draft" | "sent", lines: [string, number, number][], paid: number | "all", deal: number | null]
@@ -268,6 +271,45 @@ export async function seedDemo(orgId: string, ownerId: string) {
     if (amount > 0) {
       await db.insert(invoicePayment).values({ id: newId(), invoiceId: id, organizationId: orgId, amount: String(amount), paidAt: addDays(issueDate, paid === "all" ? 12 : 2), method: n % 2 ? "virement" : "cheque" })
     }
+  }
+
+  // Devis : un en attente, un accepté en ligne (à facturer), un refusé avec la raison, un brouillon.
+  type Q = [client: number, companyIdx: number | null, issuedDaysAgo: number, status: "draft" | "sent" | "accepted" | "declined", lines: [string, number, number][], decided: [by: string, note: string | null, daysAgo: number] | null]
+  const qs: Q[] = [
+    [5, null, 4, "sent", [["Application mobile de réservation (iOS et Android)", 1, 14500], ["Hébergement et maintenance — 12 mois", 12, 150]], null],
+    [6, null, 9, "accepted", [["Identité visuelle complète (logo, charte, cartes)", 1, 2400]], ["Rania Ferchichi", "Parfait, on peut démarrer la semaine prochaine.", 2]],
+    [7, null, 21, "declined", [["Campagne Google Ads — 6 mois", 6, 1500]], ["Hichem Khelifi", "Budget trop élevé pour cette année, on revient vers vous en mars.", 12]],
+    [8, null, 0, "draft", [["Shooting photo produits (40 photos)", 1, 1800]], null],
+  ]
+  for (const [n, [client, coi, issued, status, lines, decided]] of qs.entries()) {
+    const id = newId()
+    const issueDate = addDays(today, -issued)
+    const t = computeTotals(lines.map(([, q, p]) => ({ quantity: q, unitPrice: p, taxRate: 19 })), 1, 3)
+    await db.insert(quote).values({
+      id,
+      organizationId: orgId,
+      number: `DEV-${year}-${String(n + 1).padStart(4, "0")}`,
+      status,
+      companyId: coi === null ? null : co(coi),
+      contactId: ct(client),
+      clientName: coi === null ? `${people[client]![0]} ${people[client]![1]}` : companies[coi]!.name,
+      clientEmail: contactEmail(client),
+      issueDate,
+      validUntil: addDays(issueDate, 30),
+      currency: "TND",
+      subtotal: String(t.subtotal),
+      taxTotal: String(t.taxTotal),
+      stamp: String(t.stamp),
+      total: String(t.total),
+      shareToken: newId().replace(/-/g, ""),
+      decidedAt: decided ? ago(decided[2]) : null,
+      decidedBy: decided?.[0] ?? null,
+      decisionNote: decided?.[1] ?? null,
+      createdAt: ago(issued),
+    })
+    await db.insert(quoteItem).values(
+      lines.map(([description, quantity, unitPrice], position) => ({ id: newId(), quoteId: id, position, description, quantity: String(quantity), unitPrice: String(unitPrice), taxRate: "19" })),
+    )
   }
 
   const exp: [days: number, category: string, label: string, amount: number, supplier: string | null][] = [

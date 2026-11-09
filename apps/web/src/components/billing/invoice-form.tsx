@@ -13,6 +13,7 @@ import { errorMessage, formatMoneyExact } from "@/lib/format"
 import { addDays, computeTotals, currencyDecimals, lineNet, localToday } from "@/lib/invoice-math"
 import type { InvoiceTemplate } from "@/lib/invoice-math"
 import { saveInvoice, setInvoiceStatus } from "@/server/billing"
+import { saveQuote, setQuoteStatus } from "@/server/quotes"
 import type { BillingSettingsData } from "@/server/billing"
 
 export type FormItem = { description: string; quantity: string; unitPrice: string; taxRate: string }
@@ -34,7 +35,7 @@ export type InvoiceFormInitial = {
   items: FormItem[]
 }
 
-export function emptyInvoice(settings: BillingSettingsData): InvoiceFormInitial {
+export function emptyInvoice(settings: BillingSettingsData, kind: "invoice" | "quote" = "invoice"): InvoiceFormInitial {
   const today = localToday()
   return {
     companyId: "",
@@ -44,7 +45,7 @@ export function emptyInvoice(settings: BillingSettingsData): InvoiceFormInitial 
     clientTaxId: "",
     clientEmail: "",
     issueDate: today,
-    dueDate: addDays(today, settings.paymentTermsDays),
+    dueDate: addDays(today, kind === "quote" ? settings.quoteValidityDays : settings.paymentTermsDays),
     template: settings.defaultTemplate as InvoiceTemplate,
     applyStamp: settings.stampAmount > 0,
     notes: "",
@@ -58,6 +59,8 @@ type Props = {
   currency: string
   companies: { id: string; name: string; address: string | null }[]
   contacts: { id: string; name: string; email?: string | null }[]
+  /** Même formulaire pour un devis : « Valable jusqu'au » au lieu de l'échéance. */
+  kind?: "invoice" | "quote"
 }
 
 const toNum = (v: string) => {
@@ -65,7 +68,7 @@ const toNum = (v: string) => {
   return Number.isFinite(n) ? n : 0
 }
 
-export function InvoiceForm({ initial, settings, currency, companies, contacts }: Props) {
+export function InvoiceForm({ initial, settings, currency, companies, contacts, kind = "invoice" }: Props) {
   const t = useT()
   const navigate = useNavigate()
   const [f, setF] = useState(initial)
@@ -106,6 +109,27 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts }
     setError("")
     setBusy(true)
     try {
+      const common = {
+        id: f.id,
+        companyId: f.companyId || null,
+        contactId: f.contactId || null,
+        clientName: f.clientName,
+        clientAddress: f.clientAddress,
+        clientTaxId: f.clientTaxId,
+        clientEmail: f.clientEmail,
+        issueDate: f.issueDate,
+        template: f.template,
+        applyStamp: f.applyStamp,
+        notes: f.notes,
+        items: f.items.map((i) => ({ description: i.description, quantity: toNum(i.quantity), unitPrice: toNum(i.unitPrice), taxRate: toNum(i.taxRate) })),
+      }
+      if (kind === "quote") {
+        const { id } = await saveQuote({ data: { ...common, validUntil: f.dueDate } })
+        if (send) await setQuoteStatus({ data: { id, status: "sent", note: null } })
+        toast.ok(t(send ? "quote.toast.sent" : f.id ? "quote.toast.saved" : "quote.toast.created"))
+        await navigate({ to: "/billing/quotes/$quoteId", params: { quoteId: id } })
+        return
+      }
       const { id } = await saveInvoice({
         data: {
           id: f.id,
@@ -183,7 +207,7 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts }
           <Field label={t("bill.form.issueDate")} htmlFor="inv-issue">
             <Input id="inv-issue" type="date" required value={f.issueDate} onChange={(e) => set("issueDate", e.target.value)} />
           </Field>
-          <Field label={t("bill.form.dueDate")} htmlFor="inv-due">
+          <Field label={kind === "quote" ? t("quote.form.validUntil") : t("bill.form.dueDate")} htmlFor="inv-due">
             <Input id="inv-due" type="date" required value={f.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
           </Field>
         </div>
@@ -292,7 +316,7 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts }
           {t("bill.form.saveDraft")}
         </Button>
         <Button type="button" disabled={busy} onClick={() => void submit(true)}>
-          {t("bill.form.saveSend")}
+          {kind === "quote" ? t("quote.form.saveSend") : t("bill.form.saveSend")}
         </Button>
       </div>
     </form>

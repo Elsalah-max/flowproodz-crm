@@ -42,9 +42,11 @@ export type BillingSettingsData = {
   autoRemind: boolean
   remindEveryDays: number
   remindMax: number
+  quotePrefix: string
+  quoteValidityDays: number
 }
 
-function toSettings(r: typeof billingSettings.$inferSelect): BillingSettingsData {
+export function toSettings(r: typeof billingSettings.$inferSelect): BillingSettingsData {
   return {
     legalName: r.legalName,
     address: r.address,
@@ -61,6 +63,8 @@ function toSettings(r: typeof billingSettings.$inferSelect): BillingSettingsData
     autoRemind: r.autoRemind,
     remindEveryDays: r.remindEveryDays,
     remindMax: r.remindMax,
+    quotePrefix: r.quotePrefix,
+    quoteValidityDays: r.quoteValidityDays,
   }
 }
 
@@ -93,6 +97,8 @@ const settingsInput = z.object({
   autoRemind: z.boolean().default(false),
   remindEveryDays: z.number().int().min(1, "Au moins 1 jour").max(90).default(7),
   remindMax: z.number().int().min(1).max(10).default(3),
+  quotePrefix: z.string().trim().min(1, "Préfixe requis").max(10).regex(/^[A-Za-z0-9-]+$/, "Lettres, chiffres et tirets uniquement").default("DEV"),
+  quoteValidityDays: z.number().int().min(1, "Au moins 1 jour").max(365).default(30),
 })
 
 export const saveBillingSettings = createServerFn({ method: "POST" })
@@ -119,6 +125,8 @@ export const saveBillingSettings = createServerFn({ method: "POST" })
         autoRemind: data.autoRemind,
         remindEveryDays: data.remindEveryDays,
         remindMax: data.remindMax,
+        quotePrefix: data.quotePrefix.toUpperCase(),
+        quoteValidityDays: data.quoteValidityDays,
         updatedAt: new Date(),
       })
       .where(eq(billingSettings.organizationId, c.session.organizationId))

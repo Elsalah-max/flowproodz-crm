@@ -239,6 +239,10 @@ export const billingSettings = pgTable("billing_settings", {
   autoRemind: boolean("auto_remind").notNull().default(false),
   remindEveryDays: integer("remind_every_days").notNull().default(7),
   remindMax: integer("remind_max").notNull().default(3),
+  /** Devis : préfixe, compteur et durée de validité par défaut (jours). */
+  quotePrefix: text("quote_prefix").notNull().default("DEV"),
+  quoteNextNumber: integer("quote_next_number").notNull().default(1),
+  quoteValidityDays: integer("quote_validity_days").notNull().default(30),
   updatedAt: updatedAt(),
 })
 
@@ -521,4 +525,49 @@ export const automationLog = pgTable("automation_log", {
   status: text("status").notNull().default("pending"),
   error: text("error"),
   createdAt: createdAt(),
+})
+
+/** Devis : accepté ou refusé en ligne par le client, puis transformé en facture. */
+export const quote = pgTable("quote", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  number: text("number").notNull(),
+  status: text("status").notNull().default("draft"),
+  companyId: text("company_id").references(() => company.id, { onDelete: "set null" }),
+  contactId: text("contact_id").references(() => contact.id, { onDelete: "set null" }),
+  clientName: text("client_name").notNull(),
+  clientAddress: text("client_address"),
+  clientTaxId: text("client_tax_id"),
+  clientEmail: text("client_email"),
+  issueDate: date("issue_date", { mode: "string" }).notNull(),
+  validUntil: date("valid_until", { mode: "string" }).notNull(),
+  template: text("template").notNull().default("classique"),
+  currency: text("currency").notNull(),
+  subtotal: numeric("subtotal", { precision: 14, scale: 3 }).notNull().default("0"),
+  taxTotal: numeric("tax_total", { precision: 14, scale: 3 }).notNull().default("0"),
+  stamp: numeric("stamp", { precision: 14, scale: 3 }).notNull().default("0"),
+  total: numeric("total", { precision: 14, scale: 3 }).notNull().default("0"),
+  notes: text("notes"),
+  shareToken: text("share_token").unique(),
+  emailedAt: timestamp("emailed_at"),
+  decidedAt: timestamp("decided_at"),
+  decidedBy: text("decided_by"),
+  decisionNote: text("decision_note"),
+  invoiceId: text("invoice_id").references(() => invoice.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const quoteItem = pgTable("quote_item", {
+  id: text("id").primaryKey(),
+  quoteId: text("quote_id")
+    .notNull()
+    .references(() => quote.id, { onDelete: "cascade" }),
+  position: integer("position").notNull().default(0),
+  description: text("description").notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 3 }).notNull().default("1"),
+  unitPrice: numeric("unit_price", { precision: 14, scale: 3 }).notNull().default("0"),
+  taxRate: numeric("tax_rate", { precision: 5, scale: 2 }).notNull().default("0"),
 })
