@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useRouteContext } from "@tanstack/react-router"
 import { CheckIcon, DownloadIcon, ShareIcon, SmartphoneIcon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { useT } from "@/i18n"
@@ -8,8 +9,15 @@ type InstallWindow = Window & { __fpInstall?: PromptEvent }
 
 /** État de l'installation : déjà installée, installable (Chrome/Edge/Android), iPhone (Partager → Sur l'écran d'accueil), ou rien. */
 export function useInstallApp() {
+  // Démo : pas d'installation (l'espace est effacé au bout de 24 h, ce n'est pas un vrai compte).
+  const demo = useRouteContext({ from: "/_app", select: (c) => c.session.demo })
   const [state, setState] = useState<"installed" | "ready" | "ios" | "none">("none")
   useEffect(() => {
+    if (demo) {
+      // Retire aussi le manifeste : le navigateur ne propose plus « Installer » dans sa barre d'adresse.
+      document.querySelector('link[rel="manifest"]')?.remove()
+      return
+    }
     const w = window as InstallWindow
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
@@ -22,7 +30,7 @@ export function useInstallApp() {
       window.removeEventListener("fp-installable", compute)
       window.removeEventListener("appinstalled", installed)
     }
-  }, [])
+  }, [demo])
   const install = async () => {
     const w = window as InstallWindow
     const e = w.__fpInstall
@@ -32,13 +40,14 @@ export function useInstallApp() {
     w.__fpInstall = undefined
     setState(outcome === "accepted" ? "installed" : "none")
   }
-  return { state, install }
+  return { state, install, demo }
 }
 
 /** Bloc « Appli sur votre téléphone » des Paramètres. */
 export function InstallAppCard() {
   const t = useT()
-  const { state, install } = useInstallApp()
+  const { state, install, demo } = useInstallApp()
+  if (demo) return null
   return (
     <div className="border-t pt-5" data-testid="install-card" data-state={state}>
       <h3 className="flex items-center gap-2 text-sm font-medium">
