@@ -50,7 +50,7 @@ function DemoBanner() {
     <div role="status" data-testid="demo-banner" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-primary/10 px-4 py-2 text-sm">
       <SparklesIcon className="size-4 shrink-0 text-primary" />
       <span className="min-w-0 flex-1">{t("demo.banner")}</span>
-      <a href="mailto:contact@proodz.com?subject=Acc%C3%A8s%20Flowproodz%20CRM" className="font-medium text-primary underline-offset-4 hover:underline">
+      <a href="mailto:flowproodz@gmail.com?subject=Acc%C3%A8s%20Flowproodz%20CRM" className="font-medium text-primary underline-offset-4 hover:underline">
         {t("demo.getAccess")}
       </a>
     </div>

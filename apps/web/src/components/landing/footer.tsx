@@ -23,7 +23,7 @@ export function Footer() {
           <p className="mb-1 font-semibold text-white">{t("lp.footer.account")}</p>
           <Link to="/login" className="hover:text-white">{t("lp.nav.login")}</Link>
           <Link to="/signup" className="hover:text-white">{t("lp.nav.signup")}</Link>
-          <a href="mailto:contact@proodz.com" className="hover:text-white">contact@proodz.com</a>
+          <a href="mailto:flowproodz@gmail.com" className="hover:text-white">flowproodz@gmail.com</a>
         </nav>
       </div>
       <div className="border-t border-white/10 py-5 text-center text-xs text-[#D5DBE0]/70">
