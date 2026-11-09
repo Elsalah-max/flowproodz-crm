@@ -21,6 +21,10 @@ export const extraEn: Record<keyof typeof extraFr, string> = {
   "demo.loginHint": "Not a client yet? Explore the CRM with sample data, no sign-up needed.",
   "demo.banner": "You are in a demo: clients, sales and invoices are fictitious. Change anything you like; the workspace is erased after 24 hours.",
   "demo.getAccess": "Request access",
+  "demo.access.gmail": "Write with Gmail",
+  "demo.access.app": "Open my email app",
+  "demo.access.copy": "Copy the address: {email}",
+  "demo.access.copied": "Address copied ✓",
 
   "set.data.activities": "Activities and tasks",
   "set.data.notes": "Notes and call reports",

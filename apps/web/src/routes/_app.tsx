@@ -1,5 +1,7 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router"
-import { AlertTriangleIcon, SparklesIcon } from "lucide-react"
+import { AlertTriangleIcon, ChevronDownIcon, SparklesIcon } from "lucide-react"
+import { toast } from "@/components/toast"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@workspace/ui/components/dropdown-menu"
 
 import { RouteError, RoutePending } from "@/components/crm/kit"
 import { AppHeader } from "@/components/app-header"
@@ -50,10 +52,48 @@ function DemoBanner() {
     <div role="status" data-testid="demo-banner" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-primary/10 px-4 py-2 text-sm">
       <SparklesIcon className="size-4 shrink-0 text-primary" />
       <span className="min-w-0 flex-1">{t("demo.banner")}</span>
-      <a href="mailto:flowproodz@gmail.com?subject=Acc%C3%A8s%20Flowproodz%20CRM" className="font-medium text-primary underline-offset-4 hover:underline">
-        {t("demo.getAccess")}
-      </a>
+      <GetAccessMenu />
     </div>
+  )
+}
+
+const ACCESS_EMAIL = "flowproodz@gmail.com"
+const ACCESS_SUBJECT = "Accès Flowproodz CRM"
+
+/**
+ * « Demander mon accès » : un simple lien mailto ne fait rien sur un ordinateur sans
+ * application e-mail (cas fréquent : Gmail dans le navigateur). On propose donc Gmail web,
+ * l'application e-mail, ou de copier l'adresse.
+ */
+function GetAccessMenu() {
+  const t = useT()
+  const subject = encodeURIComponent(ACCESS_SUBJECT)
+  const open = (url: string) => window.open(url, "_blank", "noopener")
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        data-testid="demo-get-access"
+        className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+      >
+        {t("demo.getAccess")}
+        <ChevronDownIcon className="size-3.5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-64">
+        <DropdownMenuItem onClick={() => open(`https://mail.google.com/mail/?view=cm&fs=1&to=${ACCESS_EMAIL}&su=${subject}`)}>
+          {t("demo.access.gmail")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => { window.location.href = `mailto:${ACCESS_EMAIL}?subject=${subject}` }}>
+          {t("demo.access.app")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => {
+            navigator.clipboard?.writeText(ACCESS_EMAIL).then(() => toast.ok(t("demo.access.copied"))).catch(() => {})
+          }}
+        >
+          {t("demo.access.copy", { email: ACCESS_EMAIL })}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

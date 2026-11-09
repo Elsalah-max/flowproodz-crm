@@ -22,6 +22,10 @@ export const extraFr = {
   "demo.loginHint": "Pas encore client ? Découvrez le CRM avec des données d'exemple, sans inscription.",
   "demo.banner": "Vous êtes dans une démo : les clients, ventes et factures sont fictifs. Modifiez tout librement, l'espace est effacé au bout de 24 h.",
   "demo.getAccess": "Demander mon accès",
+  "demo.access.gmail": "Écrire avec Gmail",
+  "demo.access.app": "Ouvrir mon application e-mail",
+  "demo.access.copy": "Copier l'adresse : {email}",
+  "demo.access.copied": "Adresse copiée ✓",
 
   // Export
   "set.data.activities": "Activités et tâches",
