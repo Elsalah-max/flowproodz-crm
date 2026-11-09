@@ -8,9 +8,9 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { Field, SelectNative } from "@/components/crm/kit"
 import { toast } from "@/components/toast"
 import { TemplatePicker } from "@/components/billing/billing-ui"
-import { useT } from "@/i18n"
+import { useI18n } from "@/i18n"
 import { errorMessage, formatMoneyExact } from "@/lib/format"
-import { addDays, computeTotals, currencyDecimals, lineNet, localToday } from "@/lib/invoice-math"
+import { WITHHOLDING_PRESETS, addDays, computeTotals, currencyDecimals, lineNet, localToday, netToPay, withholdingAmount } from "@/lib/invoice-math"
 import type { InvoiceTemplate } from "@/lib/invoice-math"
 import { saveInvoice, setInvoiceStatus } from "@/server/billing"
 import { saveQuote, setQuoteStatus } from "@/server/quotes"
@@ -31,6 +31,9 @@ export type InvoiceFormInitial = {
   dueDate: string
   template: InvoiceTemplate
   applyStamp: boolean
+  /** Factures seulement : retenue à la source faite par le client, et son taux (%). */
+  applyWithholding?: boolean
+  withholdingRate?: string
   notes: string
   items: FormItem[]
 }
@@ -69,7 +72,8 @@ const toNum = (v: string) => {
 }
 
 export function InvoiceForm({ initial, settings, currency, companies, contacts, kind = "invoice" }: Props) {
-  const t = useT()
+  const { t, lang } = useI18n()
+  const pct = (r: number) => r.toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 2 })
   const navigate = useNavigate()
   const [f, setF] = useState(initial)
   const [busy, setBusy] = useState(false)
@@ -85,6 +89,17 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts, 
       ),
     [f.items, f.applyStamp, settings.stampAmount, decimals],
   )
+  const rsOn = kind === "invoice" && !!f.applyWithholding
+  const rsRate = toNum(f.withholdingRate ?? "")
+  const rsAmount = rsOn ? withholdingAmount(totals.subtotal, totals.taxTotal, rsRate, decimals) : 0
+  const rsSuggest =
+    kind === "invoice" &&
+    !f.applyWithholding &&
+    settings.withholdingRate > 0 &&
+    totals.subtotal + totals.taxTotal > 0 &&
+    totals.subtotal + totals.taxTotal >= settings.withholdingThreshold
+  const turnOnWithholding = (rate?: number) =>
+    setF((s) => ({ ...s, applyWithholding: true, withholdingRate: rate !== undefined ? String(rate) : s.withholdingRate || String(settings.withholdingRate || 1) }))
 
   const set = <TField extends keyof InvoiceFormInitial>(key: TField, value: InvoiceFormInitial[TField]) => setF((s) => ({ ...s, [key]: value }))
   const setItem = (idx: number, patch: Partial<FormItem>) =>
@@ -107,6 +122,11 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts, 
 
   const submit = async (send: boolean) => {
     setError("")
+    if (rsOn && !(rsRate > 0 && rsRate < 100)) {
+      setError(t("rs.form.rateInvalid"))
+      toast.error(t("rs.form.rateInvalid"))
+      return
+    }
     setBusy(true)
     try {
       const common = {
@@ -143,6 +163,7 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts, 
           dueDate: f.dueDate,
           template: f.template,
           applyStamp: f.applyStamp,
+          withholdingRate: rsOn ? rsRate : 0,
           notes: f.notes,
           items: f.items.map((i) => ({
             description: i.description,
@@ -294,6 +315,66 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts, 
               {formatMoneyExact(totals.total, currency)}
             </span>
           </div>
+          {kind === "invoice" && (
+            <div className="mt-2 grid gap-2 rounded-lg border p-3" data-testid="form-withholding">
+              <label className="flex items-center gap-2 font-medium">
+                <input
+                  id="inv-rs"
+                  type="checkbox"
+                  className="size-4 accent-[#FC5F00]"
+                  checked={!!f.applyWithholding}
+                  onChange={(e) => (e.target.checked ? turnOnWithholding() : set("applyWithholding", false))}
+                />
+                {t("rs.form.apply")}
+              </label>
+              {rsSuggest && (
+                <p className="text-xs text-muted-foreground" data-testid="rs-suggest">
+                  {t("rs.form.hint", { amount: formatMoneyExact(settings.withholdingThreshold, currency) })}{" "}
+                  <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => turnOnWithholding(settings.withholdingRate)}>
+                    {t("rs.form.suggest", { rate: pct(settings.withholdingRate) })}
+                  </button>
+                </p>
+              )}
+              {rsOn && (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label htmlFor="inv-rs-rate" className="text-muted-foreground">
+                      {t("rs.form.rate")}
+                    </label>
+                    <Input
+                      id="inv-rs-rate"
+                      className="h-8 w-20"
+                      inputMode="decimal"
+                      value={f.withholdingRate ?? ""}
+                      onChange={(e) => set("withholdingRate", e.target.value)}
+                    />
+                    <div className="flex flex-wrap gap-1" role="group" aria-label={t("rs.form.presets")}>
+                      {WITHHOLDING_PRESETS.map((p) => (
+                        <Button
+                          key={p}
+                          type="button"
+                          size="xs"
+                          variant={rsRate === p ? "default" : "outline"}
+                          aria-pressed={rsRate === p}
+                          onClick={() => set("withholdingRate", String(p))}
+                        >
+                          {pct(p)} %
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t("rs.form.rateHint")}</p>
+                  <Row label={t("rs.form.line", { rate: pct(rsRate) })} value={`− ${formatMoneyExact(rsAmount, currency)}`} />
+                  <div className="flex items-center justify-between font-semibold">
+                    <span>{t("rs.form.net")}</span>
+                    <span className="tabular-nums" data-testid="form-net">
+                      {formatMoneyExact(netToPay(totals.total, rsAmount, decimals), currency)}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </section>
 

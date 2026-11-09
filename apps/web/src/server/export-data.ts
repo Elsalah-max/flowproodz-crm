@@ -150,10 +150,10 @@ export async function exportRows(orgId: string, kind: ExportKind, lang: Lang): P
         }
       }
       return [
-        H(lang, ["Numéro", "Statut", "Client", "Matricule client", "E-mail client", "Date", "Échéance", "Devise", "Total HT", "TVA", "Timbre", "Total TTC", "Payé", "Reste à payer", "Relances"], ["Number", "Status", "Client", "Client tax ID", "Client email", "Date", "Due", "Currency", "Subtotal", "Tax", "Stamp", "Total", "Paid", "Balance", "Reminders"]),
+        H(lang, ["Numéro", "Statut", "Client", "Matricule client", "E-mail client", "Date", "Échéance", "Devise", "Total HT", "TVA", "Timbre", "Total TTC", "Retenue à la source", "Net à payer", "Certificat de retenue", "Payé", "Reste à payer", "Relances"], ["Number", "Status", "Client", "Client tax ID", "Client email", "Date", "Due", "Currency", "Subtotal", "Tax", "Stamp", "Total", "Withholding tax", "Net to pay", "Withholding certificate", "Paid", "Balance", "Reminders"]),
         ...rows.map((i) => {
           const p = Math.round((paid.get(i.id) ?? 0) * 1000) / 1000
-          return [i.number, i.status, i.clientName, i.clientTaxId, i.clientEmail, i.issueDate, i.dueDate, i.currency, n(i.subtotal), n(i.taxTotal), n(i.stamp), n(i.total), p, Math.round((Number(i.total) - p) * 1000) / 1000, i.reminderCount]
+          return [i.number, i.status, i.clientName, i.clientTaxId, i.clientEmail, i.issueDate, i.dueDate, i.currency, n(i.subtotal), n(i.taxTotal), n(i.stamp), n(i.total), n(i.withholding), Math.round((Number(i.total) - Number(i.withholding)) * 1000) / 1000, i.withholdingCertDate ? [i.withholdingCertRef, i.withholdingCertDate].filter(Boolean).join(" — ") : "", p, Math.round((Number(i.total) - Number(i.withholding) - p) * 1000) / 1000, i.reminderCount]
         }),
       ]
     }

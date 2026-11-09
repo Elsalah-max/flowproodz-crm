@@ -28,7 +28,7 @@ async function buildReport(orgId: string, isOwner: boolean, data: z.infer<typeof
     db.select({ id: deal.id, amount: deal.amount, stage: deal.stage, ownerId: deal.ownerId, contactId: deal.contactId, createdAt: deal.createdAt, updatedAt: deal.updatedAt }).from(deal).where(and(eq(deal.organizationId, orgId), eq(deal.archived, false))),
     db.select({ id: contact.id, status: contact.status, source: contact.source, campaign: contact.campaign, createdAt: contact.createdAt }).from(contact).where(and(eq(contact.organizationId, orgId), eq(contact.archived, false))),
     db.select({ ownerId: activity.ownerId, doneBy: activity.doneBy, done: activity.done, dueDate: activity.dueDate, completedAt: activity.completedAt }).from(activity).where(eq(activity.organizationId, orgId)),
-    db.select({ id: invoice.id, status: invoice.status, clientName: invoice.clientName, issueDate: invoice.issueDate, dueDate: invoice.dueDate, total: invoice.total, subtotal: invoice.subtotal }).from(invoice).where(eq(invoice.organizationId, orgId)),
+    db.select({ id: invoice.id, status: invoice.status, clientName: invoice.clientName, issueDate: invoice.issueDate, dueDate: invoice.dueDate, total: invoice.total, withholding: invoice.withholding, subtotal: invoice.subtotal }).from(invoice).where(eq(invoice.organizationId, orgId)),
     db.select({ invoiceId: invoicePayment.invoiceId, amount: invoicePayment.amount, paidAt: invoicePayment.paidAt }).from(invoicePayment).where(eq(invoicePayment.organizationId, orgId)),
     db.select({ assignedTo: conversation.assignedTo, status: conversation.status }).from(conversation).where(eq(conversation.organizationId, orgId)),
     isOwner
@@ -46,7 +46,7 @@ async function buildReport(orgId: string, isOwner: boolean, data: z.infer<typeof
   const issued = invoices.filter((i) => i.status === "sent")
   const paidBy = new Map<string, number>()
   for (const p of payments) paidBy.set(p.invoiceId, (paidBy.get(p.invoiceId) ?? 0) + Number(p.amount))
-  const balanceOf = (i: (typeof invoices)[number]) => r3(Number(i.total) - (paidBy.get(i.id) ?? 0))
+  const balanceOf = (i: (typeof invoices)[number]) => r3(Number(i.total) - Number(i.withholding) - (paidBy.get(i.id) ?? 0))
   const issuedP = issued.filter((i) => inDays(i.issueDate))
   const collectedP = payments.filter((p) => inDays(p.paidAt)).reduce((n, p) => n + Number(p.amount), 0)
 

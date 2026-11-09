@@ -47,6 +47,8 @@ function EditInvoicePage() {
     dueDate: inv.dueDate,
     template: inv.template as InvoiceTemplate,
     applyStamp: inv.stamp > 0,
+    applyWithholding: inv.withholding > 0,
+    withholdingRate: inv.withholding > 0 ? String(inv.withholdingRate) : "",
     notes: inv.notes ?? "",
     items: detail.items.map((i) => ({ description: i.description, quantity: String(i.quantity), unitPrice: String(i.unitPrice), taxRate: String(i.taxRate) })),
   }

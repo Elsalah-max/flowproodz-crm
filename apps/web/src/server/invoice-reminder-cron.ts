@@ -29,6 +29,7 @@ export async function runInvoiceReminders(today = todayTunis()) {
         id: invoice.id,
         number: invoice.number,
         total: invoice.total,
+        withholding: invoice.withholding,
         dueDate: invoice.dueDate,
         clientEmail: invoice.clientEmail,
         reminderCount: invoice.reminderCount,
@@ -55,7 +56,7 @@ export async function runInvoiceReminders(today = todayTunis()) {
       .limit(1)
     const lang = owner?.lang === "en" ? "en" : "fr"
     for (const inv of invoices) {
-      if (Number(inv.total) - (paid.get(inv.id) ?? 0) <= 0.0005) continue
+      if (Number(inv.total) - Number(inv.withholding) - (paid.get(inv.id) ?? 0) <= 0.0005) continue
       if (!reminderDue(inv, org.every, org.max, today)) continue
       checked++
       try {

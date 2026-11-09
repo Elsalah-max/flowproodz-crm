@@ -44,6 +44,20 @@ export function computeTotals(lines: LineInput[], stamp: number, decimals: numbe
   return { subtotal, taxTotal, stamp: stampRounded, total: roundTo(subtotal + taxTotal + stampRounded, decimals) }
 }
 
+/** Taux de retenue à la source proposés (le taux reste modifiable : à confirmer avec le comptable). */
+export const WITHHOLDING_PRESETS = [1, 1.5, 3, 10, 15] as const
+
+/** Retenue à la source : pourcentage du TTC hors timbre fiscal. */
+export function withholdingAmount(subtotal: number, taxTotal: number, rate: number, decimals: number) {
+  if (!(rate > 0)) return 0
+  return roundTo(((subtotal + taxTotal) * rate) / 100, decimals)
+}
+
+/** Ce que le client doit réellement verser : total TTC moins la retenue à la source. */
+export function netToPay(total: number, withholding: number, decimals: number) {
+  return roundTo(total - (withholding || 0), decimals)
+}
+
 /** Détail de la TVA par taux (pour le pied de facture). */
 export function taxBreakdown(lines: LineInput[], decimals: number) {
   const map = new Map<number, { base: number; tax: number }>()

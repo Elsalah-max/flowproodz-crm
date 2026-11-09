@@ -44,6 +44,8 @@ function BillingSettingsPage() {
     remindMax: String(s.remindMax),
     quotePrefix: s.quotePrefix,
     quoteValidityDays: String(s.quoteValidityDays),
+    withholdingRate: String(s.withholdingRate),
+    withholdingThreshold: String(s.withholdingThreshold),
   })
   const set = (k: Exclude<keyof typeof f, "autoRemind">) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }))
 
@@ -70,6 +72,8 @@ function BillingSettingsPage() {
             remindMax: Math.max(1, Math.round(toNum(f.remindMax))),
             quotePrefix: f.quotePrefix,
             quoteValidityDays: Math.max(1, Math.round(toNum(f.quoteValidityDays))),
+            withholdingRate: Math.min(99, Math.max(0, toNum(f.withholdingRate))),
+            withholdingThreshold: Math.max(0, toNum(f.withholdingThreshold)),
           },
         }),
       t("bill.toast.settingsSaved"),
@@ -131,6 +135,19 @@ function BillingSettingsPage() {
         </Field>
         <Field label={t("bill.set.quoteValidity")} htmlFor="bs-qvalid">
           <Input id="bs-qvalid" type="number" min={1} max={365} value={f.quoteValidityDays} onChange={set("quoteValidityDays")} />
+        </Field>
+      </section>
+
+      <section className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2" aria-labelledby="bs-rs-title">
+        <div className="sm:col-span-2">
+          <h2 id="bs-rs-title" className="font-medium">{t("rs.set.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("rs.set.hint")}</p>
+        </div>
+        <Field label={t("rs.set.rate")} htmlFor="bs-rsrate">
+          <Input id="bs-rsrate" inputMode="decimal" value={f.withholdingRate} onChange={set("withholdingRate")} />
+        </Field>
+        <Field label={`${t("rs.set.threshold")} (${formatMoneyExact(toNum(f.withholdingThreshold), session.currency)})`} htmlFor="bs-rsmin">
+          <Input id="bs-rsmin" inputMode="decimal" value={f.withholdingThreshold} onChange={set("withholdingThreshold")} />
         </Field>
       </section>
 

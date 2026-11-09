@@ -1,4 +1,4 @@
-import { useT } from "@/i18n"
+import { useI18n } from "@/i18n"
 import { formatDate, formatMoneyExact } from "@/lib/format"
 import { currencyDecimals, lineNet, taxBreakdown } from "@/lib/invoice-math"
 import type { InvoiceStatus } from "@/lib/invoice-math"
@@ -18,6 +18,10 @@ export type DocInvoice = {
   taxTotal: number
   stamp: number
   total: number
+  /** Retenue à la source faite par le client (factures) : le client verse « net à payer ». */
+  withholding?: number
+  withholdingRate?: number
+  netToPay?: number
   notes: string | null
   paid: number
   balance: number
@@ -42,7 +46,7 @@ const ORANGE = "#FC5F00"
  * pour que l'impression et le PDF soient identiques à l'écran.
  */
 export function InvoiceDocument({ invoice, items, issuer, template, kind = "invoice", decision }: Props) {
-  const t = useT()
+  const { t, lang } = useI18n()
   const quote = kind === "quote"
   const title = quote ? t("quote.doc.title") : t("bill.doc.invoice")
   const tpl = template ?? invoice.template
@@ -152,6 +156,15 @@ export function InvoiceDocument({ invoice, items, issuer, template, kind = "invo
       >
         {row(t("bill.form.total"), m(invoice.total), true)}
       </div>
+      {!quote && (invoice.withholding ?? 0) > 0 && (
+        <div className="mt-2" data-testid="doc-withholding">
+          {row(
+            t("rs.form.line", { rate: (invoice.withholdingRate ?? 0).toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 2 }) }),
+            `− ${m(invoice.withholding ?? 0)}`,
+          )}
+          {row(t("rs.form.net"), m(invoice.netToPay ?? invoice.total - (invoice.withholding ?? 0)), true)}
+        </div>
+      )}
       {!quote && invoice.paid > 0 && (
         <div className="mt-2">
           {row(t("bill.doc.paid"), m(invoice.paid))}

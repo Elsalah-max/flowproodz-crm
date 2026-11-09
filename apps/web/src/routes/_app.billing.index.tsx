@@ -4,7 +4,7 @@ import { EyeIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { z } from "zod"
 import { Button } from "@workspace/ui/components/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
-import { ConfirmDialog, EmptyState, PageHeader, SearchInput, SelectNative, useAction } from "@/components/crm/kit"
+import { ConfirmDialog, EmptyState, PageHeader, Pill, SearchInput, SelectNative, useAction } from "@/components/crm/kit"
 import { StatusPill } from "@/components/billing/billing-ui"
 import { useT } from "@/i18n"
 import type { TKey } from "@/i18n"
@@ -13,7 +13,7 @@ import { localToday } from "@/lib/invoice-math"
 import { deleteInvoice, getBillingStats, listInvoices } from "@/server/billing"
 import type { InvoiceRow } from "@/server/billing"
 
-const STATUSES = ["all", "draft", "sent", "partial", "paid", "overdue", "void"] as const
+const STATUSES = ["all", "draft", "sent", "partial", "paid", "overdue", "void", "cert"] as const
 
 export const Route = createFileRoute("/_app/billing/")({
   validateSearch: z.object({ q: z.string().optional(), statut: z.enum(STATUSES).optional() }),
@@ -132,7 +132,14 @@ function InvoicesPage() {
                   <TableCell className="hidden md:table-cell text-right tabular-nums">{formatMoneyExact(i.paid, i.currency)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoneyExact(i.balance, i.currency)}</TableCell>
                   <TableCell>
-                    <StatusPill status={i.status} />
+                    <div className="flex flex-wrap items-center gap-1">
+                      <StatusPill status={i.status} />
+                      {i.withholding > 0 && !i.certReceived && i.status !== "draft" && i.status !== "void" && (
+                        <span title={t("rs.list.certTitle")} data-testid="rs-pill">
+                          <Pill tone="amber">{t("rs.list.cert")}</Pill>
+                        </span>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">

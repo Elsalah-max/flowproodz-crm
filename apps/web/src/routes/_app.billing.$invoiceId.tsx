@@ -1,12 +1,12 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
-import { ArrowLeftIcon, BanIcon, CheckIcon, LinkIcon, MailIcon, MessageCircleIcon, PencilIcon, PrinterIcon, SendIcon, Trash2Icon } from "lucide-react"
+import { ArrowLeftIcon, BanIcon, CheckIcon, FileCheck2Icon, LinkIcon, MailIcon, MessageCircleIcon, PencilIcon, PrinterIcon, SendIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
-import { ConfirmDialog, EmptyState, Field, SelectNative, useAction } from "@/components/crm/kit"
+import { ConfirmDialog, EmptyState, Field, Pill, SelectNative, useAction } from "@/components/crm/kit"
 import { InvoiceDocument } from "@/components/billing/invoice-document"
 import { StatusPill, TemplatePicker } from "@/components/billing/billing-ui"
 import { toast } from "@/components/toast"
@@ -16,7 +16,7 @@ import { formatDate, formatMoneyExact } from "@/lib/format"
 import { PAYMENT_METHODS, localToday } from "@/lib/invoice-math"
 import { normalizePhone, whatsappUrl } from "@/lib/whatsapp"
 import type { InvoiceTemplate, PaymentMethod } from "@/lib/invoice-math"
-import { addPayment, deleteInvoice, getInvoice, removePayment, saveInvoice, sendInvoiceEmail, setInvoiceStatus } from "@/server/billing"
+import { addPayment, deleteInvoice, getInvoice, removePayment, saveInvoice, sendInvoiceEmail, setInvoiceStatus, setWithholdingCert } from "@/server/billing"
 
 export const Route = createFileRoute("/_app/billing/$invoiceId")({
   loader: ({ params }) => getInvoice({ data: { id: params.invoiceId, today: localToday() } }),
@@ -41,6 +41,7 @@ function InvoiceDetail() {
   const [confirm, setConfirm] = useState<"send" | "void" | "delete" | null>(null)
   const [mailOpen, setMailOpen] = useState(false)
   const [waOpen, setWaOpen] = useState(false)
+  const [certOpen, setCertOpen] = useState(false)
   const [template, setTemplate] = useState<string>(inv.template)
   const cur = inv.currency
   const m = (v: number) => formatMoneyExact(v, cur)
@@ -125,6 +126,12 @@ function InvoiceDetail() {
         <aside className="grid content-start gap-4 print:hidden">
           <section className="grid gap-2 rounded-xl border bg-card p-4">
             <Line label={t("bill.col.total")} value={m(inv.total)} />
+            {inv.withholding > 0 && (
+              <>
+                <Line label={t("rs.form.line", { rate: String(inv.withholdingRate).replace(".", ",") })} value={`− ${m(inv.withholding)}`} />
+                <Line label={t("rs.form.net")} value={m(inv.netToPay)} />
+              </>
+            )}
             <Line label={t("bill.col.paid")} value={m(inv.paid)} />
             <div className="flex items-center justify-between border-t pt-2 text-base font-semibold">
               <span>{t("bill.col.balance")}</span>
@@ -141,6 +148,41 @@ function InvoiceDetail() {
               </p>
             )}
           </section>
+
+          {inv.withholding > 0 && inv.storedStatus === "sent" && (
+            <section className="grid gap-2 rounded-xl border bg-card p-4" data-testid="rs-card">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-medium">{t("rs.card.title")}</h2>
+                {inv.withholdingCertDate ? <Pill tone="green">{t("rs.card.ok")}</Pill> : <Pill tone="amber">{t("rs.card.missingPill")}</Pill>}
+              </div>
+              <p className="text-sm">
+                {t("rs.card.amount")} : <span className="font-medium tabular-nums">{m(inv.withholding)}</span>
+              </p>
+              {inv.withholdingCertDate ? (
+                <p className="text-sm" data-testid="rs-cert">
+                  {t("rs.card.certOk", { date: formatDate(inv.withholdingCertDate) })}
+                  {inv.withholdingCertRef ? ` · ${t("rs.card.certRef", { ref: inv.withholdingCertRef })}` : ""}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">{t("rs.card.certHint")}</p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button variant={inv.withholdingCertDate ? "outline" : "default"} size="sm" onClick={() => setCertOpen(true)}>
+                  <FileCheck2Icon /> {inv.withholdingCertDate ? t("rs.action.edit") : t("rs.action.received")}
+                </Button>
+                {inv.withholdingCertDate && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => run(() => setWithholdingCert({ data: { id: inv.id, ref: null, date: null } }), t("rs.toast.cleared"))}
+                  >
+                    {t("rs.action.clear")}
+                  </Button>
+                )}
+              </div>
+            </section>
+          )}
 
           <section className="grid gap-3 rounded-xl border bg-card p-4">
             <h2 className="text-sm font-medium">{t("bill.pay.title")}</h2>
@@ -180,6 +222,16 @@ function InvoiceDetail() {
       </div>
 
       <WhatsAppInvoiceDialog open={waOpen} onOpenChange={setWaOpen} number={inv.number} clientName={inv.clientName} defaultPhone={inv.contactPhone ?? ""} currency={cur} balance={inv.balance} dueDate={inv.dueDate} overdue={inv.status === "overdue"} link={publicUrl} issuer={issuer.legalName ?? ""} />
+      <CertDialog
+        key={`${inv.withholdingCertDate ?? "none"}-${certOpen}`}
+        open={certOpen}
+        onOpenChange={setCertOpen}
+        invoiceId={inv.id}
+        number={inv.number}
+        amount={m(inv.withholding)}
+        initialRef={inv.withholdingCertRef ?? ""}
+        initialDate={inv.withholdingCertDate ?? localToday()}
+      />
       <EmailInvoiceDialog open={mailOpen} onOpenChange={setMailOpen} invoiceId={inv.id} number={inv.number} defaultTo={inv.clientEmail ?? ""} overdue={inv.status === "overdue"} emailedAt={inv.emailedAt} />
       <ConfirmDialog
         open={confirm === "send"}
@@ -237,10 +289,66 @@ async function persistTemplate(id: string, template: string) {
       dueDate: inv.dueDate,
       template: template as InvoiceTemplate,
       applyStamp: inv.stamp > 0,
+      withholdingRate: inv.withholding > 0 ? inv.withholdingRate : 0,
       notes: inv.notes,
       items: detail.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice, taxRate: i.taxRate })),
     },
   })
+}
+
+/** Certificat de retenue à la source remis par le client. */
+function CertDialog({
+  open,
+  onOpenChange,
+  invoiceId,
+  number,
+  amount,
+  initialRef,
+  initialDate,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  invoiceId: string
+  number: string
+  amount: string
+  initialRef: string
+  initialDate: string
+}) {
+  const t = useT()
+  const { run, busy } = useAction()
+  const [ref, setRef] = useState(initialRef)
+  const [date, setDate] = useState(initialDate)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const ok = await run(() => setWithholdingCert({ data: { id: invoiceId, ref: ref.trim() || null, date } }), t("rs.toast.saved"))
+    if (ok) onOpenChange(false)
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{t("rs.dialog.title")}</DialogTitle>
+            <DialogDescription>{t("rs.dialog.desc", { number, amount })}</DialogDescription>
+          </DialogHeader>
+          <Field label={t("rs.dialog.ref")} htmlFor="rs-ref">
+            <Input id="rs-ref" maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} />
+          </Field>
+          <Field label={t("rs.dialog.date")} htmlFor="rs-date">
+            <Input id="rs-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" disabled={busy || !date}>
+              <FileCheck2Icon /> {t("rs.dialog.save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 function Line({ label, value }: { label: string; value: string }) {

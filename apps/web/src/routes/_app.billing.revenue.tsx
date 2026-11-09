@@ -71,8 +71,21 @@ function RevenuePage() {
       if (kind === "sales") {
         if (d.invoices.length === 0) return toast.error(t("bill.export.empty"))
         download(`journal-des-ventes-${stamp}.csv`, [
-          [t("bill.col.number"), t("bill.col.issue"), t("bill.col.due"), t("bill.col.client"), t("bill.doc.taxId"), t("bill.form.subtotal"), t("bill.form.taxTotal"), t("bill.form.stamp"), t("bill.form.total")],
-          ...d.invoices.map((i) => [i.number, i.issueDate, i.dueDate, i.clientName, i.clientTaxId, n(i.subtotal), n(i.taxTotal), n(i.stamp), n(i.total)]),
+          [t("bill.col.number"), t("bill.col.issue"), t("bill.col.due"), t("bill.col.client"), t("bill.doc.taxId"), t("bill.form.subtotal"), t("bill.form.taxTotal"), t("bill.form.stamp"), t("bill.form.total"), t("rs.export.withholding"), t("rs.form.net"), t("rs.export.cert")],
+          ...d.invoices.map((i) => [
+            i.number,
+            i.issueDate,
+            i.dueDate,
+            i.clientName,
+            i.clientTaxId,
+            n(i.subtotal),
+            n(i.taxTotal),
+            n(i.stamp),
+            n(i.total),
+            n(i.withholding),
+            n(roundTo(i.total - i.withholding, decimals)),
+            i.withholdingCertDate ? [i.withholdingCertRef, i.withholdingCertDate].filter(Boolean).join(" — ") : "",
+          ]),
         ])
       } else if (kind === "payments") {
         if (d.payments.length === 0) return toast.error(t("bill.export.empty"))
@@ -198,6 +211,48 @@ function RevenuePage() {
           </div>
         </section>
       </div>
+
+      {stats.withholding.count > 0 && (
+        <section className="rounded-xl border bg-card p-5" data-testid="rs-revenue">
+          <h2 className="font-medium">{t("rs.rev.title", { year: today.slice(0, 4) })}</h2>
+          <p className="mb-4 text-sm text-muted-foreground">{t("rs.rev.hint")}</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Kpi label={t("rs.rev.total")} value={formatMoneyExact(stats.withholding.total, cur)} testId="kpi-rs-total" hint={t("rs.rev.count", { n: stats.withholding.count })} />
+            <Kpi label={t("rs.rev.received")} value={formatMoneyExact(stats.withholding.received, cur)} testId="kpi-rs-received" />
+            <Kpi
+              label={t("rs.rev.missing")}
+              value={formatMoneyExact(stats.withholding.missingAmount, cur)}
+              testId="kpi-rs-missing"
+              hint={t("rs.rev.missingCount", { n: stats.withholding.missingCount })}
+              tone={stats.withholding.missingCount > 0 ? "text-amber-700 dark:text-amber-300" : undefined}
+            />
+          </div>
+          {stats.withholding.missingCount === 0 ? (
+            <p className="mt-4 text-sm text-muted-foreground">{t("rs.rev.allOk")}</p>
+          ) : (
+            <>
+              <ul className="mt-4 divide-y">
+                {stats.withholding.missing.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <Link to="/billing/$invoiceId" params={{ invoiceId: r.id }} className="font-medium hover:underline">
+                        {r.number}
+                      </Link>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {r.clientName} · {formatDate(r.issueDate)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-medium tabular-nums">{formatMoneyExact(r.amount, cur)}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link to="/billing" search={{ statut: "cert" }} className="mt-2 inline-block text-sm font-medium text-primary hover:underline">
+                {t("rs.rev.seeAll")}
+              </Link>
+            </>
+          )}
+        </section>
+      )}
 
       <section className="rounded-xl border bg-card p-5">
         <h2 className="font-medium">{t("bill.export.title")}</h2>

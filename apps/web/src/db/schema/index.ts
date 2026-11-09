@@ -243,6 +243,9 @@ export const billingSettings = pgTable("billing_settings", {
   quotePrefix: text("quote_prefix").notNull().default("DEV"),
   quoteNextNumber: integer("quote_next_number").notNull().default(1),
   quoteValidityDays: integer("quote_validity_days").notNull().default(30),
+  /** Retenue à la source : taux proposé par défaut et seuil TTC à partir duquel il est suggéré. */
+  withholdingRate: numeric("withholding_rate", { precision: 5, scale: 2 }).notNull().default("1"),
+  withholdingThreshold: numeric("withholding_threshold", { precision: 14, scale: 3 }).notNull().default("1000"),
   updatedAt: updatedAt(),
 })
 
@@ -269,6 +272,11 @@ export const invoice = pgTable("invoice", {
   taxTotal: numeric("tax_total", { precision: 14, scale: 3 }).notNull().default("0"),
   stamp: numeric("stamp", { precision: 14, scale: 3 }).notNull().default("0"),
   total: numeric("total", { precision: 14, scale: 3 }).notNull().default("0"),
+  /** Retenue à la source faite par le client (taux % du TTC hors timbre, montant) ; net à payer = total − retenue. */
+  withholdingRate: numeric("withholding_rate", { precision: 5, scale: 2 }).notNull().default("0"),
+  withholding: numeric("withholding", { precision: 14, scale: 3 }).notNull().default("0"),
+  withholdingCertRef: text("withholding_cert_ref"),
+  withholdingCertDate: date("withholding_cert_date", { mode: "string" }),
   notes: text("notes"),
   shareToken: text("share_token").unique(),
   reminderCount: integer("reminder_count").notNull().default(0),

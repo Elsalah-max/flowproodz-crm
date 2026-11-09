@@ -10,6 +10,8 @@ import {
   currencyDecimals,
   deriveStatus,
   localToday,
+  netToPay,
+  withholdingAmount,
   roundTo,
 } from "@/lib/invoice-math"
 import type { InvoiceStatus } from "@/lib/invoice-math"
@@ -44,6 +46,8 @@ export type BillingSettingsData = {
   remindMax: number
   quotePrefix: string
   quoteValidityDays: number
+  withholdingRate: number
+  withholdingThreshold: number
 }
 
 export function toSettings(r: typeof billingSettings.$inferSelect): BillingSettingsData {
@@ -65,6 +69,8 @@ export function toSettings(r: typeof billingSettings.$inferSelect): BillingSetti
     remindMax: r.remindMax,
     quotePrefix: r.quotePrefix,
     quoteValidityDays: r.quoteValidityDays,
+    withholdingRate: num(r.withholdingRate),
+    withholdingThreshold: num(r.withholdingThreshold),
   }
 }
 
@@ -99,6 +105,8 @@ const settingsInput = z.object({
   remindMax: z.number().int().min(1).max(10).default(3),
   quotePrefix: z.string().trim().min(1, "Préfixe requis").max(10).regex(/^[A-Za-z0-9-]+$/, "Lettres, chiffres et tirets uniquement").default("DEV"),
   quoteValidityDays: z.number().int().min(1, "Au moins 1 jour").max(365).default(30),
+  withholdingRate: z.number().min(0).max(100).default(1),
+  withholdingThreshold: z.number().min(0).max(100_000_000).default(1000),
 })
 
 export const saveBillingSettings = createServerFn({ method: "POST" })
@@ -127,6 +135,8 @@ export const saveBillingSettings = createServerFn({ method: "POST" })
         remindMax: data.remindMax,
         quotePrefix: data.quotePrefix.toUpperCase(),
         quoteValidityDays: data.quoteValidityDays,
+        withholdingRate: String(data.withholdingRate),
+        withholdingThreshold: String(data.withholdingThreshold),
         updatedAt: new Date(),
       })
       .where(eq(billingSettings.organizationId, c.session.organizationId))
@@ -146,6 +156,9 @@ export type InvoiceRow = {
   dueDate: string
   currency: string
   total: number
+  /** Retenue à la source faite par le client (0 si aucune) et certificat reçu ou non. */
+  withholding: number
+  certReceived: boolean
   paid: number
   balance: number
 }
@@ -168,8 +181,10 @@ export const listInvoices = createServerFn({ method: "GET" })
     return rows
       .map((r) => {
         const total = num(r.total)
+        const withholding = num(r.withholding)
+        const due = netToPay(total, withholding, currencyDecimals(r.currency))
         const p = paid.get(r.id) ?? 0
-        const status = deriveStatus({ status: r.status, total, paid: p, dueDate: r.dueDate }, today, currencyDecimals(r.currency))
+        const status = deriveStatus({ status: r.status, total: due, paid: p, dueDate: r.dueDate }, today, currencyDecimals(r.currency))
         return {
           id: r.id,
           number: r.number,
@@ -179,11 +194,19 @@ export const listInvoices = createServerFn({ method: "GET" })
           dueDate: r.dueDate,
           currency: r.currency,
           total,
+          withholding,
+          certReceived: !!r.withholdingCertDate,
           paid: p,
-          balance: status === "draft" || status === "void" ? 0 : roundTo(total - p, currencyDecimals(r.currency)),
+          balance: status === "draft" || status === "void" ? 0 : roundTo(due - p, currencyDecimals(r.currency)),
         }
       })
-      .filter((r) => (data?.status && data.status !== "all" ? r.status === data.status : true))
+      .filter((r) =>
+        data?.status === "cert"
+          ? r.withholding > 0 && !r.certReceived && r.status !== "draft" && r.status !== "void"
+          : data?.status && data.status !== "all"
+            ? r.status === data.status
+            : true,
+      )
       .filter((r) => (q ? r.number.toLowerCase().includes(q) || r.clientName.toLowerCase().includes(q) : true))
   })
 
@@ -209,12 +232,14 @@ export const getInvoice = createServerFn({ method: "GET" })
     const decimals = currencyDecimals(inv.currency)
     const paid = roundTo(payments.reduce((n, p) => n + num(p.amount), 0), decimals)
     const total = num(inv.total)
+    const withholding = num(inv.withholding)
+    const due = netToPay(total, withholding, decimals)
     return {
       invoice: {
         id: inv.id,
         number: inv.number,
         storedStatus: inv.status,
-        status: deriveStatus({ status: inv.status, total, paid, dueDate: inv.dueDate }, data.today, decimals),
+        status: deriveStatus({ status: inv.status, total: due, paid, dueDate: inv.dueDate }, data.today, decimals),
         companyId: inv.companyId,
         contactId: inv.contactId,
         clientName: inv.clientName,
@@ -233,10 +258,15 @@ export const getInvoice = createServerFn({ method: "GET" })
         taxTotal: num(inv.taxTotal),
         stamp: num(inv.stamp),
         total,
+        withholdingRate: num(inv.withholdingRate),
+        withholding,
+        netToPay: due,
+        withholdingCertRef: inv.withholdingCertRef,
+        withholdingCertDate: inv.withholdingCertDate,
         notes: inv.notes,
         shareToken: inv.shareToken,
         paid,
-        balance: roundTo(total - paid, decimals),
+        balance: roundTo(due - paid, decimals),
       },
       items: items.map((i) => ({ id: i.id, description: i.description, quantity: num(i.quantity), unitPrice: num(i.unitPrice), taxRate: num(i.taxRate) })),
       payments: payments.map((p) => ({ id: p.id, amount: num(p.amount), paidAt: p.paidAt, method: p.method, reference: p.reference })),
@@ -263,6 +293,8 @@ const saveInput = z.object({
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date d'échéance invalide"),
   template: z.enum(INVOICE_TEMPLATES),
   applyStamp: z.boolean().default(false),
+  /** Taux de retenue à la source appliqué par le client (0 = aucune). */
+  withholdingRate: z.number().min(0, "Taux de retenue invalide").max(100, "Taux de retenue invalide").default(0),
   notes: optText(1000),
   items: z.array(itemInput).min(1, "Ajoutez au moins une ligne").max(100),
 })
@@ -285,6 +317,7 @@ export const saveInvoice = createServerFn({ method: "POST" })
     const settings = await ensureSettings(orgId, c.session.currency)
     const decimals = currencyDecimals(c.session.currency)
     const totals = computeTotals(data.items, data.applyStamp ? num(settings.stampAmount) : 0, decimals)
+    const withholding = withholdingAmount(totals.subtotal, totals.taxTotal, data.withholdingRate, decimals)
 
     const base = {
       companyId: data.companyId,
@@ -300,6 +333,8 @@ export const saveInvoice = createServerFn({ method: "POST" })
       taxTotal: String(totals.taxTotal),
       stamp: String(totals.stamp),
       total: String(totals.total),
+      withholdingRate: String(withholding > 0 ? data.withholdingRate : 0),
+      withholding: String(withholding),
       notes: data.notes,
       updatedAt: new Date(),
     }
@@ -380,6 +415,33 @@ export const deleteInvoice = createServerFn({ method: "POST" })
     return { ok: true }
   })
 
+/** Certificat de retenue à la source remis par le client : référence (TEJ ou n°) et date de réception ; date null pour l'effacer. */
+export const setWithholdingCert = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(
+    z.object({
+      id: z.string().min(1),
+      ref: optText(100),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide").nullable(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const orgId = (context as unknown as Ctx).session.organizationId
+    const [inv] = await db
+      .select({ status: invoice.status, withholding: invoice.withholding })
+      .from(invoice)
+      .where(and(eq(invoice.id, data.id), eq(invoice.organizationId, orgId)))
+      .limit(1)
+    if (!inv) throw new Error("Facture introuvable")
+    if (num(inv.withholding) <= 0) throw new Error("Cette facture n'a pas de retenue à la source")
+    if (inv.status !== "sent") throw new Error("Marquez d'abord la facture comme envoyée")
+    await db
+      .update(invoice)
+      .set({ withholdingCertRef: data.date ? data.ref : null, withholdingCertDate: data.date, updatedAt: new Date() })
+      .where(eq(invoice.id, data.id))
+    return { ok: true }
+  })
+
 // ---------------------------------------------------------------------------
 // Paiements
 // ---------------------------------------------------------------------------
@@ -439,8 +501,9 @@ export const getBillingStats = createServerFn({ method: "GET" })
     let overdueCount = 0
     let outstandingCount = 0
     const unpaid: { id: string; number: string; clientName: string; dueDate: string; balance: number; overdue: boolean }[] = []
+    const dueOf = (i: (typeof invoices)[number]) => netToPay(num(i.total), num(i.withholding), decimals)
     for (const i of live) {
-      const balance = roundTo(num(i.total) - (paidMap.get(i.id) ?? 0), decimals)
+      const balance = roundTo(dueOf(i) - (paidMap.get(i.id) ?? 0), decimals)
       if (balance <= 0) continue
       const isOverdue = i.dueDate < today
       if (isOverdue) {
@@ -483,9 +546,24 @@ export const getBillingStats = createServerFn({ method: "GET" })
       .slice(0, 5)
 
     const statusOf = (i: (typeof invoices)[number]) =>
-      deriveStatus({ status: i.status, total: num(i.total), paid: paidMap.get(i.id) ?? 0, dueDate: i.dueDate }, today, decimals)
+      deriveStatus({ status: i.status, total: dueOf(i), paid: paidMap.get(i.id) ?? 0, dueDate: i.dueDate }, today, decimals)
     const counts = { draft: 0, sent: 0, partial: 0, paid: 0, overdue: 0, void: 0 } as Record<InvoiceStatus, number>
     for (const i of invoices) counts[statusOf(i)]++
+
+    // Retenues à la source de l'année (factures émises) : certificats reçus et à réclamer.
+    const withheld = billed.filter((i) => i.issueDate.startsWith(year) && num(i.withholding) > 0)
+    const missing = withheld.filter((i) => !i.withholdingCertDate)
+    const withholdingStats = {
+      total: roundTo(withheld.reduce((n, i) => n + num(i.withholding), 0), decimals),
+      received: roundTo(withheld.filter((i) => i.withholdingCertDate).reduce((n, i) => n + num(i.withholding), 0), decimals),
+      missingAmount: roundTo(missing.reduce((n, i) => n + num(i.withholding), 0), decimals),
+      count: withheld.length,
+      missingCount: missing.length,
+      missing: missing
+        .sort((a, b) => a.issueDate.localeCompare(b.issueDate))
+        .slice(0, 8)
+        .map((i) => ({ id: i.id, number: i.number, clientName: i.clientName, issueDate: i.issueDate, amount: num(i.withholding) })),
+    }
 
     return {
       collectedMonth: sumPayments(month),
@@ -500,6 +578,7 @@ export const getBillingStats = createServerFn({ method: "GET" })
       unpaid: unpaid.slice(0, 8),
       counts,
       total: invoices.length,
+      withholding: withholdingStats,
     }
   })
 
@@ -520,12 +599,14 @@ export const getPublicInvoice = createServerFn({ method: "GET" })
     const decimals = currencyDecimals(inv.currency)
     const paid = roundTo(payments.reduce((n, p) => n + num(p.amount), 0), decimals)
     const total = num(inv.total)
+    const withholding = num(inv.withholding)
+    const due = netToPay(total, withholding, decimals)
     return {
       invoice: {
         id: inv.id,
         number: inv.number,
         storedStatus: inv.status,
-        status: deriveStatus({ status: inv.status, total, paid, dueDate: inv.dueDate }, data.today, decimals),
+        status: deriveStatus({ status: inv.status, total: due, paid, dueDate: inv.dueDate }, data.today, decimals),
         clientName: inv.clientName,
         clientAddress: inv.clientAddress,
         clientTaxId: inv.clientTaxId,
@@ -537,9 +618,12 @@ export const getPublicInvoice = createServerFn({ method: "GET" })
         taxTotal: num(inv.taxTotal),
         stamp: num(inv.stamp),
         total,
+        withholdingRate: num(inv.withholdingRate),
+        withholding,
+        netToPay: due,
         notes: inv.notes,
         paid,
-        balance: roundTo(total - paid, decimals),
+        balance: roundTo(due - paid, decimals),
       },
       items: items.map((i) => ({ id: i.id, description: i.description, quantity: num(i.quantity), unitPrice: num(i.unitPrice), taxRate: num(i.taxRate) })),
       issuer: s ? toSettings(s) : null,
@@ -576,6 +660,9 @@ export const getAccountingData = createServerFn({ method: "GET" })
         taxTotal: num(i.taxTotal),
         stamp: num(i.stamp),
         total: num(i.total),
+        withholding: num(i.withholding),
+        withholdingCertRef: i.withholdingCertRef,
+        withholdingCertDate: i.withholdingCertDate,
       })),
       lines: items.map((l) => ({ invoiceId: l.invoiceId, quantity: num(l.quantity), unitPrice: num(l.unitPrice), taxRate: num(l.taxRate) })),
       invoiceIdsByNumber: Object.fromEntries(invoices.map((i) => [i.id, i.number])),

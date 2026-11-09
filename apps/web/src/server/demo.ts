@@ -20,7 +20,7 @@ import {
   quoteItem,
   user,
 } from "@/db/schema"
-import { addDays, computeTotals } from "@/lib/invoice-math"
+import { addDays, computeTotals, withholdingAmount } from "@/lib/invoice-math"
 import { todayTunis } from "@/lib/subscription"
 import { STAGE_PROBABILITY, newId } from "./util"
 import type { DealStage } from "./util"
@@ -236,10 +236,14 @@ export async function seedDemo(orgId: string, ownerId: string) {
     [3, 3, 0, 30, "draft", [["Site vitrine auto-école", 1, 3200]], 0, 5],
   ]
   const contactEmail = (i: number) => contacts[i]!.email
+  // Retenue à la source faite par trois entreprises clientes : un certificat reçu, deux à réclamer.
+  const rsRate: Record<number, number> = { 0: 1, 1: 1, 3: 1.5 }
   for (const [n, [client, coi, issued, terms, status, lines, paid, di]] of invs.entries()) {
     const id = newId()
     const issueDate = addDays(today, -issued)
     const t = computeTotals(lines.map(([, q, p]) => ({ quantity: q, unitPrice: p, taxRate: 19 })), 1, 3)
+    const rate = rsRate[n] ?? 0
+    const withheld = withholdingAmount(t.subtotal, t.taxTotal, rate, 3)
     await db.insert(invoice).values({
       id,
       organizationId: orgId,
@@ -258,6 +262,10 @@ export async function seedDemo(orgId: string, ownerId: string) {
       taxTotal: String(t.taxTotal),
       stamp: String(t.stamp),
       total: String(t.total),
+      withholdingRate: String(rate),
+      withholding: String(withheld),
+      withholdingCertRef: n === 0 ? "TEJ-2026-004512" : null,
+      withholdingCertDate: n === 0 ? addDays(issueDate, 20) : null,
       shareToken: status === "sent" ? newId().replace(/-/g, "") : null,
       // La facture BioFarm a déjà reçu une relance automatique.
       reminderCount: n === 3 ? 1 : 0,
@@ -267,7 +275,7 @@ export async function seedDemo(orgId: string, ownerId: string) {
     await db.insert(invoiceItem).values(
       lines.map(([description, quantity, unitPrice], position) => ({ id: newId(), invoiceId: id, position, description, quantity: String(quantity), unitPrice: String(unitPrice), taxRate: "19" })),
     )
-    const amount = paid === "all" ? t.total : paid
+    const amount = paid === "all" ? Math.round((t.total - withheld) * 1000) / 1000 : paid
     if (amount > 0) {
       await db.insert(invoicePayment).values({ id: newId(), invoiceId: id, organizationId: orgId, amount: String(amount), paidAt: addDays(issueDate, paid === "all" ? 12 : 2), method: n % 2 ? "virement" : "cheque" })
     }

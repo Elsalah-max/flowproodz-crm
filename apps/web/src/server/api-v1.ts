@@ -6,7 +6,7 @@ import { activity, apiRequestLog, company, contact, contactNote, conversation, d
 import { API_RATE_LIMIT_PER_MINUTE } from "@/lib/api-spec"
 import { countryFromPhone, isCountryCode } from "@/lib/countries"
 import { subscriptionOf } from "@/lib/subscription"
-import { PAYMENT_METHODS, currencyDecimals, deriveStatus, roundTo } from "@/lib/invoice-math"
+import { PAYMENT_METHODS, currencyDecimals, deriveStatus, netToPay, roundTo } from "@/lib/invoice-math"
 import { ACTIVITY_TYPES } from "./activities"
 import { deliverInvoiceEmail, paidByInvoice, recordPayment } from "./billing-core"
 import { sha256 } from "./crypto"
@@ -452,7 +452,9 @@ type InvoiceRow = typeof invoice.$inferSelect
 const today = () => new Date().toISOString().slice(0, 10)
 function invoiceOut(r: InvoiceRow, paid: number) {
   const total = Number(r.total)
-  const status = deriveStatus({ status: r.status, total, paid, dueDate: r.dueDate }, today(), currencyDecimals(r.currency))
+  const withholding = Number(r.withholding)
+  const due = netToPay(total, withholding, currencyDecimals(r.currency))
+  const status = deriveStatus({ status: r.status, total: due, paid, dueDate: r.dueDate }, today(), currencyDecimals(r.currency))
   return {
     id: r.id,
     number: r.number,
@@ -464,8 +466,10 @@ function invoiceOut(r: InvoiceRow, paid: number) {
     dueDate: r.dueDate,
     currency: r.currency,
     total,
+    withholding,
+    netToPay: due,
     paid,
-    balance: status === "draft" || status === "void" ? 0 : roundTo(total - paid, currencyDecimals(r.currency)),
+    balance: status === "draft" || status === "void" ? 0 : roundTo(due - paid, currencyDecimals(r.currency)),
     emailedAt: iso(r.emailedAt),
   }
 }

@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { billingSettings, invoice, invoicePayment } from "@/db/schema"
-import { currencyDecimals, roundTo } from "@/lib/invoice-math"
+import { currencyDecimals, netToPay, roundTo } from "@/lib/invoice-math"
 import type { PaymentMethod } from "@/lib/invoice-math"
 import { publicBaseUrl, sendOrgMail } from "./mailer"
 import { newId } from "./util"
@@ -45,7 +45,7 @@ export async function deliverInvoiceEmail(orgId: string, data: InvoiceEmailInput
   const [settings] = await db.select().from(billingSettings).where(eq(billingSettings.organizationId, orgId)).limit(1)
   const paid = (await paidByInvoice(orgId, [inv.id])).get(inv.id) ?? 0
   const decimals = currencyDecimals(inv.currency)
-  const balance = roundTo(num(inv.total) - paid, decimals)
+  const balance = roundTo(netToPay(num(inv.total), num(inv.withholding), decimals) - paid, decimals)
   const overdue = balance > 0 && inv.dueDate < data.today
   const fr = data.lang === "fr"
   const issuer = settings?.legalName || "Flowproodz"
@@ -106,7 +106,7 @@ export async function recordPayment(orgId: string, data: PaymentInput) {
         .select({ paid: sql<string>`coalesce(sum(${invoicePayment.amount}), 0)` })
         .from(invoicePayment)
         .where(eq(invoicePayment.invoiceId, inv.id))
-      const balance = roundTo(num(inv.total) - Number(paid), decimals)
+      const balance = roundTo(netToPay(num(inv.total), num(inv.withholding), decimals) - Number(paid), decimals)
       const amount = roundTo(data.amount, decimals)
       if (amount > balance) throw new Error("Le paiement dépasse le solde restant à payer")
       await tx.insert(invoicePayment).values({
