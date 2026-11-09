@@ -300,7 +300,7 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
 
   // Inbox
   "inbox.title": "Inbox",
-  "inbox.subtitle": "Conversations with your contacts and team notes. Messages received through the API (WhatsApp, email, connected tools) arrive here; you can also log a conversation yourself.",
+  "inbox.subtitle": "Conversations with your contacts and team notes. Reply by email (sent from your address), by WhatsApp (the message opens ready to send) or as an internal note. Messages received through the contact form or the API arrive here.",
   "inbox.new": "New conversation",
   "inbox.filter.open": "Open",
   "inbox.filter.resolved": "Resolved",

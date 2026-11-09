@@ -1,7 +1,7 @@
 import { useEffect, useState  } from "react"
 import type {FormEvent} from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { CheckCheckIcon, PlusIcon, RotateCcwIcon, SendIcon } from "lucide-react"
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
+import { CheckCheckIcon, MailIcon, MessageCircleIcon, PlusIcon, RotateCcwIcon, SendIcon, StickyNoteIcon } from "lucide-react"
 import { z } from "zod"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -25,6 +25,8 @@ import {
   postMessage,
   updateConversation,
 } from "@/server/inbox"
+import type { REPLY_MODES } from "@/server/inbox"
+import { normalizePhone, whatsappUrl } from "@/lib/whatsapp"
 import { listContacts } from "@/server/contacts"
 import { listMembers } from "@/server/team"
 import { useI18n } from "@/i18n"
@@ -55,11 +57,25 @@ function InboxPage() {
   const [reply, setReply] = useState("")
   const { run, busy } = useAction()
   const conv = detail?.conversation
+  const person = detail?.contact ?? null
+  const waPhone = person?.phone ? normalizePhone(person.phone, detail?.currency ?? "TND") : null
+  const defaultMode = (): Mode => (conv?.channel === "WhatsApp" && waPhone ? "whatsapp" : conv?.channel === "E-mail" && person?.email ? "email" : "note")
+  const [mode, setMode] = useState<Mode>(defaultMode)
+  useEffect(() => setMode(defaultMode()), [conv?.id])
+
+  const emailBlocked = mode === "email" && (!detail?.emailReady || !person?.email)
+  const waBlocked = mode === "whatsapp" && !waPhone
 
   const send = async (e: FormEvent) => {
     e.preventDefault()
-    if (!conv || !reply.trim()) return
-    const ok = await run(() => postMessage({ data: { conversationId: conv.id, content: reply } }))
+    if (!conv || !reply.trim() || emailBlocked || waBlocked) return
+    // WhatsApp s'ouvre tout de suite (sinon le navigateur bloque la fenêtre), puis la réponse est consignée.
+    if (mode === "whatsapp" && waPhone) window.open(whatsappUrl(waPhone, reply), "_blank", "noopener")
+    const toastText = mode === "email" ? t("inbox.sentEmail", { to: person?.email ?? "" }) : mode === "whatsapp" ? t("inbox.sentWa") : t("inbox.noteAdded")
+    const ok = await run(
+      () => postMessage({ data: { conversationId: conv.id, content: reply, mode, sentTo: mode === "whatsapp" ? (waPhone ?? undefined) : undefined } }),
+      toastText,
+    )
     if (ok) setReply("")
   }
 
@@ -156,25 +172,77 @@ function InboxPage() {
               </header>
               <div className="flex-1 space-y-3 overflow-y-auto p-4">
                 {detail.messages.map((m) => (
-                  <div key={m.id} className="rounded-lg bg-muted/50 p-3 text-sm">
+                  <div
+                    key={m.id}
+                    data-testid="inbox-msg"
+                    className={`max-w-[85%] rounded-lg p-3 text-sm ${m.fromCustomer ? "mr-auto bg-muted/60" : m.delivery ? "ml-auto bg-primary/10" : "ml-auto border border-dashed bg-amber-50/60 dark:bg-amber-950/20"}`}
+                  >
                     <p className="mb-1 text-xs text-muted-foreground">
                       {m.authorName || "—"} · {formatDateTime(m.createdAt)}
                     </p>
                     <p className="whitespace-pre-wrap">{m.content}</p>
+                    {!m.fromCustomer && (
+                      <p className="mt-1 text-xs text-muted-foreground" data-testid="inbox-delivery">
+                        {m.delivery === "email" ? t("inbox.d.email", { to: m.sentTo ?? "" }) : m.delivery === "whatsapp" ? t("inbox.d.wa") : t("inbox.d.note")}
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
-              <form onSubmit={send} className="flex gap-2 border-t p-3">
-                <Textarea
-                  aria-label={t("inbox.message")}
-                  rows={2}
-                  value={reply}
-                  placeholder={t("inbox.messagePh")}
-                  onChange={(e) => setReply(e.target.value)}
-                />
-                <Button type="submit" disabled={busy || !reply.trim()} aria-label={t("inbox.send")}>
-                  <SendIcon /> {t("inbox.send")}
-                </Button>
+              <form onSubmit={send} className="grid gap-2 border-t p-3">
+                <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("inbox.mode")}>
+                  {(
+                    [
+                      ["email", MailIcon, t("inbox.mode.email")],
+                      ["whatsapp", MessageCircleIcon, t("inbox.mode.wa")],
+                      ["note", StickyNoteIcon, t("inbox.mode.note")],
+                    ] as const
+                  ).map(([value, Icon, label]) => (
+                    <Button
+                      key={value}
+                      type="button"
+                      size="sm"
+                      role="radio"
+                      aria-checked={mode === value}
+                      variant={mode === value ? "secondary" : "ghost"}
+                      onClick={() => setMode(value)}
+                    >
+                      <Icon /> {label}
+                    </Button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground" data-testid="inbox-mode-hint">
+                  {mode === "email" ? (
+                    !detail.emailReady ? (
+                      <>
+                        {t("inbox.h.noMail")}{" "}
+                        <Link to="/integrations" className="underline">
+                          {t("inbox.h.noMailLink")}
+                        </Link>
+                      </>
+                    ) : !person?.email ? (
+                      t(person ? "inbox.h.noContactEmail" : "inbox.h.noContact")
+                    ) : (
+                      t("inbox.h.email", { to: person.email })
+                    )
+                  ) : mode === "whatsapp" ? (
+                    waPhone ? t("inbox.h.wa") : t(person ? "inbox.h.noPhone" : "inbox.h.noContact")
+                  ) : (
+                    t("inbox.h.note")
+                  )}
+                </p>
+                <div className="flex gap-2">
+                  <Textarea
+                    aria-label={t("inbox.message")}
+                    rows={2}
+                    value={reply}
+                    placeholder={mode === "note" ? t("inbox.notePh") : t("inbox.messagePh")}
+                    onChange={(e) => setReply(e.target.value)}
+                  />
+                  <Button type="submit" disabled={busy || !reply.trim() || emailBlocked || waBlocked}>
+                    <SendIcon /> {mode === "email" ? t("inbox.send.email") : mode === "whatsapp" ? t("inbox.send.wa") : t("inbox.send.note")}
+                  </Button>
+                </div>
               </form>
             </section>
           ) : (
@@ -193,7 +261,9 @@ function InboxPage() {
   )
 }
 
-const BLANK_CONVERSATION = { subject: "", channel: "Interne", contactId: "", content: "" }
+type Mode = (typeof REPLY_MODES)[number]
+
+const BLANK_CONVERSATION = { subject: "", channel: "Interne", contactId: "", content: "", sendEmail: true }
 
 function NewConversationSheet({
   open,
@@ -223,10 +293,11 @@ function NewConversationSheet({
           channel: form.channel as (typeof CONVERSATION_CHANNELS)[number],
           contactId: form.contactId || null,
           content: form.content,
+          sendEmail: form.channel === "E-mail" && form.sendEmail,
         },
       })
       id = res.id
-    }, t("inbox.created"))
+    }, form.channel === "E-mail" && form.sendEmail ? t("inbox.createdSent") : t("inbox.created"))
     if (ok) {
       onOpenChange(false)
       onCreated(id)
@@ -265,6 +336,18 @@ function NewConversationSheet({
             <Field label={t("inbox.f.first")} htmlFor="i-content">
               <Textarea id="i-content" required rows={5} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} />
             </Field>
+            {form.channel === "E-mail" && (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  id="i-send"
+                  type="checkbox"
+                  className="mt-0.5 size-4 accent-primary"
+                  checked={form.sendEmail}
+                  onChange={(e) => setForm({ ...form, sendEmail: e.target.checked })}
+                />
+                <span>{t("inbox.f.sendEmail")}</span>
+              </label>
+            )}
           </div>
           <SheetFooter>
             <Button type="submit" disabled={busy}>

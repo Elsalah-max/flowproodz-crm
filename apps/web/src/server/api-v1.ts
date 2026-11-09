@@ -12,6 +12,7 @@ import { deliverInvoiceEmail, paidByInvoice, recordPayment } from "./billing-cor
 import { sha256 } from "./crypto"
 import { CONTACT_STATUSES, customFieldsSchema } from "./contacts"
 import { receiveMessage } from "./inbound"
+import { sendConversationEmail } from "./inbox-mail"
 import { DEAL_SOURCES, DEAL_STAGES, STAGE_PROBABILITY, likePattern, newId } from "./util"
 import { emitEvent } from "./webhooks"
 
@@ -550,15 +551,28 @@ const getConversationH: Handler = async (ctx, params) => {
   })
 }
 const replyH: Handler = async (ctx, params) => {
-  const d = await body(ctx, z.object({ text: z.string().trim().min(1, "Texte requis").max(5000), authorName: z.string().trim().max(100).optional() }))
-  const [c] = await db.select({ id: conversation.id }).from(conversation).where(and(eq(conversation.id, params.id!), eq(conversation.organizationId, ctx.orgId))).limit(1)
+  const d = await body(ctx, z.object({ text: z.string().trim().min(1, "Texte requis").max(5000), authorName: z.string().trim().max(100).optional(), sendEmail: z.boolean().optional() }))
+  const [c] = await db.select({ id: conversation.id, contactId: conversation.contactId, subject: conversation.subject }).from(conversation).where(and(eq(conversation.id, params.id!), eq(conversation.organizationId, ctx.orgId))).limit(1)
   if (!c) throw fail(404, "not_found", "Conversation introuvable.")
+  const authorName = d.authorName || ctx.keyName
+  let sentTo: string | null = null
+  if (d.sendEmail) {
+    const [ct] = c.contactId ? await db.select({ email: contact.email }).from(contact).where(eq(contact.id, c.contactId)).limit(1) : []
+    if (!ct?.email) throw fail(422, "no_email", "Le contact de cette conversation n'a pas d'adresse e-mail.")
+    const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, ctx.orgId)).limit(1)
+    try {
+      await sendConversationEmail(ctx.orgId, { to: ct.email, subject: c.subject, content: d.text, senderName: authorName, orgName: org?.name ?? "" })
+    } catch (e) {
+      throw fail(502, "email_failed", e instanceof Error ? e.message : "Envoi impossible.")
+    }
+    sentTo = ct.email
+  }
   const id = newId()
   await db.transaction(async (tx) => {
-    await tx.insert(message).values({ id, conversationId: c.id, content: d.text, authorId: null, authorName: d.authorName || ctx.keyName })
+    await tx.insert(message).values({ id, conversationId: c.id, content: d.text, authorId: null, authorName, delivery: sentTo ? "email" : null, sentTo })
     await tx.update(conversation).set({ updatedAt: new Date() }).where(eq(conversation.id, c.id))
   })
-  return json({ id }, 201)
+  return json({ id, sent: !!sentTo }, 201)
 }
 
 // ---------- notes et comptes rendus ----------

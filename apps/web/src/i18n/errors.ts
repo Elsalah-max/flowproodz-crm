@@ -21,6 +21,8 @@ const EXACT: Record<string, string> = {
   "Contact introuvable": "Contact not found",
   "Contact invalide": "Invalid contact",
   "Conversation introuvable": "Conversation not found",
+  "Choisissez un contact pour lui envoyer un e-mail.": "Choose a contact to email.",
+  "Ce contact n'a pas d'adresse e-mail : ajoutez-la sur sa fiche.": "This contact has no email address: add it on their record.",
   "Date de clôture invalide": "Invalid close date",
   "Dépense introuvable": "Expense not found",
   "E-mail ou mot de passe incorrect.": "Incorrect email or password.",

@@ -293,7 +293,7 @@ export const crmFr = {
   "co.noActivities": "Aucune activité.",
   // Inbox
   "inbox.title": "Inbox",
-  "inbox.subtitle": "Les échanges avec vos contacts et les notes d'équipe. Les messages reçus par l'API (WhatsApp, e-mail, outils connectés) arrivent ici ; vous pouvez aussi consigner un échange vous-même.",
+  "inbox.subtitle": "Les échanges avec vos contacts et les notes d'équipe. Répondez par e-mail (envoyé depuis votre adresse), par WhatsApp (le message s'ouvre prêt à envoyer) ou en note interne. Les messages reçus par le formulaire de contact ou l'API arrivent ici.",
   "inbox.new": "Nouvelle conversation",
   "inbox.filter.open": "Ouvertes",
   "inbox.filter.resolved": "Résolues",

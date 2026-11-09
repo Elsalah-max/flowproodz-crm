@@ -87,7 +87,7 @@ export const API_ENDPOINTS: Endpoint[] = [
   { method: "POST", path: "/contacts/{id}/notes", scope: "write", tag: "Contacts", summary: "Ajoute une note ou un compte rendu d'échange au contact.", body: { content: { type: "string", required: true }, authorName: { type: "string", description: "Nom affiché (par défaut : le nom de la clé)" } } },
   { method: "GET", path: "/conversations", scope: "read", tag: "Inbox", summary: "Liste des conversations de l'Inbox.", query: { status: { type: "string", enum: ["open", "resolved"] }, contactId: { type: "string" }, ...page } },
   { method: "GET", path: "/conversations/{id}", scope: "read", tag: "Inbox", summary: "Une conversation et ses messages." },
-  { method: "POST", path: "/conversations/{id}/messages", scope: "write", tag: "Inbox", summary: "Ajoute un message à une conversation (par exemple la réponse envoyée au client).", body: { text: { type: "string", required: true }, authorName: { type: "string", description: "Nom affiché (par défaut : le nom de la clé)" } } },
+  { method: "POST", path: "/conversations/{id}/messages", scope: "write", tag: "Inbox", summary: "Ajoute un message à une conversation. Avec sendEmail, la réponse est aussi envoyée au contact par e-mail, depuis l'adresse configurée dans Intégrations > E-mail.", body: { text: { type: "string", required: true }, authorName: { type: "string", description: "Nom affiché (par défaut : le nom de la clé)" }, sendEmail: { type: "boolean", description: "Envoie la réponse au contact par e-mail" } } },
 ]
 
 export const API_EVENTS = [

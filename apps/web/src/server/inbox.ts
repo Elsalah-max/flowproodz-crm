@@ -2,13 +2,16 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { contact, conversation, member, message, user } from "@/db/schema"
+import { contact, conversation, integrationEmail, member, message, user } from "@/db/schema"
+import { sendConversationEmail } from "./inbox-mail"
 import { authed } from "./session"
 import { newId } from "./util"
 
 export const CONVERSATION_STATUSES = ["open", "resolved"] as const
 export const CONVERSATION_PRIORITIES = ["low", "normal", "high"] as const
 export const CONVERSATION_CHANNELS = ["Interne", "Téléphone", "E-mail", "WhatsApp", "Autre"] as const
+/** Façons d'envoyer une réponse : par e-mail au contact, en ouvrant WhatsApp, ou en note interne. */
+export const REPLY_MODES = ["email", "whatsapp", "note"] as const
 
 const CONVERSATION_ID = sql.raw('"conversation"."id"')
 
@@ -74,12 +77,33 @@ export const getConversation = createServerFn({ method: "GET" })
       .where(and(eq(conversation.id, data.id), eq(conversation.organizationId, context.session.organizationId)))
       .limit(1)
     if (!conv) throw new Error("Conversation introuvable")
-    const messages = await db
-      .select({ id: message.id, content: message.content, authorName: message.authorName, createdAt: message.createdAt })
-      .from(message)
-      .where(eq(message.conversationId, conv.id))
-      .orderBy(asc(message.createdAt))
-    return { conversation: conv, messages }
+    const [messages, people, mail] = await Promise.all([
+      db
+        .select({
+          id: message.id,
+          content: message.content,
+          authorName: message.authorName,
+          fromCustomer: message.fromCustomer,
+          delivery: message.delivery,
+          sentTo: message.sentTo,
+          createdAt: message.createdAt,
+        })
+        .from(message)
+        .where(eq(message.conversationId, conv.id))
+        .orderBy(asc(message.createdAt)),
+      conv.contactId
+        ? db.select({ firstName: contact.firstName, lastName: contact.lastName, email: contact.email, phone: contact.phone }).from(contact).where(eq(contact.id, conv.contactId)).limit(1)
+        : Promise.resolve([]),
+      db.select({ id: integrationEmail.organizationId }).from(integrationEmail).where(eq(integrationEmail.organizationId, context.session.organizationId)).limit(1),
+    ])
+    const person = people[0]
+    return {
+      conversation: conv,
+      messages,
+      contact: person ? { name: `${person.firstName} ${person.lastName}`.trim(), email: person.email, phone: person.phone } : null,
+      emailReady: mail.length > 0,
+      currency: context.session.currency,
+    }
   })
 
 const createInput = z.object({
@@ -87,7 +111,22 @@ const createInput = z.object({
   channel: z.enum(CONVERSATION_CHANNELS).default("Interne"),
   contactId: z.string().nullish().transform((v) => v || null),
   content: z.string().trim().min(1, "Le message est requis").max(5000),
+  /** Envoie aussi ce premier message au contact par e-mail. */
+  sendEmail: z.boolean().optional(),
 })
+
+/** Adresse e-mail du contact d'une conversation, ou erreur claire si elle manque. */
+async function contactEmail(orgId: string, contactId: string | null) {
+  if (!contactId) throw new Error("Choisissez un contact pour lui envoyer un e-mail.")
+  const [c] = await db
+    .select({ email: contact.email })
+    .from(contact)
+    .where(and(eq(contact.id, contactId), eq(contact.organizationId, orgId)))
+    .limit(1)
+  const email = c?.email?.trim()
+  if (!email) throw new Error("Ce contact n'a pas d'adresse e-mail : ajoutez-la sur sa fiche.")
+  return email
+}
 
 export const createConversation = createServerFn({ method: "POST" })
   .middleware([authed])
@@ -102,6 +141,12 @@ export const createConversation = createServerFn({ method: "POST" })
         .limit(1)
       if (!c) throw new Error("Contact invalide")
     }
+    // L'e-mail part d'abord : s'il échoue, rien n'est enregistré et l'utilisateur peut corriger puis réessayer.
+    let sentTo: string | null = null
+    if (data.sendEmail) {
+      sentTo = await contactEmail(organizationId, data.contactId)
+      await sendConversationEmail(organizationId, { to: sentTo, subject: data.subject, content: data.content, senderName: name, orgName: context.session.organizationName })
+    }
     const id = newId()
     await db.transaction(async (tx) => {
       await tx.insert(conversation).values({
@@ -112,27 +157,41 @@ export const createConversation = createServerFn({ method: "POST" })
         subject: data.subject,
         assignedTo: userId,
       })
-      await tx.insert(message).values({ id: newId(), conversationId: id, content: data.content, authorId: userId, authorName: name })
+      await tx.insert(message).values({ id: newId(), conversationId: id, content: data.content, authorId: userId, authorName: name, delivery: sentTo ? "email" : null, sentTo })
     })
-    return { id }
+    return { id, sent: !!sentTo }
   })
 
 export const postMessage = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(z.object({ conversationId: z.string().min(1), content: z.string().trim().min(1, "Le message est vide").max(5000) }))
+  .validator(
+    z.object({
+      conversationId: z.string().min(1),
+      content: z.string().trim().min(1, "Le message est vide").max(5000),
+      mode: z.enum(REPLY_MODES).default("note"),
+      /** Numéro ouvert dans WhatsApp (mode whatsapp). */
+      sentTo: z.string().trim().max(40).optional(),
+    }),
+  )
   .handler(async ({ data, context }) => {
     const { organizationId, userId, name } = context.session
     const [conv] = await db
-      .select({ id: conversation.id })
+      .select({ id: conversation.id, contactId: conversation.contactId, subject: conversation.subject })
       .from(conversation)
       .where(and(eq(conversation.id, data.conversationId), eq(conversation.organizationId, organizationId)))
       .limit(1)
     if (!conv) throw new Error("Conversation introuvable")
+    let sentTo: string | null = null
+    if (data.mode === "email") {
+      sentTo = await contactEmail(organizationId, conv.contactId)
+      await sendConversationEmail(organizationId, { to: sentTo, subject: conv.subject, content: data.content, senderName: name, orgName: context.session.organizationName })
+    } else if (data.mode === "whatsapp") sentTo = data.sentTo || null
+    const delivery = data.mode === "note" ? null : data.mode
     await db.transaction(async (tx) => {
-      await tx.insert(message).values({ id: newId(), conversationId: conv.id, content: data.content, authorId: userId, authorName: name })
+      await tx.insert(message).values({ id: newId(), conversationId: conv.id, content: data.content, authorId: userId, authorName: name, delivery, sentTo })
       await tx.update(conversation).set({ updatedAt: new Date(), status: "open" }).where(eq(conversation.id, conv.id))
     })
-    return { ok: true }
+    return { ok: true, delivery }
   })
 
 const updateInput = z.object({

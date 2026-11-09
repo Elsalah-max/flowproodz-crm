@@ -208,6 +208,10 @@ export const message = pgTable("message", {
   authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
   authorName: text("author_name").notNull().default(""),
   fromCustomer: boolean("from_customer").notNull().default(false),
+  /** Comment la réponse est partie : "email" (envoyé), "whatsapp" (ouvert dans WhatsApp), null = note interne. */
+  delivery: text("delivery"),
+  /** Adresse e-mail ou numéro auquel la réponse a été envoyée. */
+  sentTo: text("sent_to"),
   createdAt: createdAt(),
 })
 
