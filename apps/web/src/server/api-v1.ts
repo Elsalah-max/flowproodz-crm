@@ -15,6 +15,7 @@ import { receiveMessage } from "./inbound"
 import { sendConversationEmail } from "./inbox-mail"
 import { DEAL_SOURCES, DEAL_STAGES, STAGE_PROBABILITY, likePattern, newId } from "./util"
 import { emitEvent } from "./webhooks"
+import { onDealWon, onNewLead } from "./automations-core"
 
 // ---------- outils ----------
 class ApiError extends Error {
@@ -177,10 +178,11 @@ const getContactH: Handler = async (ctx, params) => {
   return json(contactOut(c))
 }
 
-async function insertContact(orgId: string, d: z.infer<typeof contactCreate>, defaultSource: string) {
+async function insertContact(orgId: string, d: z.infer<typeof contactCreate>, defaultSource: string, origin: "api" | "import") {
   const id = newId()
-  await db.insert(contact).values({ id, organizationId: orgId, ...d, country: d.country ?? countryFromPhone(d.phone), source: d.source ?? defaultSource })
+  await db.insert(contact).values({ id, organizationId: orgId, ...d, country: d.country ?? countryFromPhone(d.phone), source: d.source ?? defaultSource, origin })
   emitEvent(orgId, "contact.created", { id, firstName: d.firstName, lastName: d.lastName, email: d.email })
+  if (origin === "api" && d.status === "prospect") await onNewLead(orgId, id, origin)
   return id
 }
 
@@ -189,7 +191,7 @@ const createContact: Handler = async (ctx) => {
   await assertCompany(ctx.orgId, d.companyId)
   const dup = await findDuplicate(ctx.orgId, d.email, d.phone)
   if (dup) throw fail(409, "duplicate", "Un contact avec cet e-mail ou ce téléphone existe déjà.", { existingId: dup })
-  const id = await insertContact(ctx.orgId, d, "API")
+  const id = await insertContact(ctx.orgId, d, "API", "api")
   const [c] = await db.select().from(contact).where(eq(contact.id, id)).limit(1)
   return json(contactOut(c!), 201)
 }
@@ -220,7 +222,7 @@ const bulkContacts: Handler = async (ctx) => {
         continue
       }
       if (key) seen.add(key)
-      created.push(await insertContact(ctx.orgId, d, "API"))
+      created.push(await insertContact(ctx.orgId, d, "API", "import"))
     } catch (e) {
       errors.push({ index, message: e instanceof Error ? e.message : "Erreur" })
     }
@@ -345,7 +347,10 @@ const createDeal: Handler = async (ctx) => {
   await assertCompany(ctx.orgId, d.companyId)
   const id = newId()
   await db.insert(deal).values({ id, organizationId: ctx.orgId, ...d, amount: String(d.amount), probability: STAGE_PROBABILITY[d.stage] })
-  if (d.stage === "Gagnée") emitEvent(ctx.orgId, "deal.won", { id })
+  if (d.stage === "Gagnée") {
+    emitEvent(ctx.orgId, "deal.won", { id })
+    await onDealWon(ctx.orgId, id)
+  }
   const [row] = await db.select().from(deal).where(eq(deal.id, id)).limit(1)
   return json(dealOut(row!), 201)
 }
@@ -359,7 +364,10 @@ const patchDeal: Handler = async (ctx, params) => {
   const set: Partial<typeof deal.$inferInsert> = { ...d, amount: d.amount !== undefined ? String(d.amount) : undefined, updatedAt: new Date() }
   if (d.stage) set.probability = STAGE_PROBABILITY[d.stage]
   const [row] = await db.update(deal).set(set).where(and(eq(deal.id, params.id!), eq(deal.organizationId, ctx.orgId))).returning()
-  if (d.stage === "Gagnée" && before.stage !== "Gagnée") emitEvent(ctx.orgId, "deal.won", { id: params.id })
+  if (d.stage === "Gagnée" && before.stage !== "Gagnée") {
+    emitEvent(ctx.orgId, "deal.won", { id: params.id })
+    await onDealWon(ctx.orgId, params.id!)
+  }
   return json(dealOut(row!))
 }
 const archiveDeal: Handler = async (ctx, params) => {

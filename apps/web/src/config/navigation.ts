@@ -17,6 +17,7 @@ import {
   Users,
   UsersRound,
   Wallet,
+  Zap,
 } from "lucide-react"
 
 export const navigation = [
@@ -42,6 +43,7 @@ export const navigation = [
     items: [
       { title: "nav.activities", url: "/activities", icon: Activity },
       { title: "nav.calendar", url: "/calendar", icon: CalendarDays },
+      { title: "nav.automations", url: "/automations", icon: Zap },
     ],
   },
   {

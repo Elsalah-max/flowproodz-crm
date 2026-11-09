@@ -8,6 +8,7 @@ import { decryptSecret } from "./crypto"
 import { graph } from "./meta-oauth"
 import { newId } from "./util"
 import { emitEvent } from "./webhooks"
+import { onNewLead } from "./automations-core"
 
 type FieldData = { name: string; values?: string[] }
 type Lead = { id: string; created_time?: string; field_data?: FieldData[]; ad_name?: string; campaign_name?: string; platform?: string }
@@ -63,8 +64,9 @@ export async function syncMetaLeads(orgId: string) {
         existing++
       } else {
         contactId = newId()
-        await db.insert(contact).values({ id: contactId, organizationId: orgId, firstName, lastName, email, phone, country: countryFromPhone(phone), status: "prospect", source, campaign, customFields: Object.keys(custom).length ? custom : null })
+        await db.insert(contact).values({ id: contactId, organizationId: orgId, firstName, lastName, email, phone, country: countryFromPhone(phone), status: "prospect", source, campaign, origin: "meta", customFields: Object.keys(custom).length ? custom : null })
         emitEvent(orgId, "contact.created", { id: contactId, firstName, lastName, email, source, campaign })
+        await onNewLead(orgId, contactId, "meta")
         imported++
       }
       await db.insert(metaLead).values({ organizationId: orgId, leadId: lead.id, contactId }).onConflictDoNothing()

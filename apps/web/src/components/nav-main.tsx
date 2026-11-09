@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useRef } from "react"
 import type { LucideIcon } from "lucide-react"
 import { ChevronRight } from "lucide-react"
 import { Link, useLocation } from "@tanstack/react-router"
@@ -21,6 +22,7 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  useSidebar,
 } from "@workspace/ui/components/sidebar"
 
 type NavSubItem = {
@@ -90,6 +92,16 @@ export function NavMain({
   const t = useT()
   const location = useLocation()
   const pathname = location.pathname
+  const { setOpenMobile } = useSidebar()
+
+  // Sur téléphone, le menu se referme dès qu'une autre page est choisie
+  // (pas à son ouverture : son contenu n'est affiché qu'à ce moment-là).
+  const lastPath = useRef(pathname)
+  useEffect(() => {
+    if (lastPath.current === pathname) return
+    lastPath.current = pathname
+    setOpenMobile(false)
+  }, [pathname, setOpenMobile])
 
   const isExactUrlActive = (url: string) => pathname === url
 

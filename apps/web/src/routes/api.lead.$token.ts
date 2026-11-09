@@ -35,6 +35,7 @@ export const Route = createFileRoute("/api/lead/$token")({
           import("@/server/webhooks"),
           import("@/lib/marketing"),
         ])
+        const { onNewLead } = await import("@/server/automations-core")
         const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local"
         if (limited(`${params.token}:${ip}`)) return json({ error: "Trop de demandes" }, 429)
 
@@ -85,8 +86,10 @@ export const Route = createFileRoute("/api/lead/$token")({
           status: "prospect",
           source,
           campaign,
+          origin: "form",
         })
         emitEvent(form.organizationId, "contact.created", { id, firstName, lastName, email: email || null, source, campaign })
+        await onNewLead(form.organizationId, id, "form")
         return json({ ok: true }, 201)
       },
     },

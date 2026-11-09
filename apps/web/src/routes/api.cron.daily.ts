@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router"
 
 // Appelée chaque matin par Vercel Cron (en-tête « Authorization: Bearer CRON_SECRET »), ou par le cron du serveur :
 // rappels d'abonnement, import des prospects Facebook / Instagram, résumé du matin, relance des factures en retard
-// et effacement des démos de plus de 24 h.
-const TASKS = ["subscriptions", "digest", "reminders", "demo"] as const
+// relance des prospects sans réponse (automatisations) et effacement des démos de plus de 24 h.
+const TASKS = ["subscriptions", "digest", "reminders", "followups", "demo"] as const
 
 export const Route = createFileRoute("/api/cron/daily")({
   server: {
@@ -12,11 +12,12 @@ export const Route = createFileRoute("/api/cron/daily")({
         const secret = process.env.CRON_SECRET
         if (!secret) return Response.json({ error: "CRON_SECRET non configuré" }, { status: 503 })
         if (request.headers.get("authorization") !== `Bearer ${secret}`) return Response.json({ error: "unauthorized" }, { status: 401 })
-        const [{ runSubscriptionReminders }, { syncAllMetaLeads }, { runDailyDigest }, { runInvoiceReminders }, { cleanupDemos }] = await Promise.all([
+        const [{ runSubscriptionReminders }, { syncAllMetaLeads }, { runDailyDigest }, { runInvoiceReminders }, { runLeadFollowups }, { cleanupDemos }] = await Promise.all([
           import("@/server/subscription-cron"),
           import("@/server/meta-leads"),
           import("@/server/digest-cron"),
           import("@/server/invoice-reminder-cron"),
+          import("@/server/automations-core"),
           import("@/server/demo"),
         ])
         const url = new URL(request.url)
@@ -30,8 +31,9 @@ export const Route = createFileRoute("/api/cron/daily")({
         const metaLeads = only ? [] : await syncAllMetaLeads()
         const digest = run("digest") ? await runDailyDigest(day) : null
         const invoiceReminders = run("reminders") ? await runInvoiceReminders(day) : null
+        const leadFollowups = run("followups") ? await runLeadFollowups(day) : null
         const demos = run("demo") ? await cleanupDemos() : null
-        return Response.json({ ...(subscriptions ?? {}), metaLeads, digest, invoiceReminders, demos })
+        return Response.json({ ...(subscriptions ?? {}), metaLeads, digest, invoiceReminders, leadFollowups, demos })
       },
     },
   },

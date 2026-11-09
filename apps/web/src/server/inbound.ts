@@ -3,6 +3,7 @@ import { db } from "@/db"
 import { contact, conversation, message } from "@/db/schema"
 import { newId } from "./util"
 import { emitEvent } from "./webhooks"
+import { onMessageReceived } from "./automations-core"
 
 const CHANNELS = ["E-mail", "WhatsApp", "Téléphone", "Autre"]
 
@@ -39,7 +40,7 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
     const firstName = parts[0].slice(0, 100)
     const lastName = parts.slice(1).join(" ").slice(0, 100)
     const id = newId()
-    await db.insert(contact).values({ id, organizationId: orgId, firstName, lastName, email, phone, status: "prospect", source: channel === "Autre" ? "API" : channel })
+    await db.insert(contact).values({ id, organizationId: orgId, firstName, lastName, email, phone, status: "prospect", source: channel === "Autre" ? "API" : channel, origin: "message" })
     emitEvent(orgId, "contact.created", { id, firstName, lastName, email })
     c = { id, firstName, lastName }
     created = true
@@ -58,6 +59,8 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
     else await tx.insert(conversation).values({ id: convId, organizationId: orgId, contactId: c.id, channel, subject: (input.subject?.trim() || `${channel} — ${author}`).slice(0, 200) })
     await tx.insert(message).values({ id: newId(), conversationId: convId, content: input.text, authorId: null, authorName: author, fromCustomer: true })
   })
+
+  await onMessageReceived(orgId, convId, c.id, channel)
 
   // Un agent (Oryxos…) abonné à cet événement peut répondre aussitôt dans la conversation.
   emitEvent(orgId, "message.received", { conversationId: convId, contactId: c.id, contactName: author, channel, text: input.text, email, phone, contactCreated: created })

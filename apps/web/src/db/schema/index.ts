@@ -131,6 +131,8 @@ export const contact = pgTable("contact", {
   status: text("status").notNull().default("prospect"),
   tags: text("tags"),
   source: text("source"),
+  /** D'où vient le contact : form, meta, api, message, manual, import (vide = avant les automatisations). */
+  origin: text("origin"),
   campaign: text("campaign"),
   website: text("website"),
   linkedin: text("linkedin"),
@@ -483,5 +485,40 @@ export const subscriptionPayment = pgTable("subscription_payment", {
   invoiceId: text("invoice_id").references(() => invoice.id, { onDelete: "set null" }),
   invoiceNumber: text("invoice_number"),
   emailedAt: timestamp("emailed_at"),
+  createdAt: createdAt(),
+})
+
+/** Automatisations e-mail d'un espace (une ligne par type, absente = désactivée). */
+export const automation = pgTable(
+  "automation",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    enabled: boolean("enabled").notNull().default(false),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    delayDays: integer("delay_days").notNull().default(3),
+    includeManual: boolean("include_manual").notNull().default(false),
+    enabledAt: timestamp("enabled_at"),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.kind] })],
+)
+
+/** Historique des envois automatiques (un seul envoi par déclencheur grâce à l'index unique org/kind/ref). */
+export const automationLog = pgTable("automation_log", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  ref: text("ref").notNull(),
+  contactId: text("contact_id").references(() => contact.id, { onDelete: "set null" }),
+  sentTo: text("sent_to"),
+  subject: text("subject"),
+  status: text("status").notNull().default("pending"),
+  error: text("error"),
   createdAt: createdAt(),
 })

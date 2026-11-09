@@ -302,7 +302,7 @@ export const importContactsCsv = createServerFn({ method: "POST" })
         continue
       }
       if (email) existing.add(email)
-      toInsert.push({ id: newId(), organizationId: orgId, firstName: firstName.slice(0, 100), lastName: lastName.slice(0, 100), email: email || null, phone: get(iPhone).slice(0, 40) || null, status: "prospect" })
+      toInsert.push({ id: newId(), organizationId: orgId, firstName: firstName.slice(0, 100), lastName: lastName.slice(0, 100), email: email || null, phone: get(iPhone).slice(0, 40) || null, status: "prospect", origin: "import" })
     }
     for (let i = 0; i < toInsert.length; i += 500) await db.insert(contact).values(toInsert.slice(i, i + 500))
     for (const c of toInsert.slice(0, 20)) emitEvent(orgId, "contact.created", { id: c.id, firstName: c.firstName, lastName: c.lastName, email: c.email })

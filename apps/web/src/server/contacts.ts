@@ -5,6 +5,7 @@ import { db } from "@/db"
 import { activity, company, contact, contactNote, conversation, deal } from "@/db/schema"
 import { authed } from "./session"
 import { emitEvent } from "./webhooks"
+import { onNewLead } from "./automations-core"
 import { normalizeUrl } from "@/lib/marketing"
 import { countryFromPhone, isCountryCode } from "@/lib/countries"
 import { idInput, likePattern, newId, optText } from "./util"
@@ -185,8 +186,9 @@ export const saveContact = createServerFn({ method: "POST" })
       return { id: data.id }
     }
     const id = newId()
-    await db.insert(contact).values({ id, organizationId: orgId, ...values })
+    await db.insert(contact).values({ id, organizationId: orgId, ...values, origin: "manual" })
     emitEvent(orgId, "contact.created", { id, firstName: data.firstName, lastName: data.lastName, email: data.email })
+    if (values.status === "prospect") await onNewLead(orgId, id, "manual")
     return { id }
   })
 

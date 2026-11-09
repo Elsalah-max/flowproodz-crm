@@ -19,6 +19,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SuspenduRouteImport } from './routes/suspendu'
 import { Route as AppActivitiesRouteImport } from './routes/_app.activities'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
+import { Route as AppAutomationsRouteImport } from './routes/_app.automations'
 import { Route as AppCalendarRouteImport } from './routes/_app.calendar'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppInboxRouteImport } from './routes/_app.inbox'
@@ -101,6 +102,11 @@ const AppActivitiesRoute = AppActivitiesRouteImport.update({
 const AppAdminRoute = AppAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAutomationsRoute = AppAutomationsRouteImport.update({
+  id: '/automations',
+  path: '/automations',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCalendarRoute = AppCalendarRouteImport.update({
@@ -288,6 +294,7 @@ export interface FileRoutesByFullPath {
   '/suspendu': typeof SuspenduRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
+  '/automations': typeof AppAutomationsRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
   '/inbox': typeof AppInboxRoute
@@ -333,6 +340,7 @@ export interface FileRoutesByTo {
   '/suspendu': typeof SuspenduRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
+  '/automations': typeof AppAutomationsRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
   '/inbox': typeof AppInboxRoute
@@ -380,6 +388,7 @@ export interface FileRoutesById {
   '/suspendu': typeof SuspenduRoute
   '/_app/activities': typeof AppActivitiesRoute
   '/_app/admin': typeof AppAdminRoute
+  '/_app/automations': typeof AppAutomationsRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/inbox': typeof AppInboxRoute
@@ -427,6 +436,7 @@ export interface FileRouteTypes {
     | '/suspendu'
     | '/activities'
     | '/admin'
+    | '/automations'
     | '/calendar'
     | '/dashboard'
     | '/inbox'
@@ -472,6 +482,7 @@ export interface FileRouteTypes {
     | '/suspendu'
     | '/activities'
     | '/admin'
+    | '/automations'
     | '/calendar'
     | '/dashboard'
     | '/inbox'
@@ -518,6 +529,7 @@ export interface FileRouteTypes {
     | '/suspendu'
     | '/_app/activities'
     | '/_app/admin'
+    | '/_app/automations'
     | '/_app/calendar'
     | '/_app/dashboard'
     | '/_app/inbox'
@@ -648,6 +660,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AppAdminRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/automations': {
+      id: '/_app/automations'
+      path: '/automations'
+      fullPath: '/automations'
+      preLoaderRoute: typeof AppAutomationsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/calendar': {
@@ -894,6 +913,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppActivitiesRoute: typeof AppActivitiesRoute
   AppAdminRoute: typeof AppAdminRoute
+  AppAutomationsRoute: typeof AppAutomationsRoute
   AppCalendarRoute: typeof AppCalendarRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppInboxRoute: typeof AppInboxRoute
@@ -920,6 +940,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppActivitiesRoute: AppActivitiesRoute,
   AppAdminRoute: AppAdminRoute,
+  AppAutomationsRoute: AppAutomationsRoute,
   AppCalendarRoute: AppCalendarRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppInboxRoute: AppInboxRoute,
