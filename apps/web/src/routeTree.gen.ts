@@ -54,11 +54,15 @@ import { Route as AppBillingEditInvoiceIdRouteImport } from './routes/_app.billi
 import { Route as AppBillingQuotesIndexRouteImport } from './routes/_app.billing.quotes.index'
 import { Route as AppBillingQuotesQuoteIdRouteImport } from './routes/_app.billing.quotes.$quoteId'
 import { Route as AppBillingQuotesNewRouteImport } from './routes/_app.billing.quotes.new'
+import { Route as AppBillingRecurringIndexRouteImport } from './routes/_app.billing.recurring.index'
+import { Route as AppBillingRecurringRecurrenceIdRouteImport } from './routes/_app.billing.recurring.$recurrenceId'
+import { Route as AppBillingRecurringNewRouteImport } from './routes/_app.billing.recurring.new'
 import { Route as ApiIntegrationsGmailCallbackRouteImport } from './routes/api.integrations.gmail.callback'
 import { Route as ApiIntegrationsGmailStartRouteImport } from './routes/api.integrations.gmail.start'
 import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api.integrations.meta.callback'
 import { Route as ApiIntegrationsMetaStartRouteImport } from './routes/api.integrations.meta.start'
 import { Route as AppBillingQuotesEditQuoteIdRouteImport } from './routes/_app.billing.quotes.edit.$quoteId'
+import { Route as AppBillingRecurringEditRecurrenceIdRouteImport } from './routes/_app.billing.recurring.edit.$recurrenceId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -284,6 +288,23 @@ const AppBillingQuotesNewRoute = AppBillingQuotesNewRouteImport.update({
   path: '/billing/quotes/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBillingRecurringIndexRoute =
+  AppBillingRecurringIndexRouteImport.update({
+    id: '/billing/recurring/',
+    path: '/billing/recurring/',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppBillingRecurringRecurrenceIdRoute =
+  AppBillingRecurringRecurrenceIdRouteImport.update({
+    id: '/billing/recurring/$recurrenceId',
+    path: '/billing/recurring/$recurrenceId',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppBillingRecurringNewRoute = AppBillingRecurringNewRouteImport.update({
+  id: '/billing/recurring/new',
+  path: '/billing/recurring/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiIntegrationsGmailCallbackRoute =
   ApiIntegrationsGmailCallbackRouteImport.update({
     id: '/api/integrations/gmail/callback',
@@ -312,6 +333,12 @@ const AppBillingQuotesEditQuoteIdRoute =
   AppBillingQuotesEditQuoteIdRouteImport.update({
     id: '/billing/quotes/edit/$quoteId',
     path: '/billing/quotes/edit/$quoteId',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppBillingRecurringEditRecurrenceIdRoute =
+  AppBillingRecurringEditRecurrenceIdRouteImport.update({
+    id: '/billing/recurring/edit/$recurrenceId',
+    path: '/billing/recurring/edit/$recurrenceId',
     getParentRoute: () => AppRoute,
   } as any)
 
@@ -359,12 +386,16 @@ export interface FileRoutesByFullPath {
   '/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
   '/billing/quotes/$quoteId': typeof AppBillingQuotesQuoteIdRoute
   '/billing/quotes/new': typeof AppBillingQuotesNewRoute
+  '/billing/recurring/$recurrenceId': typeof AppBillingRecurringRecurrenceIdRoute
+  '/billing/recurring/new': typeof AppBillingRecurringNewRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/billing/quotes/': typeof AppBillingQuotesIndexRoute
+  '/billing/recurring/': typeof AppBillingRecurringIndexRoute
   '/billing/quotes/edit/$quoteId': typeof AppBillingQuotesEditQuoteIdRoute
+  '/billing/recurring/edit/$recurrenceId': typeof AppBillingRecurringEditRecurrenceIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -410,12 +441,16 @@ export interface FileRoutesByTo {
   '/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
   '/billing/quotes/$quoteId': typeof AppBillingQuotesQuoteIdRoute
   '/billing/quotes/new': typeof AppBillingQuotesNewRoute
+  '/billing/recurring/$recurrenceId': typeof AppBillingRecurringRecurrenceIdRoute
+  '/billing/recurring/new': typeof AppBillingRecurringNewRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/billing/quotes': typeof AppBillingQuotesIndexRoute
+  '/billing/recurring': typeof AppBillingRecurringIndexRoute
   '/billing/quotes/edit/$quoteId': typeof AppBillingQuotesEditQuoteIdRoute
+  '/billing/recurring/edit/$recurrenceId': typeof AppBillingRecurringEditRecurrenceIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -463,12 +498,16 @@ export interface FileRoutesById {
   '/_app/billing/edit/$invoiceId': typeof AppBillingEditInvoiceIdRoute
   '/_app/billing/quotes/$quoteId': typeof AppBillingQuotesQuoteIdRoute
   '/_app/billing/quotes/new': typeof AppBillingQuotesNewRoute
+  '/_app/billing/recurring/$recurrenceId': typeof AppBillingRecurringRecurrenceIdRoute
+  '/_app/billing/recurring/new': typeof AppBillingRecurringNewRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/_app/billing/quotes/': typeof AppBillingQuotesIndexRoute
+  '/_app/billing/recurring/': typeof AppBillingRecurringIndexRoute
   '/_app/billing/quotes/edit/$quoteId': typeof AppBillingQuotesEditQuoteIdRoute
+  '/_app/billing/recurring/edit/$recurrenceId': typeof AppBillingRecurringEditRecurrenceIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -516,12 +555,16 @@ export interface FileRouteTypes {
     | '/billing/edit/$invoiceId'
     | '/billing/quotes/$quoteId'
     | '/billing/quotes/new'
+    | '/billing/recurring/$recurrenceId'
+    | '/billing/recurring/new'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/billing/quotes/'
+    | '/billing/recurring/'
     | '/billing/quotes/edit/$quoteId'
+    | '/billing/recurring/edit/$recurrenceId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -567,12 +610,16 @@ export interface FileRouteTypes {
     | '/billing/edit/$invoiceId'
     | '/billing/quotes/$quoteId'
     | '/billing/quotes/new'
+    | '/billing/recurring/$recurrenceId'
+    | '/billing/recurring/new'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/billing/quotes'
+    | '/billing/recurring'
     | '/billing/quotes/edit/$quoteId'
+    | '/billing/recurring/edit/$recurrenceId'
   id:
     | '__root__'
     | '/'
@@ -619,12 +666,16 @@ export interface FileRouteTypes {
     | '/_app/billing/edit/$invoiceId'
     | '/_app/billing/quotes/$quoteId'
     | '/_app/billing/quotes/new'
+    | '/_app/billing/recurring/$recurrenceId'
+    | '/_app/billing/recurring/new'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/_app/billing/quotes/'
+    | '/_app/billing/recurring/'
     | '/_app/billing/quotes/edit/$quoteId'
+    | '/_app/billing/recurring/edit/$recurrenceId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -969,6 +1020,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingQuotesNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/billing/recurring/': {
+      id: '/_app/billing/recurring/'
+      path: '/billing/recurring'
+      fullPath: '/billing/recurring/'
+      preLoaderRoute: typeof AppBillingRecurringIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing/recurring/$recurrenceId': {
+      id: '/_app/billing/recurring/$recurrenceId'
+      path: '/billing/recurring/$recurrenceId'
+      fullPath: '/billing/recurring/$recurrenceId'
+      preLoaderRoute: typeof AppBillingRecurringRecurrenceIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/billing/recurring/new': {
+      id: '/_app/billing/recurring/new'
+      path: '/billing/recurring/new'
+      fullPath: '/billing/recurring/new'
+      preLoaderRoute: typeof AppBillingRecurringNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/integrations/gmail/callback': {
       id: '/api/integrations/gmail/callback'
       path: '/api/integrations/gmail/callback'
@@ -1004,6 +1076,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingQuotesEditQuoteIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/billing/recurring/edit/$recurrenceId': {
+      id: '/_app/billing/recurring/edit/$recurrenceId'
+      path: '/billing/recurring/edit/$recurrenceId'
+      fullPath: '/billing/recurring/edit/$recurrenceId'
+      preLoaderRoute: typeof AppBillingRecurringEditRecurrenceIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -1034,8 +1113,12 @@ interface AppRouteChildren {
   AppBillingEditInvoiceIdRoute: typeof AppBillingEditInvoiceIdRoute
   AppBillingQuotesQuoteIdRoute: typeof AppBillingQuotesQuoteIdRoute
   AppBillingQuotesNewRoute: typeof AppBillingQuotesNewRoute
+  AppBillingRecurringRecurrenceIdRoute: typeof AppBillingRecurringRecurrenceIdRoute
+  AppBillingRecurringNewRoute: typeof AppBillingRecurringNewRoute
   AppBillingQuotesIndexRoute: typeof AppBillingQuotesIndexRoute
+  AppBillingRecurringIndexRoute: typeof AppBillingRecurringIndexRoute
   AppBillingQuotesEditQuoteIdRoute: typeof AppBillingQuotesEditQuoteIdRoute
+  AppBillingRecurringEditRecurrenceIdRoute: typeof AppBillingRecurringEditRecurrenceIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -1065,8 +1148,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppBillingEditInvoiceIdRoute: AppBillingEditInvoiceIdRoute,
   AppBillingQuotesQuoteIdRoute: AppBillingQuotesQuoteIdRoute,
   AppBillingQuotesNewRoute: AppBillingQuotesNewRoute,
+  AppBillingRecurringRecurrenceIdRoute: AppBillingRecurringRecurrenceIdRoute,
+  AppBillingRecurringNewRoute: AppBillingRecurringNewRoute,
   AppBillingQuotesIndexRoute: AppBillingQuotesIndexRoute,
+  AppBillingRecurringIndexRoute: AppBillingRecurringIndexRoute,
   AppBillingQuotesEditQuoteIdRoute: AppBillingQuotesEditQuoteIdRoute,
+  AppBillingRecurringEditRecurrenceIdRoute:
+    AppBillingRecurringEditRecurrenceIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

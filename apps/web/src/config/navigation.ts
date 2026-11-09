@@ -2,6 +2,7 @@ import {
   Activity,
   FileText,
   FileSignature,
+  Repeat,
   Landmark,
   Plug,
   ReceiptText,
@@ -52,6 +53,7 @@ export const navigation = [
     items: [
       { title: "nav.quotes", url: "/billing/quotes", icon: FileSignature },
       { title: "nav.invoices", url: "/billing", icon: FileText },
+      { title: "nav.recurring", url: "/billing/recurring", icon: Repeat },
       { title: "nav.revenue", url: "/billing/revenue", icon: Landmark },
       { title: "nav.expenses", url: "/billing/expenses", icon: Wallet, ownerOnly: true },
       { title: "nav.results", url: "/billing/results", icon: TrendingUp, ownerOnly: true },

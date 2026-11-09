@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/db"
-import { billingSettings, invoice, invoicePayment } from "@/db/schema"
+import { billingSettings, invoice, invoicePayment, organization } from "@/db/schema"
 import { currencyDecimals, netToPay, roundTo } from "@/lib/invoice-math"
 import type { PaymentMethod } from "@/lib/invoice-math"
 import { publicBaseUrl, sendOrgMail } from "./mailer"
@@ -48,7 +48,9 @@ export async function deliverInvoiceEmail(orgId: string, data: InvoiceEmailInput
   const balance = roundTo(netToPay(num(inv.total), num(inv.withholding), decimals) - paid, decimals)
   const overdue = balance > 0 && inv.dueDate < data.today
   const fr = data.lang === "fr"
-  const issuer = settings?.legalName || "Flowproodz"
+  // Nom affiché au client : raison sociale, sinon le nom de l'espace (jamais « Flowproodz »).
+  const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1)
+  const issuer = settings?.legalName || org?.name || "—"
   const amount = new Intl.NumberFormat(fr ? "fr-FR" : "en-GB", { style: "currency", currency: inv.currency }).format(balance)
   const link = `${publicBaseUrl()}/i/${inv.shareToken}`
   const subject = overdue

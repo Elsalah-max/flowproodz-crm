@@ -1,4 +1,5 @@
 ﻿import { boolean, date, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core"
+import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
 const createdAt = () => timestamp("created_at").notNull().defaultNow()
 const updatedAt = () => timestamp("updated_at").notNull().defaultNow()
@@ -277,6 +278,8 @@ export const invoice = pgTable("invoice", {
   withholding: numeric("withholding", { precision: 14, scale: 3 }).notNull().default("0"),
   withholdingCertRef: text("withholding_cert_ref"),
   withholdingCertDate: date("withholding_cert_date", { mode: "string" }),
+  /** Facture créée automatiquement par une facture récurrente. */
+  recurrenceId: text("recurrence_id").references((): AnyPgColumn => invoiceRecurrence.id, { onDelete: "set null" }),
   notes: text("notes"),
   shareToken: text("share_token").unique(),
   reminderCount: integer("reminder_count").notNull().default(0),
@@ -578,4 +581,40 @@ export const quoteItem = pgTable("quote_item", {
   quantity: numeric("quantity", { precision: 12, scale: 3 }).notNull().default("1"),
   unitPrice: numeric("unit_price", { precision: 14, scale: 3 }).notNull().default("0"),
   taxRate: numeric("tax_rate", { precision: 5, scale: 2 }).notNull().default("0"),
+})
+
+// --- Factures récurrentes ---
+export type RecurrenceItem = { description: string; quantity: number; unitPrice: number; taxRate: number }
+export const invoiceRecurrence = pgTable("invoice_recurrence", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  /** active, paused, ended */
+  status: text("status").notNull().default("active"),
+  companyId: text("company_id").references(() => company.id, { onDelete: "set null" }),
+  contactId: text("contact_id").references(() => contact.id, { onDelete: "set null" }),
+  clientName: text("client_name").notNull(),
+  clientAddress: text("client_address"),
+  clientTaxId: text("client_tax_id"),
+  clientEmail: text("client_email"),
+  template: text("template").notNull().default("classique"),
+  applyStamp: boolean("apply_stamp").notNull().default(false),
+  withholdingRate: numeric("withholding_rate", { precision: 5, scale: 2 }).notNull().default("0"),
+  notes: text("notes"),
+  items: jsonb("items").$type<RecurrenceItem[]>().notNull(),
+  intervalMonths: integer("interval_months").notNull().default(1),
+  anchorDay: integer("anchor_day").notNull(),
+  nextDate: date("next_date", { mode: "string" }).notNull(),
+  endDate: date("end_date", { mode: "string" }),
+  termsDays: integer("terms_days").notNull().default(30),
+  /** draft : brouillon à vérifier ; send : envoyée automatiquement par e-mail */
+  mode: text("mode").notNull().default("draft"),
+  generatedCount: integer("generated_count").notNull().default(0),
+  lastInvoiceId: text("last_invoice_id"),
+  lastRunAt: timestamp("last_run_at"),
+  lastError: text("last_error"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 })

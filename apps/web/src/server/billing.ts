@@ -263,6 +263,7 @@ export const getInvoice = createServerFn({ method: "GET" })
         netToPay: due,
         withholdingCertRef: inv.withholdingCertRef,
         withholdingCertDate: inv.withholdingCertDate,
+        recurrenceId: inv.recurrenceId,
         notes: inv.notes,
         shareToken: inv.shareToken,
         paid,

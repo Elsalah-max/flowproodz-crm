@@ -13,6 +13,7 @@ import {
   invoice,
   invoiceItem,
   invoicePayment,
+  invoiceRecurrence,
   member,
   message,
   organization,
@@ -238,8 +239,10 @@ export async function seedDemo(orgId: string, ownerId: string) {
   const contactEmail = (i: number) => contacts[i]!.email
   // Retenue à la source faite par trois entreprises clientes : un certificat reçu, deux à réclamer.
   const rsRate: Record<number, number> = { 0: 1, 1: 1, 3: 1.5 }
+  const invIds: string[] = []
   for (const [n, [client, coi, issued, terms, status, lines, paid, di]] of invs.entries()) {
     const id = newId()
+    invIds.push(id)
     const issueDate = addDays(today, -issued)
     const t = computeTotals(lines.map(([, q, p]) => ({ quantity: q, unitPrice: p, taxRate: 19 })), 1, 3)
     const rate = rsRate[n] ?? 0
@@ -279,6 +282,38 @@ export async function seedDemo(orgId: string, ownerId: string) {
     if (amount > 0) {
       await db.insert(invoicePayment).values({ id: newId(), invoiceId: id, organizationId: orgId, amount: String(amount), paidAt: addDays(issueDate, paid === "all" ? 12 : 2), method: n % 2 ? "virement" : "cheque" })
     }
+  }
+
+  // Factures récurrentes : réseaux sociaux chaque mois (envoi automatique), maintenance chaque trimestre (brouillon), hébergement annuel en pause.
+  const anchor = (d: string) => Number(d.slice(8, 10))
+  const recs: [client: number, companyIdx: number, intervalMonths: number, mode: "draft" | "send", status: "active" | "paused", lines: [string, number, number][], next: string, invoiceIdx: number | null, count: number][] = [
+    [4, 4, 1, "send", "active", [["Gestion réseaux sociaux — mois", 1, 1200], ["Création de 12 visuels", 12, 50]], addDays(today, 6), 3, 2],
+    [9, 1, 3, "draft", "active", [["Maintenance trimestrielle", 1, 900]], addDays(today, 70), 4, 1],
+    [2, 2, 12, "draft", "paused", [["Hébergement et nom de domaine — 1 an", 1, 450]], addDays(today, 40), null, 0],
+  ]
+  for (const [client, coi, interval, mode, status, lines, next, invIdx, count] of recs) {
+    const id = newId()
+    await db.insert(invoiceRecurrence).values({
+      id,
+      organizationId: orgId,
+      status,
+      companyId: co(coi),
+      contactId: ct(client),
+      clientName: companies[coi]!.name,
+      clientAddress: companies[coi]!.address,
+      clientEmail: contactEmail(client),
+      applyStamp: true,
+      items: lines.map(([description, quantity, unitPrice]) => ({ description, quantity, unitPrice, taxRate: 19 })),
+      intervalMonths: interval,
+      anchorDay: anchor(next),
+      nextDate: next,
+      termsDays: 15,
+      mode,
+      generatedCount: count,
+      lastInvoiceId: invIdx === null ? null : invIds[invIdx]!,
+      createdAt: ago(60),
+    })
+    if (invIdx !== null) await db.update(invoice).set({ recurrenceId: id }).where(eq(invoice.id, invIds[invIdx]!))
   }
 
   // Devis : un en attente, un accepté en ligne (à facturer), un refusé avec la raison, un brouillon.

@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
-import { ArrowLeftIcon, BanIcon, CheckIcon, FileCheck2Icon, LinkIcon, MailIcon, MessageCircleIcon, PencilIcon, PrinterIcon, SendIcon, Trash2Icon } from "lucide-react"
+import { ArrowLeftIcon, BanIcon, CheckIcon, FileCheck2Icon, LinkIcon, RepeatIcon, MailIcon, MessageCircleIcon, PencilIcon, PrinterIcon, SendIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Textarea } from "@workspace/ui/components/textarea"
@@ -100,6 +100,11 @@ function InvoiceDetail() {
               <MessageCircleIcon /> {t("bill.wa.button")}
             </Button>
           )}
+          {inv.storedStatus !== "void" && !inv.recurrenceId && (
+            <Button variant="outline" nativeButton={false} render={<Link to="/billing/recurring/new" search={{ invoice: inv.id }} />} data-testid="inv-make-recurring">
+              <RepeatIcon /> {t("rec.action.fromInvoice")}
+            </Button>
+          )}
           {inv.storedStatus !== "draft" && (
             <Button variant="outline" onClick={() => void copyLink()}>
               <LinkIcon /> {t("bill.link.copy")}
@@ -142,6 +147,11 @@ function InvoiceDetail() {
             <p className="text-xs text-muted-foreground">
               {t("bill.col.due")} : {formatDate(inv.dueDate)}
             </p>
+            {inv.recurrenceId && (
+              <Link to="/billing/recurring/$recurrenceId" params={{ recurrenceId: inv.recurrenceId }} className="flex items-center gap-1 text-xs font-medium text-primary hover:underline" data-testid="inv-recurrence-link">
+                <RepeatIcon className="size-3.5" /> {t("rec.fromRecurrence")}
+              </Link>
+            )}
             {inv.reminderCount > 0 && (
               <p className="text-xs text-muted-foreground" data-testid="detail-reminders">
                 {t("bill.remind.sent", { n: inv.reminderCount, date: inv.lastRemindedOn ? formatDate(inv.lastRemindedOn) : "—" })}

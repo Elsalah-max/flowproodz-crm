@@ -14,6 +14,9 @@ import { WITHHOLDING_PRESETS, addDays, computeTotals, currencyDecimals, lineNet,
 import type { InvoiceTemplate } from "@/lib/invoice-math"
 import { saveInvoice, setInvoiceStatus } from "@/server/billing"
 import { saveQuote, setQuoteStatus } from "@/server/quotes"
+import { saveRecurrence } from "@/server/recurring"
+import { RECURRENCE_INTERVALS } from "@/lib/recurring"
+import type { RecurrenceMode } from "@/lib/recurring"
 import type { BillingSettingsData } from "@/server/billing"
 
 export type FormItem = { description: string; quantity: string; unitPrice: string; taxRate: string }
@@ -34,11 +37,15 @@ export type InvoiceFormInitial = {
   /** Factures seulement : retenue à la source faite par le client, et son taux (%). */
   applyWithholding?: boolean
   withholdingRate?: string
+  /** Factures récurrentes : fréquence (mois), date de fin, délai de paiement, brouillon ou envoi automatique. */
+  recurrence?: { intervalMonths: string; endDate: string; termsDays: string; mode: RecurrenceMode }
   notes: string
   items: FormItem[]
 }
 
-export function emptyInvoice(settings: BillingSettingsData, kind: "invoice" | "quote" = "invoice"): InvoiceFormInitial {
+export type FormKind = "invoice" | "quote" | "recurring"
+
+export function emptyInvoice(settings: BillingSettingsData, kind: FormKind = "invoice"): InvoiceFormInitial {
   const today = localToday()
   return {
     companyId: "",
@@ -53,6 +60,7 @@ export function emptyInvoice(settings: BillingSettingsData, kind: "invoice" | "q
     applyStamp: settings.stampAmount > 0,
     notes: "",
     items: [{ description: "", quantity: "1", unitPrice: "", taxRate: String(settings.defaultTaxRate) }],
+    ...(kind === "recurring" ? { recurrence: { intervalMonths: "1", endDate: "", termsDays: String(settings.paymentTermsDays), mode: "draft" as const } } : {}),
   }
 }
 
@@ -62,8 +70,8 @@ type Props = {
   currency: string
   companies: { id: string; name: string; address: string | null }[]
   contacts: { id: string; name: string; email?: string | null }[]
-  /** Même formulaire pour un devis : « Valable jusqu'au » au lieu de l'échéance. */
-  kind?: "invoice" | "quote"
+  /** Même formulaire pour un devis (« Valable jusqu'au ») et une facture récurrente (fréquence au lieu de l'échéance). */
+  kind?: FormKind
 }
 
 const toNum = (v: string) => {
@@ -89,11 +97,13 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts, 
       ),
     [f.items, f.applyStamp, settings.stampAmount, decimals],
   )
-  const rsOn = kind === "invoice" && !!f.applyWithholding
+  const rsOn = kind !== "quote" && !!f.applyWithholding
+  const rec = f.recurrence ?? { intervalMonths: "1", endDate: "", termsDays: "30", mode: "draft" as const }
+  const setRec = (patch: Partial<typeof rec>) => setF((s) => ({ ...s, recurrence: { ...rec, ...patch } }))
   const rsRate = toNum(f.withholdingRate ?? "")
   const rsAmount = rsOn ? withholdingAmount(totals.subtotal, totals.taxTotal, rsRate, decimals) : 0
   const rsSuggest =
-    kind === "invoice" &&
+    kind !== "quote" &&
     !f.applyWithholding &&
     settings.withholdingRate > 0 &&
     totals.subtotal + totals.taxTotal > 0 &&
@@ -142,6 +152,23 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts, 
         applyStamp: f.applyStamp,
         notes: f.notes,
         items: f.items.map((i) => ({ description: i.description, quantity: toNum(i.quantity), unitPrice: toNum(i.unitPrice), taxRate: toNum(i.taxRate) })),
+      }
+      if (kind === "recurring") {
+        const { id } = await saveRecurrence({
+          data: {
+            ...common,
+            today: localToday(),
+            withholdingRate: rsOn ? rsRate : 0,
+            startDate: f.issueDate,
+            intervalMonths: Number(rec.intervalMonths) as 1 | 3 | 6 | 12,
+            endDate: rec.endDate || null,
+            termsDays: Math.max(0, Math.round(toNum(rec.termsDays))),
+            mode: rec.mode,
+          },
+        })
+        toast.ok(t(f.id ? "rec.toast.saved" : "rec.toast.created"))
+        await navigate({ to: "/billing/recurring/$recurrenceId", params: { recurrenceId: id } })
+        return
       }
       if (kind === "quote") {
         const { id } = await saveQuote({ data: { ...common, validUntil: f.dueDate } })
@@ -225,14 +252,58 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts, 
           <Field label={t("bill.form.clientAddress")} htmlFor="inv-addr" className="sm:col-span-2">
             <Textarea id="inv-addr" rows={2} value={f.clientAddress} onChange={(e) => set("clientAddress", e.target.value)} />
           </Field>
-          <Field label={t("bill.form.issueDate")} htmlFor="inv-issue">
-            <Input id="inv-issue" type="date" required value={f.issueDate} onChange={(e) => set("issueDate", e.target.value)} />
-          </Field>
-          <Field label={kind === "quote" ? t("quote.form.validUntil") : t("bill.form.dueDate")} htmlFor="inv-due">
-            <Input id="inv-due" type="date" required value={f.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
-          </Field>
+          {kind !== "recurring" && (
+            <>
+              <Field label={t("bill.form.issueDate")} htmlFor="inv-issue">
+                <Input id="inv-issue" type="date" required value={f.issueDate} onChange={(e) => set("issueDate", e.target.value)} />
+              </Field>
+              <Field label={kind === "quote" ? t("quote.form.validUntil") : t("bill.form.dueDate")} htmlFor="inv-due">
+                <Input id="inv-due" type="date" required value={f.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
+              </Field>
+            </>
+          )}
         </div>
       </section>
+
+      {kind === "recurring" && (
+        <section className="grid gap-4 rounded-xl border bg-card p-5" data-testid="rec-settings">
+          <div>
+            <h2 className="font-medium">{t("rec.form.section")}</h2>
+            <p className="text-sm text-muted-foreground">{t("rec.form.sectionHint")}</p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("rec.form.interval")} htmlFor="rec-interval">
+              <SelectNative
+                id="rec-interval"
+                value={rec.intervalMonths}
+                onChange={(v) => setRec({ intervalMonths: v })}
+                options={RECURRENCE_INTERVALS.map((m) => ({ value: String(m), label: t(`rec.every.${m}` as "rec.every.1") }))}
+              />
+            </Field>
+            <Field label={f.id ? t("rec.form.next") : t("rec.form.start")} htmlFor="inv-issue">
+              <Input id="inv-issue" type="date" required value={f.issueDate} onChange={(e) => set("issueDate", e.target.value)} />
+            </Field>
+            <Field label={t("rec.form.terms")} htmlFor="rec-terms">
+              <Input id="rec-terms" inputMode="numeric" value={rec.termsDays} onChange={(e) => setRec({ termsDays: e.target.value })} />
+            </Field>
+            <Field label={t("rec.form.end")} htmlFor="rec-end">
+              <Input id="rec-end" type="date" min={f.issueDate} value={rec.endDate} onChange={(e) => setRec({ endDate: e.target.value })} />
+            </Field>
+          </div>
+          <fieldset className="grid gap-2">
+            <legend className="mb-1 text-sm font-medium">{t("rec.form.mode")}</legend>
+            {(["draft", "send"] as const).map((m) => (
+              <label key={m} className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${rec.mode === m ? "border-primary bg-primary/5" : ""}`}>
+                <input type="radio" name="rec-mode" value={m} className="mt-1 size-4 accent-[#FC5F00]" checked={rec.mode === m} onChange={() => setRec({ mode: m })} />
+                <span>
+                  <span className="block text-sm font-medium">{t(`rec.mode.${m}`)}</span>
+                  <span className="block text-xs text-muted-foreground">{t(`rec.mode.${m}Hint`)}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </section>
+      )}
 
       <section className="grid gap-4 rounded-xl border bg-card p-5">
         <h2 className="font-medium">{t("bill.form.items")}</h2>
@@ -315,7 +386,7 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts, 
               {formatMoneyExact(totals.total, currency)}
             </span>
           </div>
-          {kind === "invoice" && (
+          {kind !== "quote" && (
             <div className="mt-2 grid gap-2 rounded-lg border p-3" data-testid="form-withholding">
               <label className="flex items-center gap-2 font-medium">
                 <input
@@ -393,12 +464,20 @@ export function InvoiceForm({ initial, settings, currency, companies, contacts, 
       )}
 
       <div className="flex flex-wrap justify-end gap-2">
-        <Button type="submit" variant="outline" disabled={busy}>
-          {t("bill.form.saveDraft")}
-        </Button>
-        <Button type="button" disabled={busy} onClick={() => void submit(true)}>
-          {kind === "quote" ? t("quote.form.saveSend") : t("bill.form.saveSend")}
-        </Button>
+        {kind === "recurring" ? (
+          <Button type="submit" disabled={busy}>
+            {t("rec.form.save")}
+          </Button>
+        ) : (
+          <>
+            <Button type="submit" variant="outline" disabled={busy}>
+              {t("bill.form.saveDraft")}
+            </Button>
+            <Button type="button" disabled={busy} onClick={() => void submit(true)}>
+              {kind === "quote" ? t("quote.form.saveSend") : t("bill.form.saveSend")}
+            </Button>
+          </>
+        )}
       </div>
     </form>
   )
