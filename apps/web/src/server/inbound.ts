@@ -4,6 +4,7 @@ import { contact, conversation, message } from "@/db/schema"
 import { newId } from "./util"
 import { emitEvent } from "./webhooks"
 import { onMessageReceived } from "./automations-core"
+import { agentOnCustomerMessage } from "./agent-inbox-core"
 
 const CHANNELS = ["E-mail", "WhatsApp", "Téléphone", "Autre"]
 
@@ -61,6 +62,8 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
   })
 
   await onMessageReceived(orgId, convId, c.id, channel)
+  // L'Agent (pack Agent) prépare ou envoie sa réponse selon les réglages ; ne bloque jamais la réception.
+  await agentOnCustomerMessage(orgId, convId)
 
   // Un agent (Oryxos…) abonné à cet événement peut répondre aussitôt dans la conversation.
   emitEvent(orgId, "message.received", { conversationId: convId, contactId: c.id, contactName: author, channel, text: input.text, email, phone, contactCreated: created })

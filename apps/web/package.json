@@ -15,6 +15,7 @@
     "admin:reset-password": "node scripts/reset-password.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.7.0",
     "@tailwindcss/vite": "^4",
     "@tanstack/react-devtools": "latest",
     "@tanstack/react-form": "^1.33.5",

@@ -1,7 +1,7 @@
 import { useEffect, useState  } from "react"
 import type {FormEvent} from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
-import { CheckCheckIcon, MailIcon, MessageCircleIcon, PlusIcon, RotateCcwIcon, SendIcon, StickyNoteIcon } from "lucide-react"
+import { BotIcon, CheckCheckIcon, MailIcon, MessageCircleIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, SendIcon, SparklesIcon, StickyNoteIcon, XIcon } from "lucide-react"
 import { z } from "zod"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -15,7 +15,7 @@ import {
 } from "@workspace/ui/components/sheet"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { EmptyState, Field, PageHeader, Pill, SelectNative, useAction } from "@/components/crm/kit"
-import { formatDateTime, fullName } from "@/lib/format"
+import { errorMessage, formatDateTime, fullName } from "@/lib/format"
 import {
   CONVERSATION_CHANNELS,
   CONVERSATION_PRIORITIES,
@@ -30,6 +30,8 @@ import { normalizePhone, whatsappUrl } from "@/lib/whatsapp"
 import { listContacts } from "@/server/contacts"
 import { listMembers } from "@/server/team"
 import { useI18n } from "@/i18n"
+import { toast } from "@/components/toast"
+import { resolveAgentReply, setConversationAgent, suggestAgentReply } from "@/server/agent-inbox"
 
 
 export const Route = createFileRoute("/_app/inbox")({
@@ -55,13 +57,37 @@ function InboxPage() {
   const navigate = useNavigate({ from: Route.fullPath })
   const [creating, setCreating] = useState(false)
   const [reply, setReply] = useState("")
+  // Réponse proposée par l'Agent reprise dans le champ : marquée « utilisée » à l'envoi.
+  const [usedSuggestion, setUsedSuggestion] = useState<string | null>(null)
+  const [thinking, setThinking] = useState(false)
   const { run, busy } = useAction()
   const conv = detail?.conversation
   const person = detail?.contact ?? null
   const waPhone = person?.phone ? normalizePhone(person.phone, detail?.currency ?? "TND") : null
   const defaultMode = (): Mode => (conv?.channel === "WhatsApp" && waPhone ? "whatsapp" : conv?.channel === "E-mail" && person?.email ? "email" : "note")
   const [mode, setMode] = useState<Mode>(defaultMode)
-  useEffect(() => setMode(defaultMode()), [conv?.id])
+  useEffect(() => {
+    setMode(defaultMode())
+    setUsedSuggestion(null)
+  }, [conv?.id])
+
+  const agent = detail?.agent
+  const suggest = async () => {
+    if (!conv) return
+    setThinking(true)
+    try {
+      const r = await suggestAgentReply({ data: { conversationId: conv.id } })
+      if (r.handoff) toast.error(t("agentInbox.handoff", { reason: r.reason || "—" }))
+      else {
+        setReply(r.reply)
+        setUsedSuggestion(null)
+      }
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setThinking(false)
+    }
+  }
 
   const emailBlocked = mode === "email" && (!detail?.emailReady || !person?.email)
   const waBlocked = mode === "whatsapp" && !waPhone
@@ -72,11 +98,14 @@ function InboxPage() {
     // WhatsApp s'ouvre tout de suite (sinon le navigateur bloque la fenêtre), puis la réponse est consignée.
     if (mode === "whatsapp" && waPhone) window.open(whatsappUrl(waPhone, reply), "_blank", "noopener")
     const toastText = mode === "email" ? t("inbox.sentEmail", { to: person?.email ?? "" }) : mode === "whatsapp" ? t("inbox.sentWa") : t("inbox.noteAdded")
-    const ok = await run(
-      () => postMessage({ data: { conversationId: conv.id, content: reply, mode, sentTo: mode === "whatsapp" ? (waPhone ?? undefined) : undefined } }),
-      toastText,
-    )
-    if (ok) setReply("")
+    const ok = await run(async () => {
+      if (usedSuggestion && mode !== "note") await resolveAgentReply({ data: { id: usedSuggestion, used: true } })
+      await postMessage({ data: { conversationId: conv.id, content: reply, mode, sentTo: mode === "whatsapp" ? (waPhone ?? undefined) : undefined } })
+    }, toastText)
+    if (ok) {
+      setReply("")
+      setUsedSuggestion(null)
+    }
   }
 
   return (
@@ -177,8 +206,9 @@ function InboxPage() {
                     data-testid="inbox-msg"
                     className={`max-w-[85%] rounded-lg p-3 text-sm ${m.fromCustomer ? "mr-auto bg-muted/60" : m.delivery ? "ml-auto bg-primary/10" : "ml-auto border border-dashed bg-amber-50/60 dark:bg-amber-950/20"}`}
                   >
-                    <p className="mb-1 text-xs text-muted-foreground">
-                      {m.authorName || "—"} · {formatDateTime(m.createdAt)}
+                    <p className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
+                      {m.byAgent && <BotIcon className="size-3.5 text-primary" aria-label={t("agentInbox.byAgent")} />}
+                      {m.byAgent ? t("agentInbox.byAgent") : m.authorName || "—"} · {formatDateTime(m.createdAt)}
                     </p>
                     <p className="whitespace-pre-wrap">{m.content}</p>
                     {!m.fromCustomer && (
@@ -190,6 +220,57 @@ function InboxPage() {
                 ))}
               </div>
               <form onSubmit={send} className="grid gap-2 border-t p-3">
+                {agent?.available && agent.pendingReply && usedSuggestion !== agent.pendingReply.id && (
+                  <div className="grid gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm" data-testid="agent-proposal">
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-primary">
+                      <BotIcon className="size-4" /> {t("agentInbox.proposal")}
+                    </p>
+                    <p className="whitespace-pre-wrap">{agent.pendingReply.text}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        data-testid="agent-use"
+                        onClick={() => {
+                          setReply(agent.pendingReply!.text)
+                          setUsedSuggestion(agent.pendingReply!.id)
+                        }}
+                      >
+                        {t("agentInbox.use")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => run(() => resolveAgentReply({ data: { id: agent.pendingReply!.id, used: false } }), t("agentInbox.ignored"))}
+                      >
+                        <XIcon /> {t("agentInbox.ignore")}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {agent?.available && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" size="sm" variant="outline" disabled={thinking} onClick={() => void suggest()} data-testid="agent-suggest">
+                      <SparklesIcon /> {thinking ? t("agentInbox.thinking") : t("agentInbox.suggest")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      data-testid="agent-pause"
+                      onClick={() =>
+                        run(
+                          () => setConversationAgent({ data: { conversationId: conv.id, paused: !agent.paused } }),
+                          agent.paused ? t("agentInbox.resumed") : t("agentInbox.paused"),
+                        )
+                      }
+                    >
+                      {agent.paused ? <PlayIcon /> : <PauseIcon />} {agent.paused ? t("agentInbox.resume") : t("agentInbox.pause")}
+                    </Button>
+                    {agent.paused && <span className="text-xs text-muted-foreground">{t("agentInbox.pausedHint")}</span>}
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("inbox.mode")}>
                   {(
                     [

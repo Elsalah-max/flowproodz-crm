@@ -89,6 +89,8 @@ export const organization = pgTable("organization", {
   onboardingHiddenAt: timestamp("onboarding_hidden_at"),
   /** Dernier e-mail de rappel du guide envoyé : 1 (J+2), 2 (J+5), 3 (J+10). */
   onboardingReminder: integer("onboarding_reminder").notNull().default(0),
+  /** Appels à l'Agent autorisés par mois. */
+  agentQuota: integer("agent_quota").notNull().default(500),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -204,6 +206,9 @@ export const conversation = pgTable("conversation", {
   status: text("status").notNull().default("open"),
   priority: text("priority").notNull().default("normal"),
   assignedTo: text("assigned_to").references(() => user.id, { onDelete: "set null" }),
+  /** Agent mis en pause par un humain pour cette conversation ; réponses automatiques de suite. */
+  agentPaused: boolean("agent_paused").notNull().default(false),
+  agentStreak: integer("agent_streak").notNull().default(0),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -217,6 +222,8 @@ export const message = pgTable("message", {
   authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
   authorName: text("author_name").notNull().default(""),
   fromCustomer: boolean("from_customer").notNull().default(false),
+  /** Message écrit par l'Agent. */
+  byAgent: boolean("by_agent").notNull().default(false),
   /** Comment la réponse est partie : "email" (envoyé), "whatsapp" (ouvert dans WhatsApp), null = note interne. */
   delivery: text("delivery"),
   /** Adresse e-mail ou numéro auquel la réponse a été envoyée. */
@@ -656,5 +663,76 @@ export const agentDocument = pgTable("agent_document", {
   data: bytea("data").notNull(),
   textContent: text("text_content"),
   createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+})
+
+export const agentSettings = pgTable("agent_settings", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  inboxEnabled: boolean("inbox_enabled").notNull().default(false),
+  /** manual, validation, auto */
+  replyMode: text("reply_mode").notNull().default("validation"),
+  offHoursOnly: boolean("off_hours_only").notNull().default(false),
+  officeStart: text("office_start").notNull().default("08:30"),
+  officeEnd: text("office_end").notNull().default("18:00"),
+  officeDays: jsonb("office_days").$type<number[]>().notNull().default([1, 2, 3, 4, 5, 6]),
+  maxAutoReplies: integer("max_auto_replies").notNull().default(3),
+  updatedAt: updatedAt(),
+})
+
+export const agentUsage = pgTable("agent_usage", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  model: text("model").notNull(),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+  costUsd: numeric("cost_usd", { precision: 12, scale: 6 }).notNull().default("0"),
+  createdAt: createdAt(),
+})
+
+export const agentChat = pgTable("agent_chat", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const agentChatMessage = pgTable("agent_chat_message", {
+  id: text("id").primaryKey(),
+  chatId: text("chat_id")
+    .notNull()
+    .references(() => agentChat.id, { onDelete: "cascade" }),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  createdAt: createdAt(),
+})
+
+export const agentAction = pgTable("agent_action", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  /** chat (demande d'un membre) ou inbox (réponse à un client) */
+  source: text("source").notNull(),
+  chatId: text("chat_id").references(() => agentChat.id, { onDelete: "cascade" }),
+  conversationId: text("conversation_id").references(() => conversation.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+  summary: text("summary").notNull(),
+  /** pending, done, cancelled, failed */
+  status: text("status").notNull().default("pending"),
+  result: text("result"),
+  decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
   createdAt: createdAt(),
 })

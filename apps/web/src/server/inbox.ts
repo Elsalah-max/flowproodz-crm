@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { contact, conversation, integrationEmail, member, message, user } from "@/db/schema"
+import { agentAction, contact, conversation, integrationEmail, member, message, user } from "@/db/schema"
+import { pendingReplyOf } from "./agent-inbox-core"
 import { sendConversationEmail } from "./inbox-mail"
 import { authed } from "./session"
 import { newId } from "./util"
@@ -86,6 +87,7 @@ export const getConversation = createServerFn({ method: "GET" })
           fromCustomer: message.fromCustomer,
           delivery: message.delivery,
           sentTo: message.sentTo,
+          byAgent: message.byAgent,
           createdAt: message.createdAt,
         })
         .from(message)
@@ -103,6 +105,12 @@ export const getConversation = createServerFn({ method: "GET" })
       contact: person ? { name: `${person.firstName} ${person.lastName}`.trim(), email: person.email, phone: person.phone } : null,
       emailReady: mail.length > 0,
       currency: context.session.currency,
+      // Agent : disponible avec le pack Agent (et dans la démo), réponse proposée en attente.
+      agent: {
+        available: context.session.plan === "ia" || context.session.demo,
+        paused: conv.agentPaused,
+        pendingReply: context.session.plan === "ia" || context.session.demo ? await pendingReplyOf(context.session.organizationId, conv.id) : null,
+      },
     }
   })
 
@@ -189,7 +197,13 @@ export const postMessage = createServerFn({ method: "POST" })
     const delivery = data.mode === "note" ? null : data.mode
     await db.transaction(async (tx) => {
       await tx.insert(message).values({ id: newId(), conversationId: conv.id, content: data.content, authorId: userId, authorName: name, delivery, sentTo })
-      await tx.update(conversation).set({ updatedAt: new Date(), status: "open" }).where(eq(conversation.id, conv.id))
+      // Un humain a répondu : le compteur de réponses automatiques repart de zéro, les propositions en attente sont retirées.
+      await tx.update(conversation).set({ updatedAt: new Date(), status: "open", ...(delivery ? { agentStreak: 0 } : {}) }).where(eq(conversation.id, conv.id))
+      if (delivery)
+        await tx
+          .update(agentAction)
+          .set({ status: "cancelled", decidedAt: new Date() })
+          .where(and(eq(agentAction.conversationId, conv.id), eq(agentAction.status, "pending")))
     })
     return { ok: true, delivery }
   })

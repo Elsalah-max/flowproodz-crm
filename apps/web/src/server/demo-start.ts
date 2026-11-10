@@ -27,7 +27,7 @@ export const startDemo = createServerFn({ method: "POST" }).handler(async () => 
   const orgId = newId()
   try {
     await db.update(user).set({ dailyDigest: false, emailVerified: true }).where(eq(user.id, created.user.id))
-    await db.insert(organization).values({ id: orgId, name: "Atelier Nour (démo)", slug: `demo-${orgId.slice(0, 12)}`, currency: "TND", isDemo: true, plan: "essentiel" })
+    await db.insert(organization).values({ id: orgId, name: "Atelier Nour (démo)", slug: `demo-${orgId.slice(0, 12)}`, currency: "TND", isDemo: true, plan: "essentiel", agentQuota: 20 })
     await db.insert(member).values({ id: newId(), organizationId: orgId, userId: created.user.id, role: "owner" })
     await seedDemo(orgId, created.user.id)
   } catch (e) {

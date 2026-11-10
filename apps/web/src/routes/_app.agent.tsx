@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
-import { BotIcon, CheckIcon, FileTextIcon, ImageIcon, LockIcon, PlusIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { BotIcon, CheckIcon, FileTextIcon, GraduationCapIcon, ImageIcon, LockIcon, MessagesSquareIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { z } from "zod"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -26,6 +26,9 @@ import {
 } from "@/lib/agent-profile"
 import type { Faq, MissingKey, Offer, Question, Sector } from "@/lib/agent-profile"
 import { deleteAgentDocument, draftAgentSummary, getAgentProfile, saveAgentProfile, saveAgentSummary, uploadAgentDocument } from "@/server/agent"
+import { getAgentSettings, listAgentChats } from "@/server/agent-chat"
+import { AgentChat } from "@/components/agent/agent-chat"
+import { AgentSettingsPanel } from "@/components/agent/agent-settings"
 
 const STEPS = ["sector", "company", "business", "offers", "faq", "documents", "summary"] as const
 type Step = (typeof STEPS)[number]
@@ -39,22 +42,59 @@ const STEP_OF: Record<MissingKey, Step> = {
   summary: "summary",
 }
 
+const VIEWS = ["chat", "former", "reglages"] as const
+
 export const Route = createFileRoute("/_app/agent")({
-  validateSearch: z.object({ etape: z.enum(STEPS).optional() }),
-  loader: () => getAgentProfile(),
+  validateSearch: z.object({ etape: z.enum(STEPS).optional(), vue: z.enum(VIEWS).optional() }),
+  loader: async () => {
+    const profile = await getAgentProfile()
+    if (!profile.access) return { profile, settings: null, chats: [] }
+    const [settings, chats] = await Promise.all([getAgentSettings(), listAgentChats()])
+    return { profile, settings, chats }
+  },
   component: AgentPage,
 })
+
+const useProfile = () => Route.useLoaderData().profile
 
 const CONTACT = "flowproodz@gmail.com"
 
 function AgentPage() {
-  const data = Route.useLoaderData()
+  const { profile, settings, chats } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
   const { t } = useI18n()
-  if (!data.access) return <Locked />
+  if (!profile.access || !settings) return <Locked />
+  const trained = !profile.completeness.missing.includes("summary")
+  // Première visite : former l'Agent ; ensuite, discuter avec lui.
+  const view = search.vue ?? (trained ? "chat" : "former")
+  const tabs = [
+    ["chat", MessagesSquareIcon, t("agent.tab.chat")],
+    ["former", GraduationCapIcon, t("agent.tab.train")],
+    ["reglages", SettingsIcon, t("agent.tab.settings")],
+  ] as const
   return (
     <div className="grid max-w-5xl gap-5">
       <PageHeader title={t("agent.title")} description={t("agent.subtitle")} />
-      <Setup />
+      <div className="flex gap-1 overflow-x-auto border-b" role="tablist" aria-label={t("agent.title")}>
+        {tabs.map(([v, Icon, label]) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={view === v}
+            data-testid={`agent-tab-${v}`}
+            onClick={() => void navigate({ search: { vue: v } })}
+            className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm ${view === v ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+          >
+            <Icon className="size-4" /> {label}
+            {v === "former" && <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{profile.completeness.score} %</span>}
+          </button>
+        ))}
+      </div>
+      {view === "chat" && <AgentChat chats={chats} keyReady={settings.keyReady} demo={profile.demo} demoLeft={settings.demoLeft} trained={trained} />}
+      {view === "former" && <Setup />}
+      {view === "reglages" && <AgentSettingsPanel settings={settings.settings} usage={settings.usage} canEdit={settings.canEdit} />}
     </div>
   )
 }
@@ -94,7 +134,7 @@ function Locked() {
 }
 
 function Setup() {
-  const data = Route.useLoaderData()
+  const data = useProfile()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const { t } = useI18n()
@@ -110,7 +150,7 @@ function Setup() {
     summary: !completeness.missing.includes("summary"),
   }
   const step: Step = search.etape ?? (completeness.missing[0] ? STEP_OF[completeness.missing[0]] : "sector")
-  const go = (s: Step) => void navigate({ search: { etape: s }, resetScroll: false })
+  const go = (s: Step) => void navigate({ search: { vue: "former", etape: s }, resetScroll: false })
   const next = () => {
     const i = STEPS.indexOf(step)
     if (i < STEPS.length - 1) go(STEPS[i + 1]!)
@@ -177,7 +217,7 @@ function Setup() {
 
 /** Cadre commun d'une étape : titre, explication, contenu et bouton « Enregistrer et continuer ». */
 function StepCard({ title, hint, children, onSave, saveLabel }: { title: string; hint: string; children: ReactNode; onSave?: () => Promise<unknown>; saveLabel?: string }) {
-  const data = Route.useLoaderData()
+  const data = useProfile()
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const canEdit = data.access && data.canEdit
@@ -227,7 +267,7 @@ function useSave() {
 }
 
 function SectorStep({ onDone }: { onDone: () => void }) {
-  const data = Route.useLoaderData()
+  const data = useProfile()
   const { t, lang } = useI18n()
   const save = useSave()
   const [sector, setSector] = useState<Sector | null>(data.access ? data.profile.sector : null)
@@ -268,7 +308,7 @@ function QuestionField({ q, value, onChange }: { q: Question; value: string; onC
 }
 
 function useAnswers(keys: string[]) {
-  const data = Route.useLoaderData()
+  const data = useProfile()
   const init = data.access ? data.profile.answers : {}
   const [answers, setAnswers] = useState<Record<string, string>>(Object.fromEntries(keys.map((k) => [k, init[k] ?? ""])))
   return [answers, (k: string, v: string) => setAnswers((a) => ({ ...a, [k]: v }))] as const
@@ -277,7 +317,7 @@ function useAnswers(keys: string[]) {
 const missingRequired = (qs: Question[], answers: Record<string, string>) => qs.filter((q) => q.required && !(answers[q.key] ?? "").trim())
 
 function CompanyStep({ onDone }: { onDone: () => void }) {
-  const data = Route.useLoaderData()
+  const data = useProfile()
   const { t, lang } = useI18n()
   const save = useSave()
   const [answers, setAnswer] = useAnswers(GENERAL_QUESTIONS.map((q) => q.key))
@@ -328,7 +368,7 @@ function CompanyStep({ onDone }: { onDone: () => void }) {
 }
 
 function BusinessStep({ onDone, goSector }: { onDone: () => void; goSector: () => void }) {
-  const data = Route.useLoaderData()
+  const data = useProfile()
   const { t, lang } = useI18n()
   const save = useSave()
   const sector = data.access ? data.profile.sector : null
@@ -360,7 +400,7 @@ function BusinessStep({ onDone, goSector }: { onDone: () => void; goSector: () =
 }
 
 function OffersStep({ onDone }: { onDone: () => void }) {
-  const data = Route.useLoaderData()
+  const data = useProfile()
   const { t } = useI18n()
   const save = useSave()
   const init = data.access ? data.profile.offers : []
@@ -401,7 +441,7 @@ function OffersStep({ onDone }: { onDone: () => void }) {
 }
 
 function FaqStep({ onDone }: { onDone: () => void }) {
-  const data = Route.useLoaderData()
+  const data = useProfile()
   const { t } = useI18n()
   const save = useSave()
   const init = data.access ? data.profile.faq : []
@@ -437,7 +477,7 @@ const toBase64 = (file: File) =>
   })
 
 function DocumentsStep({ onDone }: { onDone: () => void }) {
-  const data = Route.useLoaderData()
+  const data = useProfile()
   const router = useRouter()
   const { t } = useI18n()
   const input = useRef<HTMLInputElement>(null)
@@ -525,7 +565,7 @@ function DocumentsStep({ onDone }: { onDone: () => void }) {
 }
 
 function SummaryStep() {
-  const data = Route.useLoaderData()
+  const data = useProfile()
   const router = useRouter()
   const { t } = useI18n()
   const [text, setText] = useState(data.access ? (data.profile.summary ?? "") : "")
