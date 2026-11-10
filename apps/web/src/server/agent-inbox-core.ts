@@ -4,6 +4,7 @@ import { activity, agentAction, agentSettings, contact, conversation, message, o
 import { MODEL_FAST, isOfficeHours, isTrivialMessage } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callClaude, textOf } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
+import { sendWhatsAppText, whatsappConnection } from "./meta-messaging"
 import { newId } from "./util"
 
 // Logique serveur de l'Agent dans l'Inbox (aucune fonction appelée par le navigateur ici).
@@ -38,7 +39,7 @@ const instructions = (orgName: string, channel: string) =>
 type Draft = { reply: string; handoff: boolean; reason: string }
 
 /** Rédige la prochaine réponse de la conversation (sans rien envoyer). */
-export async function draftReply(orgId: string, convId: string, kind = "inbox"): Promise<Draft & { channel: string; contactEmail: string | null; contactName: string }> {
+export async function draftReply(orgId: string, convId: string, kind = "inbox"): Promise<Draft & { channel: string; contactEmail: string | null; contactPhone: string | null; contactName: string }> {
   const [conv] = await db
     .select({ id: conversation.id, channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId })
     .from(conversation)
@@ -77,7 +78,7 @@ export async function draftReply(orgId: string, convId: string, kind = "inbox"):
     d = { reply: textOf(res), handoff: false, reason: "" }
   }
   if (!d.handoff && !d.reply) d = { reply: "", handoff: true, reason: "Réponse impossible à préparer" }
-  return { ...d, channel: conv.channel, contactEmail: c?.email ?? null, contactName }
+  return { ...d, channel: conv.channel, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactName }
 }
 
 const note = (convId: string, content: string) =>
@@ -119,6 +120,17 @@ export async function agentOnCustomerMessage(orgId: string, convId: string) {
       await db.insert(message).values({ id: newId(), conversationId: convId, content: d.reply, authorName: "Agent", byAgent: true, delivery: "email", sentTo: d.contactEmail })
       await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
       return { sent: true }
+    }
+    if (autoNow && d.channel === "WhatsApp" && d.contactPhone && (await whatsappConnection(orgId))) {
+      try {
+        const wamid = await sendWhatsAppText(orgId, d.contactPhone, d.reply)
+        await db.insert(message).values({ id: newId(), conversationId: convId, content: d.reply, authorName: "Agent", byAgent: true, delivery: "whatsapp", sentTo: d.contactPhone, externalId: wamid, deliveryStatus: "sent" })
+        await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
+        return { sent: true }
+      } catch (e) {
+        // Envoi refusé (fenêtre de 24 h, connexion expirée) : la réponse reste proposée à l'équipe.
+        await note(convId, `L'Agent n'a pas pu envoyer sa réponse sur WhatsApp : ${e instanceof Error ? e.message : "erreur"}`)
+      }
     }
     await db.insert(agentAction).values({ id: newId(), organizationId: orgId, source: "inbox", conversationId: convId, kind: "reply", payload: { text: d.reply }, summary: `Réponse proposée à ${d.contactName}` })
     return { proposed: true }

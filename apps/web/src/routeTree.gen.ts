@@ -50,6 +50,7 @@ import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$tok
 import { Route as ApiCronDailyRouteImport } from './routes/api.cron.daily'
 import { Route as ApiExportKindRouteImport } from './routes/api.export.$kind'
 import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
+import { Route as ApiMetaWebhookRouteImport } from './routes/api.meta.webhook'
 import { Route as ApiV1SplatRouteImport } from './routes/api.v1.$'
 import { Route as AppBillingEditInvoiceIdRouteImport } from './routes/_app.billing.edit.$invoiceId'
 import { Route as AppBillingQuotesIndexRouteImport } from './routes/_app.billing.quotes.index'
@@ -270,6 +271,11 @@ const ApiLeadTokenRoute = ApiLeadTokenRouteImport.update({
   path: '/api/lead/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMetaWebhookRoute = ApiMetaWebhookRouteImport.update({
+  id: '/api/meta/webhook',
+  path: '/api/meta/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   id: '/api/v1/$',
   path: '/api/v1/$',
@@ -390,6 +396,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
+  '/api/meta/webhook': typeof ApiMetaWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/': typeof AppBillingIndexRoute
   '/companies/': typeof AppCompaniesIndexRoute
@@ -447,6 +454,7 @@ export interface FileRoutesByTo {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
+  '/api/meta/webhook': typeof ApiMetaWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing': typeof AppBillingIndexRoute
   '/companies': typeof AppCompaniesIndexRoute
@@ -506,6 +514,7 @@ export interface FileRoutesById {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
+  '/api/meta/webhook': typeof ApiMetaWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/billing/': typeof AppBillingIndexRoute
   '/_app/companies/': typeof AppCompaniesIndexRoute
@@ -565,6 +574,7 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/export/$kind'
     | '/api/lead/$token'
+    | '/api/meta/webhook'
     | '/api/v1/$'
     | '/billing/'
     | '/companies/'
@@ -622,6 +632,7 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/export/$kind'
     | '/api/lead/$token'
+    | '/api/meta/webhook'
     | '/api/v1/$'
     | '/billing'
     | '/companies'
@@ -680,6 +691,7 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/export/$kind'
     | '/api/lead/$token'
+    | '/api/meta/webhook'
     | '/api/v1/$'
     | '/_app/billing/'
     | '/_app/companies/'
@@ -720,6 +732,7 @@ export interface RootRouteChildren {
   ApiCronDailyRoute: typeof ApiCronDailyRoute
   ApiExportKindRoute: typeof ApiExportKindRoute
   ApiLeadTokenRoute: typeof ApiLeadTokenRoute
+  ApiMetaWebhookRoute: typeof ApiMetaWebhookRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiAgentDocumentIdRoute: typeof ApiAgentDocumentIdRoute
   ApiIntegrationsGmailCallbackRoute: typeof ApiIntegrationsGmailCallbackRoute
@@ -1017,6 +1030,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLeadTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/meta/webhook': {
+      id: '/api/meta/webhook'
+      path: '/api/meta/webhook'
+      fullPath: '/api/meta/webhook'
+      preLoaderRoute: typeof ApiMetaWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/$': {
       id: '/api/v1/$'
       path: '/api/v1/$'
@@ -1218,6 +1238,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronDailyRoute: ApiCronDailyRoute,
   ApiExportKindRoute: ApiExportKindRoute,
   ApiLeadTokenRoute: ApiLeadTokenRoute,
+  ApiMetaWebhookRoute: ApiMetaWebhookRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiAgentDocumentIdRoute: ApiAgentDocumentIdRoute,
   ApiIntegrationsGmailCallbackRoute: ApiIntegrationsGmailCallbackRoute,

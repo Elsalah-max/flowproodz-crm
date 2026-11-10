@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { integrationMeta } from "@/db/schema"
 import { decryptSecret, encryptSecret, hmacHex, safeEqual } from "./crypto"
+import { subscribeWaba } from "./meta-messaging"
 import { META_KINDS } from "./util"
 import type { MetaKind } from "./util"
 
@@ -111,6 +112,8 @@ export async function discover(kind: MetaKind, userToken: string): Promise<Found
 export async function saveConnection(orgId: string, kind: MetaKind, f: Found) {
   const values = { accountId: f.accountId, accountName: f.accountName, detail: f.detail, extra: JSON.stringify(f.extra), tokenEnc: encryptSecret(f.token), createdAt: new Date() }
   await db.insert(integrationMeta).values({ organizationId: orgId, kind, ...values }).onConflictDoUpdate({ target: [integrationMeta.organizationId, integrationMeta.kind], set: values })
+  // WhatsApp : les messages reçus sur ce numéro sont envoyés au CRM.
+  if (kind === "whatsapp" && f.extra.wabaId) await subscribeWaba(f.extra.wabaId, f.token)
 }
 
 /** Supprime la connexion et retire, au mieux, l'autorisation chez Meta. */

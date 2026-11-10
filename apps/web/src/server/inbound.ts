@@ -8,7 +8,7 @@ import { agentOnCustomerMessage } from "./agent-inbox-core"
 
 const CHANNELS = ["E-mail", "WhatsApp", "Téléphone", "Autre"]
 
-export type InboundInput = { channel: string; name?: string; phone?: string; email?: string; text: string; subject?: string }
+export type InboundInput = { channel: string; name?: string; phone?: string; email?: string; text: string; subject?: string; externalId?: string }
 
 const digits = (v: string) => v.replace(/\D/g, "")
 
@@ -58,7 +58,7 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
   await db.transaction(async (tx) => {
     if (conv) await tx.update(conversation).set({ status: "open", updatedAt: new Date() }).where(eq(conversation.id, convId))
     else await tx.insert(conversation).values({ id: convId, organizationId: orgId, contactId: c.id, channel, subject: (input.subject?.trim() || `${channel} — ${author}`).slice(0, 200) })
-    await tx.insert(message).values({ id: newId(), conversationId: convId, content: input.text, authorId: null, authorName: author, fromCustomer: true })
+    await tx.insert(message).values({ id: newId(), conversationId: convId, content: input.text, authorId: null, authorName: author, fromCustomer: true, externalId: input.externalId ?? null })
   })
 
   await onMessageReceived(orgId, convId, c.id, channel)

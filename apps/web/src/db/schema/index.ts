@@ -224,6 +224,9 @@ export const message = pgTable("message", {
   fromCustomer: boolean("from_customer").notNull().default(false),
   /** Message écrit par l'Agent. */
   byAgent: boolean("by_agent").notNull().default(false),
+  /** Identifiant du message chez Meta (WhatsApp…) et suivi d'envoi : sent, delivered, read, failed. */
+  externalId: text("external_id"),
+  deliveryStatus: text("delivery_status"),
   /** Comment la réponse est partie : "email" (envoyé), "whatsapp" (ouvert dans WhatsApp), null = note interne. */
   delivery: text("delivery"),
   /** Adresse e-mail ou numéro auquel la réponse a été envoyée. */

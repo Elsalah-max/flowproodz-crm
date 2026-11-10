@@ -95,9 +95,11 @@ function InboxPage() {
   const send = async (e: FormEvent) => {
     e.preventDefault()
     if (!conv || !reply.trim() || emailBlocked || waBlocked) return
-    // WhatsApp s'ouvre tout de suite (sinon le navigateur bloque la fenêtre), puis la réponse est consignée.
-    if (mode === "whatsapp" && waPhone) window.open(whatsappUrl(waPhone, reply), "_blank", "noopener")
-    const toastText = mode === "email" ? t("inbox.sentEmail", { to: person?.email ?? "" }) : mode === "whatsapp" ? t("inbox.sentWa") : t("inbox.noteAdded")
+    // Sans numéro WhatsApp Business connecté : WhatsApp s'ouvre tout de suite (sinon le navigateur bloque la fenêtre).
+    const waApi = !!detail?.whatsappApi
+    if (mode === "whatsapp" && waPhone && !waApi) window.open(whatsappUrl(waPhone, reply), "_blank", "noopener")
+    const toastText =
+      mode === "email" ? t("inbox.sentEmail", { to: person?.email ?? "" }) : mode === "whatsapp" ? (waApi ? t("inbox.sentWaApi") : t("inbox.sentWa")) : t("inbox.noteAdded")
     const ok = await run(async () => {
       if (usedSuggestion && mode !== "note") await resolveAgentReply({ data: { id: usedSuggestion, used: true } })
       await postMessage({ data: { conversationId: conv.id, content: reply, mode, sentTo: mode === "whatsapp" ? (waPhone ?? undefined) : undefined } })
@@ -213,7 +215,13 @@ function InboxPage() {
                     <p className="whitespace-pre-wrap">{m.content}</p>
                     {!m.fromCustomer && (
                       <p className="mt-1 text-xs text-muted-foreground" data-testid="inbox-delivery">
-                        {m.delivery === "email" ? t("inbox.d.email", { to: m.sentTo ?? "" }) : m.delivery === "whatsapp" ? t("inbox.d.wa") : t("inbox.d.note")}
+                        {m.delivery === "email"
+                          ? t("inbox.d.email", { to: m.sentTo ?? "" })
+                          : m.delivery === "whatsapp"
+                            ? m.deliveryStatus
+                              ? t("inbox.d.waStatus", { status: t(`inbox.wa.${m.deliveryStatus as "sent"}`) })
+                              : t("inbox.d.wa")
+                            : t("inbox.d.note")}
                       </p>
                     )}
                   </div>
@@ -307,7 +315,7 @@ function InboxPage() {
                       t("inbox.h.email", { to: person.email })
                     )
                   ) : mode === "whatsapp" ? (
-                    waPhone ? t("inbox.h.wa") : t(person ? "inbox.h.noPhone" : "inbox.h.noContact")
+                    waPhone ? (detail.whatsappApi ? t("inbox.h.waApi") : t("inbox.h.wa")) : t(person ? "inbox.h.noPhone" : "inbox.h.noContact")
                   ) : (
                     t("inbox.h.note")
                   )}
@@ -321,7 +329,7 @@ function InboxPage() {
                     onChange={(e) => setReply(e.target.value)}
                   />
                   <Button type="submit" disabled={busy || !reply.trim() || emailBlocked || waBlocked}>
-                    <SendIcon /> {mode === "email" ? t("inbox.send.email") : mode === "whatsapp" ? t("inbox.send.wa") : t("inbox.send.note")}
+                    <SendIcon /> {mode === "email" ? t("inbox.send.email") : mode === "whatsapp" ? (detail.whatsappApi ? t("inbox.send.waApi") : t("inbox.send.wa")) : t("inbox.send.note")}
                   </Button>
                 </div>
               </form>

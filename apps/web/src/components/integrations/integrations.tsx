@@ -320,6 +320,13 @@ function MetaSetupGuide() {
           </div>
         </li>
         <li>{t("int.meta.guide.s4")}</li>
+        <li>
+          {t("int.meta.guide.s5")}
+          <div className="mt-2 flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 text-xs">{`${origin}/api/meta/webhook`}</code>
+            <CopyButton value={`${origin}/api/meta/webhook`} />
+          </div>
+        </li>
       </ol>
     </section>
   )
@@ -344,7 +351,7 @@ function MetaPanel({ kind, data }: { kind: MetaKind; data: Data }) {
             <div className="grid gap-1 rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-testid="meta-today">
               <p className="font-medium">{t("int.meta.today")}</p>
               <p className="text-muted-foreground">{t(`int.meta.today.${kind}`)}</p>
-              <p className="text-xs text-muted-foreground">{t(kind === "whatsapp" ? "int.meta.soon.whatsapp" : "int.meta.soon")}</p>
+              {kind !== "whatsapp" && <p className="text-xs text-muted-foreground">{t("int.meta.soon")}</p>}
             </div>
             {kind !== "whatsapp" && <MetaLeadsImport />}
             <div>

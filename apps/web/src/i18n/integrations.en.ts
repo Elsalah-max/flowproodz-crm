@@ -157,7 +157,7 @@ export const integrationsEn: Record<keyof typeof integrationsFr, string> = {
   "cat.group.automation": "Automation",
   "cat.group.payments": "Online payment",
   "cat.desc.email": "Send your invoices and reminders from Outlook, Gmail, OVH or any SMTP server.",
-  "cat.desc.whatsapp": "Send an invoice or a reminder in one click: WhatsApp opens with the message ready.",
+  "cat.desc.whatsapp": "Receive and answer WhatsApp messages in the Inbox, from your WhatsApp Business number.",
   "cat.desc.inboxSync": "Receive your customer emails directly in the CRM Inbox.",
   "cat.desc.waApi": "Automatic sending and receiving of WhatsApp messages in the Inbox.",
   "cat.desc.calendar": "Your due dates in Outlook, Google Calendar or Apple Calendar through a private link.",

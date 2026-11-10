@@ -4,6 +4,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { agentAction, contact, conversation, integrationEmail, member, message, user } from "@/db/schema"
 import { pendingReplyOf } from "./agent-inbox-core"
+import { WhatsAppError, sendWhatsAppText, whatsappConnection } from "./meta-messaging"
 import { sendConversationEmail } from "./inbox-mail"
 import { authed } from "./session"
 import { newId } from "./util"
@@ -88,6 +89,7 @@ export const getConversation = createServerFn({ method: "GET" })
           delivery: message.delivery,
           sentTo: message.sentTo,
           byAgent: message.byAgent,
+          deliveryStatus: message.deliveryStatus,
           createdAt: message.createdAt,
         })
         .from(message)
@@ -104,6 +106,8 @@ export const getConversation = createServerFn({ method: "GET" })
       messages,
       contact: person ? { name: `${person.firstName} ${person.lastName}`.trim(), email: person.email, phone: person.phone } : null,
       emailReady: mail.length > 0,
+      // Numéro WhatsApp Business connecté : la réponse part depuis le CRM (sinon WhatsApp s'ouvre avec le message prêt).
+      whatsappApi: !!(await whatsappConnection(context.session.organizationId)),
       currency: context.session.currency,
       // Agent : disponible avec le pack Agent (et dans la démo), réponse proposée en attente.
       agent: {
@@ -122,6 +126,15 @@ const createInput = z.object({
   /** Envoie aussi ce premier message au contact par e-mail. */
   sendEmail: z.boolean().optional(),
 })
+
+/** Téléphone du contact d'une conversation (envoi WhatsApp), ou erreur claire s'il manque. */
+async function contactPhone(orgId: string, contactId: string | null) {
+  if (!contactId) throw new Error("Choisissez un contact pour lui écrire sur WhatsApp.")
+  const [c] = await db.select({ phone: contact.phone }).from(contact).where(and(eq(contact.id, contactId), eq(contact.organizationId, orgId))).limit(1)
+  const phone = c?.phone?.trim()
+  if (!phone) throw new Error("Ce contact n'a pas de numéro de téléphone : ajoutez-le sur sa fiche.")
+  return phone
+}
 
 /** Adresse e-mail du contact d'une conversation, ou erreur claire si elle manque. */
 async function contactEmail(orgId: string, contactId: string | null) {
@@ -190,13 +203,25 @@ export const postMessage = createServerFn({ method: "POST" })
       .limit(1)
     if (!conv) throw new Error("Conversation introuvable")
     let sentTo: string | null = null
+    let externalId: string | null = null
     if (data.mode === "email") {
       sentTo = await contactEmail(organizationId, conv.contactId)
       await sendConversationEmail(organizationId, { to: sentTo, subject: conv.subject, content: data.content, senderName: name, orgName: context.session.organizationName })
-    } else if (data.mode === "whatsapp") sentTo = data.sentTo || null
+    } else if (data.mode === "whatsapp") {
+      sentTo = data.sentTo || null
+      if (await whatsappConnection(organizationId)) {
+        const phone = await contactPhone(organizationId, conv.contactId)
+        try {
+          externalId = await sendWhatsAppText(organizationId, phone, data.content)
+        } catch (e) {
+          throw new Error(e instanceof WhatsAppError ? e.message : "Envoi WhatsApp impossible")
+        }
+        sentTo = phone
+      }
+    }
     const delivery = data.mode === "note" ? null : data.mode
     await db.transaction(async (tx) => {
-      await tx.insert(message).values({ id: newId(), conversationId: conv.id, content: data.content, authorId: userId, authorName: name, delivery, sentTo })
+      await tx.insert(message).values({ id: newId(), conversationId: conv.id, content: data.content, authorId: userId, authorName: name, delivery, sentTo, externalId, deliveryStatus: externalId ? "sent" : null })
       // Un humain a répondu : le compteur de réponses automatiques repart de zéro, les propositions en attente sont retirées.
       await tx.update(conversation).set({ updatedAt: new Date(), status: "open", ...(delivery ? { agentStreak: 0 } : {}) }).where(eq(conversation.id, conv.id))
       if (delivery)
@@ -205,7 +230,7 @@ export const postMessage = createServerFn({ method: "POST" })
           .set({ status: "cancelled", decidedAt: new Date() })
           .where(and(eq(agentAction.conversationId, conv.id), eq(agentAction.status, "pending")))
     })
-    return { ok: true, delivery }
+    return { ok: true, delivery, viaApi: !!externalId }
   })
 
 const updateInput = z.object({

@@ -155,7 +155,7 @@ export const integrationsFr = {
   "cat.group.automation": "Automatisation",
   "cat.group.payments": "Paiement en ligne",
   "cat.desc.email": "Envoyez vos factures et relances depuis Outlook, Gmail, OVH ou tout serveur SMTP.",
-  "cat.desc.whatsapp": "Envoyez une facture ou une relance en un clic : WhatsApp s'ouvre avec le message prêt.",
+  "cat.desc.whatsapp": "Recevez et répondez aux messages WhatsApp dans l'Inbox, depuis votre numéro WhatsApp Business.",
   "cat.desc.inboxSync": "Recevez vos e-mails clients directement dans l'Inbox du CRM.",
   "cat.desc.waApi": "Envoi automatique et réception des messages WhatsApp dans l'Inbox.",
   "cat.desc.calendar": "Vos échéances dans Outlook, Google Agenda ou Apple Calendrier via un lien privé.",
