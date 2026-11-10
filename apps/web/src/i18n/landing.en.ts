@@ -122,26 +122,30 @@ export const landingEn: Record<keyof typeof landingFr, string> = {
   "lp.faq.title": "Your questions, answered.",
   "lp.faq.q1": "What exactly is Flowproodz?",
   "lp.faq.a1":
-    "Online software that brings together your leads, clients, ongoing deals, follow-ups, invoices and expenses. At any time you know whom to follow up, who owes you money and how much you earn.",
+    "Online software that brings together your leads, clients, sales, messages (WhatsApp, Messenger, Instagram, email), quotes, invoices and expenses. You always know who to follow up, who owes you money and how much you earn.",
   "lp.faq.q2": "Do I need to install anything?",
   "lp.faq.a2": "No. Flowproodz runs in the browser, on computer and phone. Your data is saved online and follows your team.",
   "lp.faq.q3": "Is my data kept separate from other companies?",
   "lp.faq.a3":
-    "Yes. Each workspace is isolated: only your colleagues see your data. Everyone signs in with their own account and you can remove access at any time.",
+    "Yes. Each workspace is isolated: only your colleagues see your data. Everyone signs in with their own account, two-factor authentication is available, and a log shows who did what. You can remove access at any time.",
   "lp.faq.q4": "Can I work as a team?",
   "lp.faq.a4":
     "Yes. The owner adds colleagues from the Team page. They share clients and deals. Expenses, salaries and profit stay visible to the owner only.",
   "lp.faq.q5": "Do invoices follow Tunisian rules?",
   "lp.faq.a5":
-    "Invoices are in dinars with three decimals, VAT by rate, stamp duty and automatic numbering. Download them as PDF and send them by email or WhatsApp.",
+    "Yes. Quotes and invoices in dinars with three decimals, VAT by rate, stamp duty, withholding tax with certificate tracking, automatic numbering and recurring invoices. Your clients can accept a quote online and pay an invoice by card or e-DINAR.",
   "lp.faq.q6": "How do WhatsApp, Gmail and social networks work?",
   "lp.faq.a6":
-    "WhatsApp opens with the reminder or invoice message ready. Gmail sends your invoices from your own address. Leads from Facebook, Instagram, LinkedIn or TikTok are saved with their source.",
+    "Connect WhatsApp Business, Facebook, Instagram and Gmail in one click: your clients' messages arrive in a single inbox and you reply from Flowproodz. Leads from your Facebook, Instagram and Google Ads ads are added automatically, with their source.",
   "lp.faq.q7": "I already use Excel. Can I import my contacts?",
   "lp.faq.a7": "Yes. Save your Excel file as CSV and import it: your contacts are created in one go.",
   "lp.faq.q8": "Can I connect Flowproodz to my other tools?",
   "lp.faq.a8":
-    "Yes. A documented API and webhooks let your tools, Zapier, Make, n8n or your automated agents read and add data in your CRM.",
+    "Yes. A documented API, webhooks and an MCP server let Zapier, Make, n8n or your automated agents read and add data in your CRM.",
+  "lp.faq.q9": "What is the Agent?",
+  "lp.faq.a9": "An artificial-intelligence assistant trained on your business: your offers, prices and terms. It answers your clients day and night, prepares your quotes and follow-ups, and tells you how your sales are going. You choose what it does alone and what it submits to you first.",
+  "lp.faq.q10": "Are there any costs on top of the subscription?",
+  "lp.faq.a10": "No. You pay a subscription for your plan, that's all: hosting, updates, the Agent and messaging are included. You can stop whenever you like and export all your data.",
 
   "lp.cta.title": "Every client followed up. Every dinar counted.",
   "lp.cta.text": "Create your Flowproodz workspace and finally see where your business stands.",

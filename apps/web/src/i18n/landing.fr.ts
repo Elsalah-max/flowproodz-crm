@@ -121,26 +121,30 @@ export const landingFr = {
   "lp.faq.title": "Vos questions, nos réponses.",
   "lp.faq.q1": "C'est quoi, concrètement, Flowproodz ?",
   "lp.faq.a1":
-    "Un logiciel en ligne qui rassemble vos prospects, vos clients, vos affaires en cours, vos relances, vos factures et vos dépenses. Vous savez à tout moment qui relancer, qui doit vous payer et combien vous gagnez.",
+    "Un logiciel en ligne qui rassemble vos prospects, vos clients, vos ventes, vos messages (WhatsApp, Messenger, Instagram, e-mail), vos devis, vos factures et vos dépenses. Vous savez à tout moment qui relancer, qui doit vous payer et combien vous gagnez.",
   "lp.faq.q2": "Faut-il installer quelque chose ?",
   "lp.faq.a2": "Non. Flowproodz s'utilise dans le navigateur, sur ordinateur comme sur téléphone. Vos données sont enregistrées en ligne et suivent l'équipe.",
   "lp.faq.q3": "Mes données sont-elles séparées de celles des autres entreprises ?",
   "lp.faq.a3":
-    "Oui. Chaque espace est cloisonné : seuls vos collaborateurs voient vos données. Chacun se connecte avec son propre compte et vous pouvez retirer un accès à tout moment.",
+    "Oui. Chaque espace est cloisonné : seuls vos collaborateurs voient vos données. Chacun se connecte avec son propre compte, la double authentification est disponible, et un journal indique qui a fait quoi. Vous pouvez retirer un accès à tout moment.",
   "lp.faq.q4": "Puis-je travailler en équipe ?",
   "lp.faq.a4":
     "Oui. Le propriétaire ajoute ses collègues depuis la page Équipe. Ils partagent les clients et les affaires. Les dépenses, les salaires et le bénéfice restent visibles par le propriétaire seulement.",
   "lp.faq.q5": "Les factures respectent-elles les règles tunisiennes ?",
   "lp.faq.a5":
-    "Les factures sont en dinars à trois décimales, avec TVA par taux, timbre fiscal et numérotation automatique. Vous les téléchargez en PDF et les envoyez par e-mail ou WhatsApp.",
+    "Oui. Devis et factures en dinars à trois décimales, TVA par taux, timbre fiscal, retenue à la source avec suivi des certificats, numérotation automatique et factures récurrentes. Vos clients peuvent accepter un devis en ligne et payer une facture par carte ou e-DINAR.",
   "lp.faq.q6": "Comment fonctionnent WhatsApp, Gmail et les réseaux sociaux ?",
   "lp.faq.a6":
-    "WhatsApp s'ouvre avec le message de relance ou la facture déjà prêts. Gmail envoie vos factures depuis votre adresse. Les prospects venus de Facebook, Instagram, LinkedIn ou TikTok sont enregistrés avec leur origine.",
+    "Connectez WhatsApp Business, Facebook, Instagram et Gmail en un clic : les messages de vos clients arrivent dans une seule boîte, et vous répondez depuis Flowproodz. Les prospects de vos publicités Facebook, Instagram et Google Ads sont ajoutés tout seuls, avec leur origine.",
   "lp.faq.q7": "Je travaille déjà avec Excel. Puis-je importer mes contacts ?",
   "lp.faq.a7": "Oui. Enregistrez votre fichier Excel au format CSV puis importez-le : vos contacts sont créés en une fois.",
   "lp.faq.q8": "Puis-je relier Flowproodz à mes autres outils ?",
   "lp.faq.a8":
-    "Oui. Une API documentée et des webhooks permettent à vos outils, à Zapier, Make, n8n ou à vos agents automatiques de lire et d'ajouter des données dans votre CRM.",
+    "Oui. Une API documentée, des webhooks et un serveur MCP permettent à Zapier, Make, n8n ou à vos agents automatiques de lire et d'ajouter des données dans votre CRM.",
+  "lp.faq.q9": "Qu'est-ce que l'Agent ?",
+  "lp.faq.a9": "Un assistant d'intelligence artificielle formé sur votre entreprise : vos offres, vos prix, vos conditions. Il répond à vos clients jour et nuit, prépare vos devis et vos relances, et vous dit où en sont vos ventes. Vous choisissez ce qu'il fait seul et ce qu'il vous soumet d'abord.",
+  "lp.faq.q10": "Y a-t-il des frais en plus de l'abonnement ?",
+  "lp.faq.a10": "Non. Vous payez un abonnement selon votre pack, c'est tout : l'hébergement, les mises à jour, l'Agent et la messagerie sont inclus. Vous pouvez arrêter quand vous voulez et exporter toutes vos données.",
 
   "lp.cta.title": "Chaque client suivi. Chaque dinar compté.",
   "lp.cta.text": "Créez votre espace Flowproodz et voyez enfin où en est votre activité.",

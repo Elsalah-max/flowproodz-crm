@@ -12,7 +12,7 @@ import { Section } from "./section"
 import { SectionHeading } from "./section-heading"
 import { Reveal } from "./motion"
 
-const FAQS = [1, 2, 3, 4, 5, 6, 7, 8]
+const FAQS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 export function Faqs() {
   const t = useT()
