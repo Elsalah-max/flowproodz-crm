@@ -6,7 +6,7 @@ import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
 import { FaInstagram, FaLinkedinIn } from "react-icons/fa6"
-import { SiFacebook, SiGmail, SiGoogle, SiGoogleanalytics, SiTiktok, SiWhatsapp } from "react-icons/si"
+import { SiFacebook, SiGmail, SiGoogle, SiGoogleads, SiGoogleanalytics, SiTiktok, SiWhatsapp } from "react-icons/si"
 import { Field, PageHeader, Pill, useAction } from "@/components/crm/kit"
 import { PasswordInput } from "@/components/crm/password-input"
 import { toast } from "@/components/toast"
@@ -80,7 +80,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent"
+type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads"
 
 type CatalogItem = {
   id: string
@@ -113,6 +113,10 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
         { id: "facebook", name: "Facebook", desc: "cat.desc.facebook", icon: <Logo><SiFacebook /></Logo>, color: "bg-[#1877F2]", kind: "connect", connected: data.meta.enabled ? !!data.meta.connections.facebook : !!data.leadToken, panel: data.meta.enabled ? "metaFacebook" : "leads" },
         { id: "instagram", name: "Instagram", desc: "cat.desc.instagram", icon: <Logo><FaInstagram /></Logo>, color: "bg-[#E4405F]", kind: "connect", connected: data.meta.enabled ? !!data.meta.connections.instagram : !!data.leadToken, panel: data.meta.enabled ? "metaInstagram" : "leads" },
       ],
+    },
+    {
+      title: "cat.group.ads",
+      items: [{ id: "googleads", name: "Google Ads", desc: "cat.desc.googleads", icon: <Logo><SiGoogleads /></Logo>, color: "bg-[#4285F4]", kind: "connect", connected: !!data.leadToken, panel: "googleads" }],
     },
     {
       title: "cat.group.ai",
@@ -162,6 +166,8 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
       return <ImportCard />
     case "agent":
       return <AgentCard data={data} />
+    case "googleads":
+      return <GoogleAdsCard data={data} />
     case "leads":
       return (
         <div className="grid gap-5">
@@ -856,6 +862,53 @@ function leadSnippet(origin: string, token: string, t: (k: TKey) => string) {
     `.then(function(r){f.innerHTML=r.ok?${JSON.stringify(t("lead.thanks"))}:${JSON.stringify(t("lead.error"))}})})})();`,
     "</script>",
   ].join("\n")
+}
+
+/** Prospects des formulaires publicitaires Google Ads : adresse et clé à coller dans Google Ads. */
+function GoogleAdsCard({ data }: { data: Data }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const origin = typeof window !== "undefined" ? window.location.origin : ""
+  const url = data.leadToken ? `${origin}/api/google-ads/${data.leadToken}` : ""
+  return (
+    <Card
+      title={t("gads.title")}
+      hint={t("gads.hint")}
+      icon={<MegaphoneIcon className="size-4" />}
+      status={<Pill tone={data.leadToken ? "green" : "neutral"}>{data.leadToken ? t("int.active") : t("int.notConnected")}</Pill>}
+    >
+      {data.leadToken ? (
+        <div className="grid gap-3" data-testid="gads-ready">
+          <Field label={t("gads.url")} htmlFor="gads-url">
+            <div className="flex items-center gap-2">
+              <Input id="gads-url" readOnly value={url} onFocus={(e) => e.target.select()} className="font-mono text-xs" />
+              <CopyButton value={url} />
+            </div>
+          </Field>
+          <Field label={t("gads.key")} htmlFor="gads-key">
+            <div className="flex items-center gap-2">
+              <Input id="gads-key" readOnly value={data.leadToken} onFocus={(e) => e.target.select()} className="font-mono text-xs" />
+              <CopyButton value={data.leadToken} />
+            </div>
+          </Field>
+          <ol className="grid list-decimal gap-1.5 pl-5 text-sm">
+            <li>{t("gads.s1")}</li>
+            <li>{t("gads.s2")}</li>
+            <li>{t("gads.s3")}</li>
+            <li>{t("gads.s4")}</li>
+          </ol>
+          <p className="text-xs text-muted-foreground">{t("gads.note")}</p>
+        </div>
+      ) : (
+        <div className="grid gap-2">
+          <p className="text-sm text-muted-foreground">{t("gads.enableHint")}</p>
+          <Button className="w-fit" disabled={!data.owner || busy} onClick={() => run(() => enableLeadForm(), t("mkt.lead.enabled"))}>
+            {t("gads.enable")}
+          </Button>
+        </div>
+      )}
+    </Card>
+  )
 }
 
 function LeadFormCard({ data }: { data: Data }) {
