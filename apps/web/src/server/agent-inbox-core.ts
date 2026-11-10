@@ -4,7 +4,7 @@ import { activity, agentAction, agentSettings, contact, conversation, message, o
 import { MODEL_FAST, isOfficeHours, isTrivialMessage } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callClaude, textOf } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
-import { sendWhatsAppText, whatsappConnection } from "./meta-messaging"
+import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
 import { newId } from "./util"
 
 // Logique serveur de l'Agent dans l'Inbox (aucune fonction appelée par le navigateur ici).
@@ -39,7 +39,7 @@ const instructions = (orgName: string, channel: string) =>
 type Draft = { reply: string; handoff: boolean; reason: string }
 
 /** Rédige la prochaine réponse de la conversation (sans rien envoyer). */
-export async function draftReply(orgId: string, convId: string, kind = "inbox"): Promise<Draft & { channel: string; contactEmail: string | null; contactPhone: string | null; contactName: string }> {
+export async function draftReply(orgId: string, convId: string, kind = "inbox"): Promise<Draft & { channel: string; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string }> {
   const [conv] = await db
     .select({ id: conversation.id, channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId })
     .from(conversation)
@@ -47,7 +47,9 @@ export async function draftReply(orgId: string, convId: string, kind = "inbox"):
     .limit(1)
   if (!conv) throw new Error("Conversation introuvable")
   const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1)
-  const [c] = conv.contactId ? await db.select({ firstName: contact.firstName, lastName: contact.lastName, email: contact.email, phone: contact.phone, status: contact.status }).from(contact).where(eq(contact.id, conv.contactId)).limit(1) : []
+  const [c] = conv.contactId
+    ? await db.select({ firstName: contact.firstName, lastName: contact.lastName, email: contact.email, phone: contact.phone, status: contact.status, messengerId: contact.messengerId, instagramId: contact.instagramId }).from(contact).where(eq(contact.id, conv.contactId)).limit(1)
+    : []
   const msgs = (await db.select({ content: message.content, fromCustomer: message.fromCustomer, byAgent: message.byAgent, delivery: message.delivery, at: message.createdAt }).from(message).where(eq(message.conversationId, conv.id)).orderBy(desc(message.createdAt)).limit(20)).reverse()
   const contactName = c ? `${c.firstName} ${c.lastName}`.trim() : "Client"
   const transcript = msgs
@@ -78,7 +80,7 @@ export async function draftReply(orgId: string, convId: string, kind = "inbox"):
     d = { reply: textOf(res), handoff: false, reason: "" }
   }
   if (!d.handoff && !d.reply) d = { reply: "", handoff: true, reason: "Réponse impossible à préparer" }
-  return { ...d, channel: conv.channel, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactName }
+  return { ...d, channel: conv.channel, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName }
 }
 
 const note = (convId: string, content: string) =>
@@ -120,6 +122,18 @@ export async function agentOnCustomerMessage(orgId: string, convId: string) {
       await db.insert(message).values({ id: newId(), conversationId: convId, content: d.reply, authorName: "Agent", byAgent: true, delivery: "email", sentTo: d.contactEmail })
       await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
       return { sent: true }
+    }
+    const socialKind = d.channel === "Messenger" ? "messenger" : d.channel === "Instagram" ? "instagram" : null
+    const socialId = socialKind ? d.contactSocial[socialKind] : null
+    if (autoNow && socialKind && socialId && (await socialConnection(orgId, socialKind))) {
+      try {
+        const mid = await sendSocialText(orgId, socialKind, socialId, d.reply)
+        await db.insert(message).values({ id: newId(), conversationId: convId, content: d.reply, authorName: "Agent", byAgent: true, delivery: socialKind, sentTo: d.channel, externalId: mid })
+        await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
+        return { sent: true }
+      } catch (e) {
+        await note(convId, `L'Agent n'a pas pu envoyer sa réponse sur ${d.channel} : ${e instanceof Error ? e.message : "erreur"}`)
+      }
     }
     if (autoNow && d.channel === "WhatsApp" && d.contactPhone && (await whatsappConnection(orgId))) {
       try {

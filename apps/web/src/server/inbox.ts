@@ -4,7 +4,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { agentAction, contact, conversation, integrationEmail, member, message, user } from "@/db/schema"
 import { pendingReplyOf } from "./agent-inbox-core"
-import { WhatsAppError, sendWhatsAppText, whatsappConnection } from "./meta-messaging"
+import { WhatsAppError, sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
 import { sendConversationEmail } from "./inbox-mail"
 import { authed } from "./session"
 import { newId } from "./util"
@@ -13,7 +13,7 @@ export const CONVERSATION_STATUSES = ["open", "resolved"] as const
 export const CONVERSATION_PRIORITIES = ["low", "normal", "high"] as const
 export const CONVERSATION_CHANNELS = ["Interne", "Téléphone", "E-mail", "WhatsApp", "Autre"] as const
 /** Façons d'envoyer une réponse : par e-mail au contact, en ouvrant WhatsApp, ou en note interne. */
-export const REPLY_MODES = ["email", "whatsapp", "note"] as const
+export const REPLY_MODES = ["email", "whatsapp", "social", "note"] as const
 
 const CONVERSATION_ID = sql.raw('"conversation"."id"')
 
@@ -108,6 +108,11 @@ export const getConversation = createServerFn({ method: "GET" })
       emailReady: mail.length > 0,
       // Numéro WhatsApp Business connecté : la réponse part depuis le CRM (sinon WhatsApp s'ouvre avec le message prêt).
       whatsappApi: !!(await whatsappConnection(context.session.organizationId)),
+      // Messenger / Instagram : Page connectée et client reconnu (il a écrit en premier).
+      socialReady:
+        (conv.channel === "Messenger" || conv.channel === "Instagram") &&
+        !!(await socialConnection(context.session.organizationId, conv.channel === "Messenger" ? "messenger" : "instagram")) &&
+        !!(await socialRecipient(context.session.organizationId, conv.contactId, conv.channel === "Messenger" ? "messenger" : "instagram")),
       currency: context.session.currency,
       // Agent : disponible avec le pack Agent (et dans la démo), réponse proposée en attente.
       agent: {
@@ -126,6 +131,13 @@ const createInput = z.object({
   /** Envoie aussi ce premier message au contact par e-mail. */
   sendEmail: z.boolean().optional(),
 })
+
+/** Identifiant Messenger ou Instagram du contact (il doit avoir écrit en premier). */
+async function socialRecipient(orgId: string, contactId: string | null, kind: "messenger" | "instagram") {
+  if (!contactId) return null
+  const [c] = await db.select({ messengerId: contact.messengerId, instagramId: contact.instagramId }).from(contact).where(and(eq(contact.id, contactId), eq(contact.organizationId, orgId))).limit(1)
+  return (kind === "messenger" ? c?.messengerId : c?.instagramId) ?? null
+}
 
 /** Téléphone du contact d'une conversation (envoi WhatsApp), ou erreur claire s'il manque. */
 async function contactPhone(orgId: string, contactId: string | null) {
@@ -197,7 +209,7 @@ export const postMessage = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { organizationId, userId, name } = context.session
     const [conv] = await db
-      .select({ id: conversation.id, contactId: conversation.contactId, subject: conversation.subject })
+      .select({ id: conversation.id, contactId: conversation.contactId, subject: conversation.subject, channel: conversation.channel })
       .from(conversation)
       .where(and(eq(conversation.id, data.conversationId), eq(conversation.organizationId, organizationId)))
       .limit(1)
@@ -207,6 +219,17 @@ export const postMessage = createServerFn({ method: "POST" })
     if (data.mode === "email") {
       sentTo = await contactEmail(organizationId, conv.contactId)
       await sendConversationEmail(organizationId, { to: sentTo, subject: conv.subject, content: data.content, senderName: name, orgName: context.session.organizationName })
+    } else if (data.mode === "social") {
+      if (conv.channel !== "Messenger" && conv.channel !== "Instagram") throw new Error("Cette conversation n'est pas une conversation Messenger ou Instagram.")
+      const kind = conv.channel === "Messenger" ? "messenger" : "instagram"
+      const recipient = await socialRecipient(organizationId, conv.contactId, kind)
+      if (!recipient) throw new Error("Ce contact ne vous a jamais écrit sur ce canal : impossible de lui répondre ici.")
+      try {
+        externalId = await sendSocialText(organizationId, kind, recipient, data.content)
+      } catch (e) {
+        throw new Error(e instanceof WhatsAppError ? e.message : "Envoi impossible")
+      }
+      sentTo = conv.channel
     } else if (data.mode === "whatsapp") {
       sentTo = data.sentTo || null
       if (await whatsappConnection(organizationId)) {
@@ -219,7 +242,7 @@ export const postMessage = createServerFn({ method: "POST" })
         sentTo = phone
       }
     }
-    const delivery = data.mode === "note" ? null : data.mode
+    const delivery = data.mode === "note" ? null : data.mode === "social" ? (conv.channel === "Messenger" ? "messenger" : "instagram") : data.mode
     await db.transaction(async (tx) => {
       await tx.insert(message).values({ id: newId(), conversationId: conv.id, content: data.content, authorId: userId, authorName: name, delivery, sentTo, externalId, deliveryStatus: externalId ? "sent" : null })
       // Un humain a répondu : le compteur de réponses automatiques repart de zéro, les propositions en attente sont retirées.

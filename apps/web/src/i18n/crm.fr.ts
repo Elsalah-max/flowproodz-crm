@@ -20,6 +20,8 @@ export const crmFr = {
   "channel.Téléphone": "Téléphone",
   "channel.E-mail": "E-mail",
   "channel.WhatsApp": "WhatsApp",
+  "channel.Messenger": "Messenger",
+  "channel.Instagram": "Instagram",
   "channel.Autre": "Autre",
   "priority.low": "Basse",
   "priority.normal": "Normale",

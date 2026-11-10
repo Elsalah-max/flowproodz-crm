@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { integrationMeta } from "@/db/schema"
 import { decryptSecret, encryptSecret, hmacHex, safeEqual } from "./crypto"
-import { subscribeWaba } from "./meta-messaging"
+import { subscribePage, subscribeWaba } from "./meta-messaging"
 import { META_KINDS } from "./util"
 import type { MetaKind } from "./util"
 
@@ -114,6 +114,8 @@ export async function saveConnection(orgId: string, kind: MetaKind, f: Found) {
   await db.insert(integrationMeta).values({ organizationId: orgId, kind, ...values }).onConflictDoUpdate({ target: [integrationMeta.organizationId, integrationMeta.kind], set: values })
   // WhatsApp : les messages reçus sur ce numéro sont envoyés au CRM.
   if (kind === "whatsapp" && f.extra.wabaId) await subscribeWaba(f.extra.wabaId, f.token)
+  // Facebook / Instagram : les messages privés reçus par la Page (ou son compte Instagram) sont envoyés au CRM.
+  if ((kind === "facebook" || kind === "instagram") && f.extra.pageId) await subscribePage(f.extra.pageId, f.token)
 }
 
 /** Supprime la connexion et retire, au mieux, l'autorisation chez Meta. */

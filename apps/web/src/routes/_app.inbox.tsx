@@ -64,7 +64,9 @@ function InboxPage() {
   const conv = detail?.conversation
   const person = detail?.contact ?? null
   const waPhone = person?.phone ? normalizePhone(person.phone, detail?.currency ?? "TND") : null
-  const defaultMode = (): Mode => (conv?.channel === "WhatsApp" && waPhone ? "whatsapp" : conv?.channel === "E-mail" && person?.email ? "email" : "note")
+  const social = conv?.channel === "Messenger" || conv?.channel === "Instagram"
+  const defaultMode = (): Mode =>
+    social && detail?.socialReady ? "social" : conv?.channel === "WhatsApp" && waPhone ? "whatsapp" : conv?.channel === "E-mail" && person?.email ? "email" : "note"
   const [mode, setMode] = useState<Mode>(defaultMode)
   useEffect(() => {
     setMode(defaultMode())
@@ -90,7 +92,7 @@ function InboxPage() {
   }
 
   const emailBlocked = mode === "email" && (!detail?.emailReady || !person?.email)
-  const waBlocked = mode === "whatsapp" && !waPhone
+  const waBlocked = (mode === "whatsapp" && !waPhone) || (mode === "social" && !detail?.socialReady)
 
   const send = async (e: FormEvent) => {
     e.preventDefault()
@@ -99,7 +101,15 @@ function InboxPage() {
     const waApi = !!detail?.whatsappApi
     if (mode === "whatsapp" && waPhone && !waApi) window.open(whatsappUrl(waPhone, reply), "_blank", "noopener")
     const toastText =
-      mode === "email" ? t("inbox.sentEmail", { to: person?.email ?? "" }) : mode === "whatsapp" ? (waApi ? t("inbox.sentWaApi") : t("inbox.sentWa")) : t("inbox.noteAdded")
+      mode === "email"
+        ? t("inbox.sentEmail", { to: person?.email ?? "" })
+        : mode === "whatsapp"
+          ? waApi
+            ? t("inbox.sentWaApi")
+            : t("inbox.sentWa")
+          : mode === "social"
+            ? t("inbox.sentSocial", { channel: conv.channel })
+            : t("inbox.noteAdded")
     const ok = await run(async () => {
       if (usedSuggestion && mode !== "note") await resolveAgentReply({ data: { id: usedSuggestion, used: true } })
       await postMessage({ data: { conversationId: conv.id, content: reply, mode, sentTo: mode === "whatsapp" ? (waPhone ?? undefined) : undefined } })
@@ -217,7 +227,9 @@ function InboxPage() {
                       <p className="mt-1 text-xs text-muted-foreground" data-testid="inbox-delivery">
                         {m.delivery === "email"
                           ? t("inbox.d.email", { to: m.sentTo ?? "" })
-                          : m.delivery === "whatsapp"
+                          : m.delivery === "messenger" || m.delivery === "instagram"
+                            ? t("inbox.d.social", { channel: m.delivery === "messenger" ? "Messenger" : "Instagram" })
+                            : m.delivery === "whatsapp"
                             ? m.deliveryStatus
                               ? t("inbox.d.waStatus", { status: t(`inbox.wa.${m.deliveryStatus as "sent"}`) })
                               : t("inbox.d.wa")
@@ -282,6 +294,7 @@ function InboxPage() {
                 <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("inbox.mode")}>
                   {(
                     [
+                      ...(social ? ([["social", MessageCircleIcon, conv.channel]] as const) : []),
                       ["email", MailIcon, t("inbox.mode.email")],
                       ["whatsapp", MessageCircleIcon, t("inbox.mode.wa")],
                       ["note", StickyNoteIcon, t("inbox.mode.note")],
@@ -314,6 +327,8 @@ function InboxPage() {
                     ) : (
                       t("inbox.h.email", { to: person.email })
                     )
+                  ) : mode === "social" ? (
+                    detail.socialReady ? t("inbox.h.social", { channel: conv.channel }) : t("inbox.h.socialOff", { channel: conv.channel })
                   ) : mode === "whatsapp" ? (
                     waPhone ? (detail.whatsappApi ? t("inbox.h.waApi") : t("inbox.h.wa")) : t(person ? "inbox.h.noPhone" : "inbox.h.noContact")
                   ) : (
@@ -329,7 +344,16 @@ function InboxPage() {
                     onChange={(e) => setReply(e.target.value)}
                   />
                   <Button type="submit" disabled={busy || !reply.trim() || emailBlocked || waBlocked}>
-                    <SendIcon /> {mode === "email" ? t("inbox.send.email") : mode === "whatsapp" ? (detail.whatsappApi ? t("inbox.send.waApi") : t("inbox.send.wa")) : t("inbox.send.note")}
+                    <SendIcon />{" "}
+                    {mode === "email"
+                      ? t("inbox.send.email")
+                      : mode === "whatsapp"
+                        ? detail.whatsappApi
+                          ? t("inbox.send.waApi")
+                          : t("inbox.send.wa")
+                        : mode === "social"
+                          ? t("inbox.send.social", { channel: conv.channel })
+                          : t("inbox.send.note")}
                   </Button>
                 </div>
               </form>

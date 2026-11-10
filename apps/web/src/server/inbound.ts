@@ -6,9 +6,9 @@ import { emitEvent } from "./webhooks"
 import { onMessageReceived } from "./automations-core"
 import { agentOnCustomerMessage } from "./agent-inbox-core"
 
-const CHANNELS = ["E-mail", "WhatsApp", "Téléphone", "Autre"]
+const CHANNELS = ["E-mail", "WhatsApp", "Messenger", "Instagram", "Téléphone", "Autre"]
 
-export type InboundInput = { channel: string; name?: string; phone?: string; email?: string; text: string; subject?: string; externalId?: string }
+export type InboundInput = { channel: string; name?: string; phone?: string; email?: string; text: string; subject?: string; externalId?: string; social?: { kind: "messenger" | "instagram"; id: string } }
 
 const digits = (v: string) => v.replace(/\D/g, "")
 
@@ -25,7 +25,8 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
   // Les 8 derniers chiffres suffisent à reconnaître un numéro, avec ou sans indicatif (+216…).
   const phoneMatch = d.length >= 8 ? sql`right(regexp_replace(coalesce(${contact.phone}, ''), '\\D', '', 'g'), 8) = ${d.slice(-8)}` : undefined
   const byEmail = email ? sql`lower(${contact.email}) = ${email}` : undefined
-  const cond = phoneMatch && byEmail ? sql`(${phoneMatch} or ${byEmail})` : (phoneMatch ?? byEmail)
+  const bySocial = input.social ? (input.social.kind === "messenger" ? eq(contact.messengerId, input.social.id) : eq(contact.instagramId, input.social.id)) : undefined
+  const cond = bySocial ?? (phoneMatch && byEmail ? sql`(${phoneMatch} or ${byEmail})` : (phoneMatch ?? byEmail))
   if (!cond) throw new Error("Un numéro de téléphone (8 chiffres minimum) ou un e-mail est requis.")
 
   let [c] = await db
@@ -41,7 +42,19 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
     const firstName = parts[0].slice(0, 100)
     const lastName = parts.slice(1).join(" ").slice(0, 100)
     const id = newId()
-    await db.insert(contact).values({ id, organizationId: orgId, firstName, lastName, email, phone, status: "prospect", source: channel === "Autre" ? "API" : channel, origin: "message" })
+    await db.insert(contact).values({
+      id,
+      organizationId: orgId,
+      firstName,
+      lastName,
+      email,
+      phone,
+      status: "prospect",
+      source: channel === "Autre" ? "API" : channel,
+      origin: "message",
+      messengerId: input.social?.kind === "messenger" ? input.social.id : null,
+      instagramId: input.social?.kind === "instagram" ? input.social.id : null,
+    })
     emitEvent(orgId, "contact.created", { id, firstName, lastName, email })
     c = { id, firstName, lastName }
     created = true

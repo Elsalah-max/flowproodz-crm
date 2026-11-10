@@ -21,6 +21,8 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
   "channel.Téléphone": "Phone",
   "channel.E-mail": "Email",
   "channel.WhatsApp": "WhatsApp",
+  "channel.Messenger": "Messenger",
+  "channel.Instagram": "Instagram",
   "channel.Autre": "Other",
   "priority.low": "Low",
   "priority.normal": "Normal",

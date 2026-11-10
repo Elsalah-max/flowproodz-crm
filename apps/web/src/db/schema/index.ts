@@ -149,6 +149,9 @@ export const contact = pgTable("contact", {
   instagram: text("instagram"),
   twitter: text("twitter"),
   tiktok: text("tiktok"),
+  /** Identifiants chez Meta pour les messages privés (Messenger, Instagram). */
+  messengerId: text("messenger_id"),
+  instagramId: text("instagram_id"),
   archived: boolean("archived").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

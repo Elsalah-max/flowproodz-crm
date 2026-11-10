@@ -4,7 +4,8 @@ import { integrationMeta, message } from "@/db/schema"
 import { decryptSecret, hmacHex, safeEqual } from "./crypto"
 import { receiveMessage } from "./inbound"
 
-// Messagerie Meta côté serveur : réception (webhook) et envoi des messages WhatsApp par l'API officielle (Cloud API).
+// Messagerie Meta côté serveur : réception (webhook) et envoi des messages WhatsApp (Cloud API),
+// Messenger (Page Facebook) et Instagram (messages privés du compte professionnel relié à la Page).
 
 const version = () => process.env.META_GRAPH_VERSION ?? "v21.0"
 const graphBase = () => (process.env.META_GRAPH_BASE ?? `https://graph.facebook.com/${version()}`).replace(/\/$/, "")
@@ -59,6 +60,106 @@ export async function sendWhatsAppText(orgId: string, toPhone: string, text: str
   return json.messages[0].id
 }
 
+type SocialKind = "messenger" | "instagram"
+
+/** Connexion Messenger (Page Facebook) ou Instagram d'un espace : Page, compte et jeton de la Page. */
+export async function socialConnection(orgId: string, kind: SocialKind) {
+  const [row] = await db
+    .select()
+    .from(integrationMeta)
+    .where(and(eq(integrationMeta.organizationId, orgId), eq(integrationMeta.kind, kind === "messenger" ? "facebook" : "instagram")))
+    .limit(1)
+  if (!row) return null
+  try {
+    const extra = JSON.parse(row.extra ?? "{}") as { pageId?: string }
+    return { accountId: row.accountId, pageId: extra.pageId ?? row.accountId, token: decryptSecret(row.tokenEnc) }
+  } catch {
+    return null
+  }
+}
+
+/** Répond à un client sur Messenger ou Instagram (dans les 24 h qui suivent son dernier message). */
+export async function sendSocialText(orgId: string, kind: SocialKind, recipientId: string, text: string) {
+  const conn = await socialConnection(orgId, kind)
+  const name = kind === "messenger" ? "Messenger" : "Instagram"
+  if (!conn) throw new WhatsAppError(`${kind === "messenger" ? "Facebook" : "Instagram"} n'est pas connecté : ouvrez Intégrations.`)
+  const res = await fetch(`${graphBase()}/me/messages?${new URLSearchParams({ access_token: conn.token }).toString()}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ recipient: { id: recipientId }, messaging_type: "RESPONSE", message: { text: text.slice(0, kind === "messenger" ? 2000 : 1000) } }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  const json = (await res.json().catch(() => ({}))) as { message_id?: string; error?: { code?: number; error_subcode?: number; message?: string } }
+  if (!res.ok || !json.message_id) {
+    const e = json.error
+    if (e?.error_subcode === 2018278 || e?.error_subcode === 2534022 || e?.code === 10)
+      throw new WhatsAppError(`Plus de 24 h depuis le dernier message du client : ${name} ne permet plus de lui répondre d'ici. Répondez-lui depuis ${name} directement.`)
+    if (e?.code === 190) throw new WhatsAppError(`La connexion ${name} a expiré : reconnectez-la dans Intégrations.`)
+    throw new WhatsAppError(`${name} a refusé l'envoi${e?.message ? ` : ${e.message}` : ""}.`)
+  }
+  return json.message_id
+}
+
+/** Abonne l'application aux messages privés de la Page (Messenger et Instagram relié), à la connexion. */
+export async function subscribePage(pageId: string, token: string) {
+  try {
+    await fetch(`${graphBase()}/${pageId}/subscribed_apps?${new URLSearchParams({ subscribed_fields: "messages", access_token: token }).toString()}`, { method: "POST", signal: AbortSignal.timeout(10_000) })
+  } catch {
+    /* peut aussi être fait depuis le tableau de bord de Meta */
+  }
+}
+
+/** Nom affiché d'un client Messenger / Instagram (au mieux ; sinon un nom générique). */
+async function socialName(kind: SocialKind, userId: string, token: string) {
+  try {
+    const fields = kind === "messenger" ? "first_name,last_name" : "name,username"
+    const r = await fetch(`${graphBase()}/${userId}?${new URLSearchParams({ fields, access_token: token }).toString()}`, { signal: AbortSignal.timeout(8000) })
+    const j = (await r.json()) as { first_name?: string; last_name?: string; name?: string; username?: string }
+    const n = kind === "messenger" ? `${j.first_name ?? ""} ${j.last_name ?? ""}`.trim() : (j.name || j.username || "")
+    if (n) return n
+  } catch {
+    /* nom générique */
+  }
+  return kind === "messenger" ? "Client Messenger" : "Client Instagram"
+}
+
+type SocialEvent = { sender?: { id?: string }; recipient?: { id?: string }; message?: { mid?: string; text?: string; is_echo?: boolean; attachments?: { type?: string }[] } }
+
+/** Messages privés Messenger (object « page ») ou Instagram (object « instagram »). */
+async function handleSocial(payload: { object?: string; entry?: { id?: string; messaging?: SocialEvent[] }[] }) {
+  const kind: SocialKind = payload.object === "page" ? "messenger" : "instagram"
+  const channel = kind === "messenger" ? "Messenger" : "Instagram"
+  let received = 0
+  for (const entry of payload.entry ?? []) {
+    if (!entry.id) continue
+    const [conn] = await db
+      .select({ orgId: integrationMeta.organizationId })
+      .from(integrationMeta)
+      .where(and(eq(integrationMeta.kind, kind === "messenger" ? "facebook" : "instagram"), eq(integrationMeta.accountId, entry.id)))
+      .limit(1)
+    if (!conn) continue
+    for (const ev of entry.messaging ?? []) {
+      const m = ev.message
+      const from = ev.sender?.id
+      // Les « échos » sont les messages envoyés par l'entreprise elle-même : déjà rangés ou écrits hors du CRM.
+      if (!m?.mid || !from || m.is_echo || from === entry.id) continue
+      try {
+        const [dup] = await db.select({ id: message.id }).from(message).where(eq(message.externalId, m.mid)).limit(1)
+        if (dup) continue
+        const att = m.attachments?.[0]?.type
+        const text = (m.text ?? "").trim() || (att ? `[${LABELS[att] ?? "Pièce jointe"} reçu — à ouvrir dans ${channel}]` : "[Message vide]")
+        const c = await socialConnection(conn.orgId, kind)
+        const name = c ? await socialName(kind, from, c.token) : undefined
+        await receiveMessage(conn.orgId, { channel, name, text, externalId: m.mid, social: { kind, id: from } })
+        received++
+      } catch (e) {
+        console.error(`[${kind}] message`, e)
+      }
+    }
+  }
+  return { received, statuses: 0 }
+}
+
 /** Abonne l'application aux messages du compte WhatsApp Business (à la connexion). */
 export async function subscribeWaba(wabaId: string, token: string) {
   try {
@@ -72,7 +173,7 @@ type WaMessage = { id: string; from: string; type: string; text?: { body?: strin
 type WaValue = { metadata?: { phone_number_id?: string }; contacts?: { wa_id?: string; profile?: { name?: string } }[]; messages?: WaMessage[]; statuses?: { id: string; status: string }[] }
 type Payload = { object?: string; entry?: { id?: string; changes?: { field?: string; value?: WaValue }[] }[] }
 
-const LABELS: Record<string, string> = { image: "Photo", video: "Vidéo", audio: "Message vocal", voice: "Message vocal", document: "Document", sticker: "Autocollant", location: "Position", contacts: "Contact partagé" }
+const LABELS: Record<string, string> = { image: "Photo", video: "Vidéo", audio: "Message vocal", voice: "Message vocal", document: "Document", file: "Fichier", sticker: "Autocollant", location: "Position", contacts: "Contact partagé", story_mention: "Mention en story", share: "Partage" }
 
 /** Texte rangé dans l'Inbox pour un message WhatsApp (les médias sont signalés : à ouvrir dans WhatsApp). */
 function waText(m: WaMessage) {
@@ -91,6 +192,7 @@ const STATUS_RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, fa
 export async function handleMetaWebhook(payload: Payload) {
   let received = 0
   let statuses = 0
+  if (payload.object === "page" || payload.object === "instagram") return handleSocial(payload as Parameters<typeof handleSocial>[0])
   if (payload.object !== "whatsapp_business_account") return { received, statuses, ignored: payload.object ?? "?" }
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
