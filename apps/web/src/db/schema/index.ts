@@ -87,6 +87,8 @@ export const organization = pgTable("organization", {
   isDemo: boolean("is_demo").notNull().default(false),
   /** Carte « Bien démarrer » masquée par le propriétaire. */
   onboardingHiddenAt: timestamp("onboarding_hidden_at"),
+  /** Dernier e-mail de rappel du guide envoyé : 1 (J+2), 2 (J+5), 3 (J+10). */
+  onboardingReminder: integer("onboarding_reminder").notNull().default(0),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
