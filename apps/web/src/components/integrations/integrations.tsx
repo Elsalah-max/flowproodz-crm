@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
 import type { FormEvent, ReactNode } from "react"
-import { BotIcon, CalendarIcon, CheckIcon, CopyIcon, DownloadIcon, KeyRoundIcon, LockIcon, MailIcon, MegaphoneIcon, PlugZapIcon, SearchIcon, Trash2Icon, WebhookIcon } from "lucide-react"
+import { BotIcon, CalendarIcon, CheckIcon, CopyIcon, CreditCardIcon, DownloadIcon, KeyRoundIcon, LockIcon, MailIcon, MegaphoneIcon, PlugZapIcon, SearchIcon, Trash2Icon, WebhookIcon } from "lucide-react"
 import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
@@ -33,6 +33,7 @@ import {
   toggleWebhook,
 } from "@/server/integrations"
 import type { getIntegrations } from "@/server/integrations"
+import { disconnectKonnect, getKonnectSettings, saveKonnect } from "@/server/konnect"
 import type { MetaKind } from "@/server/util"
 
 type Data = Awaited<ReturnType<typeof getIntegrations>>
@@ -80,7 +81,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads"
+type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect"
 
 type CatalogItem = {
   id: string
@@ -113,6 +114,10 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
         { id: "facebook", name: "Facebook", desc: "cat.desc.facebook", icon: <Logo><SiFacebook /></Logo>, color: "bg-[#1877F2]", kind: "connect", connected: data.meta.enabled ? !!data.meta.connections.facebook : !!data.leadToken, panel: data.meta.enabled ? "metaFacebook" : "leads" },
         { id: "instagram", name: "Instagram", desc: "cat.desc.instagram", icon: <Logo><FaInstagram /></Logo>, color: "bg-[#E4405F]", kind: "connect", connected: data.meta.enabled ? !!data.meta.connections.instagram : !!data.leadToken, panel: data.meta.enabled ? "metaInstagram" : "leads" },
       ],
+    },
+    {
+      title: "cat.group.payments",
+      items: [{ id: "konnect", name: "Konnect", desc: "cat.desc.konnect", icon: <Logo><CreditCardIcon /></Logo>, color: "bg-[#00A651]", kind: "connect", connected: data.konnect, panel: "konnect" }],
     },
     {
       title: "cat.group.ads",
@@ -168,6 +173,8 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
       return <AgentCard data={data} />
     case "googleads":
       return <GoogleAdsCard data={data} />
+    case "konnect":
+      return <KonnectCard />
     case "leads":
       return (
         <div className="grid gap-5">
@@ -862,6 +869,91 @@ function leadSnippet(origin: string, token: string, t: (k: TKey) => string) {
     `.then(function(r){f.innerHTML=r.ok?${JSON.stringify(t("lead.thanks"))}:${JSON.stringify(t("lead.error"))}})})})();`,
     "</script>",
   ].join("\n")
+}
+
+/** Paiement en ligne des factures par les clients (Konnect : carte bancaire, e-DINAR, wallet). */
+function KonnectCard() {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const [cfg, setCfg] = useState<Awaited<ReturnType<typeof getKonnectSettings>> | null>(null)
+  const [form, setForm] = useState({ apiKey: "", walletId: "", sandbox: false })
+  const [editing, setEditing] = useState(false)
+  const load = () =>
+    getKonnectSettings().then((c) => {
+      setCfg(c)
+      setForm({ apiKey: "", walletId: c.walletId, sandbox: c.sandbox })
+    })
+  useEffect(() => {
+    void load()
+  }, [])
+  if (!cfg) return null
+  const showForm = !cfg.connected || editing
+  return (
+    <Card
+      title={t("konnect.title")}
+      hint={t("konnect.hint")}
+      icon={<CreditCardIcon className="size-4" />}
+      status={<Pill tone={cfg.connected ? "green" : "neutral"}>{cfg.connected ? t("int.connected") : t("int.notConnected")}</Pill>}
+    >
+      {!cfg.owner ? (
+        <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
+      ) : showForm ? (
+        <form
+          className="grid gap-3"
+          data-testid="konnect-form"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (await run(() => saveKonnect({ data: form }), t("konnect.saved"))) {
+              setEditing(false)
+              await load()
+            }
+          }}
+        >
+          <Field label={t("konnect.apiKey")} htmlFor="konnect-key">
+            <PasswordInput id="konnect-key" required autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} />
+          </Field>
+          <Field label={t("konnect.wallet")} htmlFor="konnect-wallet">
+            <Input id="konnect-wallet" required value={form.walletId} onChange={(e) => setForm({ ...form, walletId: e.target.value })} />
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[#FC5F00]" checked={form.sandbox} onChange={(e) => setForm({ ...form, sandbox: e.target.checked })} />
+            {t("konnect.sandbox")}
+          </label>
+          <p className="text-xs text-muted-foreground">{t("konnect.where")}</p>
+          <div className="flex gap-2">
+            <Button type="submit" disabled={busy}>
+              {t("common.save")}
+            </Button>
+            {editing && (
+              <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+                {t("common.cancel")}
+              </Button>
+            )}
+          </div>
+        </form>
+      ) : (
+        <div className="grid gap-3" data-testid="konnect-ready">
+          <p className="text-sm font-medium">{t("konnect.connectedAs", { wallet: cfg.walletId })}</p>
+          {cfg.sandbox && <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{t("konnect.sandboxOn")}</p>}
+          <p className="text-sm text-muted-foreground">{t("konnect.today")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              {t("konnect.edit")}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={async () => {
+                if (await run(() => disconnectKonnect(), t("konnect.disconnected"))) await load()
+              }}
+            >
+              {t("konnect.disconnect")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  )
 }
 
 /** Prospects des formulaires publicitaires Google Ads : adresse et clé à coller dans Google Ads. */

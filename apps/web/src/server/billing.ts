@@ -16,6 +16,7 @@ import {
 } from "@/lib/invoice-math"
 import type { InvoiceStatus } from "@/lib/invoice-math"
 import { deliverInvoiceEmail, ensureSettings, paidByInvoice, recordPayment } from "./billing-core"
+import { KONNECT_CURRENCIES, orgKonnect, settlePendingForInvoice } from "./konnect-core"
 import { authed } from "./session"
 import { emitEvent } from "./webhooks"
 import { idInput, newId, optText } from "./util"
@@ -594,6 +595,8 @@ export const getPublicInvoice = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const [inv] = await db.select().from(invoice).where(eq(invoice.shareToken, data.token)).limit(1)
     if (!inv || inv.status === "draft") throw new Error("Facture introuvable")
+    // Le client revient de la page de paiement Konnect : on vérifie ses paiements en ligne en attente.
+    await settlePendingForInvoice(inv.id)
     const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position))
     const payments = await db.select().from(invoicePayment).where(eq(invoicePayment.invoiceId, inv.id))
     const [s] = await db.select().from(billingSettings).where(eq(billingSettings.organizationId, inv.organizationId)).limit(1)
@@ -628,6 +631,8 @@ export const getPublicInvoice = createServerFn({ method: "GET" })
       },
       items: items.map((i) => ({ id: i.id, description: i.description, quantity: num(i.quantity), unitPrice: num(i.unitPrice), taxRate: num(i.taxRate) })),
       issuer: s ? toSettings(s) : null,
+      // Paiement en ligne possible : compte Konnect de l'entreprise, facture envoyée, monnaie acceptée.
+      payOnline: inv.status === "sent" && (KONNECT_CURRENCIES as readonly string[]).includes(inv.currency) && !!(await orgKonnect(inv.organizationId)),
     }
   })
 

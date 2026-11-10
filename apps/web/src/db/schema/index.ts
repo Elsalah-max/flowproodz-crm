@@ -742,3 +742,33 @@ export const agentAction = pgTable("agent_action", {
   decidedAt: timestamp("decided_at"),
   createdAt: createdAt(),
 })
+
+// --- Paiement en ligne (Konnect) ---
+export const integrationKonnect = pgTable("integration_konnect", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  apiKeyEnc: text("api_key_enc").notNull(),
+  walletId: text("wallet_id").notNull(),
+  sandbox: boolean("sandbox").notNull().default(false),
+  createdAt: createdAt(),
+})
+
+export const onlinePayment = pgTable("online_payment", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  /** invoice (facture d'un client de l'espace) ou subscription (abonnement Flowproodz) */
+  purpose: text("purpose").notNull(),
+  invoiceId: text("invoice_id").references(() => invoice.id, { onDelete: "cascade" }),
+  paymentRef: text("payment_ref").notNull().unique(),
+  payUrl: text("pay_url").notNull(),
+  amount: numeric("amount", { precision: 14, scale: 3 }).notNull(),
+  currency: text("currency").notNull(),
+  months: integer("months"),
+  /** pending, completed */
+  status: text("status").notNull().default("pending"),
+  createdAt: createdAt(),
+  completedAt: timestamp("completed_at"),
+})

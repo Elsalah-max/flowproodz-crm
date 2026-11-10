@@ -5,6 +5,7 @@ import { AuthCard } from "@/components/auth/auth-card"
 import { formatDate } from "@/lib/format"
 import { useT } from "@/i18n"
 import { getSession, getSupportContact, signOut } from "@/server/session"
+import { PaySubscriptionButton } from "@/components/billing/pay-subscription"
 
 /** Espace dont l'abonnement n'est pas payé : les données sont conservées, l'accès au CRM est fermé. */
 export const Route = createFileRoute("/suspendu")({
@@ -30,6 +31,7 @@ function SuspendedPage() {
         {sub.manual || !sub.paidUntil ? t("susp.textManual") : t("susp.text", { date: formatDate(sub.paidUntil) })}
       </p>
       <p className="rounded-lg bg-muted px-3 py-2 text-sm">{t("susp.kept")}</p>
+      {session.role === "owner" && <PaySubscriptionButton size="lg" />}
       <Button nativeButton={false} render={<a href={`mailto:${email}`} />}>
         <MailIcon /> {t("susp.contact", { email })}
       </Button>

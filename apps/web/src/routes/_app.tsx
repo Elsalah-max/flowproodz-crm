@@ -9,6 +9,7 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { SidebarInset, SidebarProvider } from "@workspace/ui/components/sidebar"
 import { formatDate, setFormatCurrency } from "@/lib/format"
 import { useT } from "@/i18n"
+import { PaySubscriptionButton } from "@/components/billing/pay-subscription"
 import { getSession } from "@/server/session"
 
 export const Route = createFileRoute("/_app")({
@@ -111,7 +112,8 @@ function SubscriptionBanner() {
       className={`flex items-start gap-2 border-b px-4 py-2 text-sm ${grace ? "bg-destructive/10 text-destructive" : "bg-amber-50 text-amber-800"}`}
     >
       <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
-      <span>{grace ? t("sub.banner.grace", { date: formatDate(sub.cutoff) }) : t("sub.banner.expiring", { date: formatDate(sub.paidUntil) })}</span>
+      <span className="flex-1">{grace ? t("sub.banner.grace", { date: formatDate(sub.cutoff) }) : t("sub.banner.expiring", { date: formatDate(sub.paidUntil) })}</span>
+      {session.role === "owner" && <PaySubscriptionButton />}
     </div>
   )
 }

@@ -80,6 +80,13 @@ export const authed = createMiddleware({ type: "function" }).server(async ({ nex
   return next({ context: { session } })
 })
 
+/** Middleware : connecté, même si l'espace est suspendu (pour payer son abonnement et rouvrir l'accès). */
+export const authedEvenSuspended = createMiddleware({ type: "function" }).server(async ({ next }) => {
+  const session = await loadSession()
+  if (!session) throw new Error("Session expirée, veuillez vous reconnecter.")
+  return next({ context: { session } })
+})
+
 /** Middleware : réservé à l'administrateur de la plateforme (éditeur du CRM). */
 export const platformAdminOnly = createMiddleware({ type: "function" })
   .middleware([authed])

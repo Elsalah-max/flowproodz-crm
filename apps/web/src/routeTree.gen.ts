@@ -50,6 +50,7 @@ import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$tok
 import { Route as ApiCronDailyRouteImport } from './routes/api.cron.daily'
 import { Route as ApiExportKindRouteImport } from './routes/api.export.$kind'
 import { Route as ApiGoogleAdsTokenRouteImport } from './routes/api.google-ads.$token'
+import { Route as ApiKonnectWebhookRouteImport } from './routes/api.konnect.webhook'
 import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
 import { Route as ApiMetaWebhookRouteImport } from './routes/api.meta.webhook'
 import { Route as ApiV1SplatRouteImport } from './routes/api.v1.$'
@@ -272,6 +273,11 @@ const ApiGoogleAdsTokenRoute = ApiGoogleAdsTokenRouteImport.update({
   path: '/api/google-ads/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiKonnectWebhookRoute = ApiKonnectWebhookRouteImport.update({
+  id: '/api/konnect/webhook',
+  path: '/api/konnect/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiLeadTokenRoute = ApiLeadTokenRouteImport.update({
   id: '/api/lead/$token',
   path: '/api/lead/$token',
@@ -402,6 +408,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
+  '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -461,6 +468,7 @@ export interface FileRoutesByTo {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
+  '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -522,6 +530,7 @@ export interface FileRoutesById {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
+  '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -583,6 +592,7 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/export/$kind'
     | '/api/google-ads/$token'
+    | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
     | '/api/v1/$'
@@ -642,6 +652,7 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/export/$kind'
     | '/api/google-ads/$token'
+    | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
     | '/api/v1/$'
@@ -702,6 +713,7 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/export/$kind'
     | '/api/google-ads/$token'
+    | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
     | '/api/v1/$'
@@ -744,6 +756,7 @@ export interface RootRouteChildren {
   ApiCronDailyRoute: typeof ApiCronDailyRoute
   ApiExportKindRoute: typeof ApiExportKindRoute
   ApiGoogleAdsTokenRoute: typeof ApiGoogleAdsTokenRoute
+  ApiKonnectWebhookRoute: typeof ApiKonnectWebhookRoute
   ApiLeadTokenRoute: typeof ApiLeadTokenRoute
   ApiMetaWebhookRoute: typeof ApiMetaWebhookRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
@@ -1043,6 +1056,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGoogleAdsTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/konnect/webhook': {
+      id: '/api/konnect/webhook'
+      path: '/api/konnect/webhook'
+      fullPath: '/api/konnect/webhook'
+      preLoaderRoute: typeof ApiKonnectWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/lead/$token': {
       id: '/api/lead/$token'
       path: '/api/lead/$token'
@@ -1258,6 +1278,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronDailyRoute: ApiCronDailyRoute,
   ApiExportKindRoute: ApiExportKindRoute,
   ApiGoogleAdsTokenRoute: ApiGoogleAdsTokenRoute,
+  ApiKonnectWebhookRoute: ApiKonnectWebhookRoute,
   ApiLeadTokenRoute: ApiLeadTokenRoute,
   ApiMetaWebhookRoute: ApiMetaWebhookRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,

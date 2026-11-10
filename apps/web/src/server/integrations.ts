@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { apiRequestLog, contact, integrationMeta, integrationApiKey, integrationLeadForm, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
+import { apiRequestLog, contact, integrationKonnect, integrationMeta, integrationApiKey, integrationLeadForm, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
 import { googleEnabled } from "./auth"
 import { encryptSecret, randomToken, sha256 } from "./crypto"
 import { revokeGmail } from "./gmail-oauth"
@@ -55,6 +55,7 @@ export const getIntegrations = createServerFn({ method: "GET" })
         : null,
       calendarToken: cal?.token ?? null,
       leadToken: lead?.token ?? null,
+      konnect: (await db.select({ id: integrationKonnect.organizationId }).from(integrationKonnect).where(eq(integrationKonnect.organizationId, orgId)).limit(1)).length > 0,
       googleLogin: googleEnabled(),
       webhooks: hooks.map((h) => ({ id: h.id, url: h.url, events: h.events.split(",").filter(Boolean), active: h.active, secret: owner ? h.secret : null, createdAt: h.createdAt })),
       deliveries: deliveries.map((d) => ({ id: d.id, webhookId: d.webhookId, event: d.event, statusCode: d.statusCode, ok: d.ok, error: d.error, createdAt: d.createdAt })),
