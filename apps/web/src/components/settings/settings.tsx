@@ -16,6 +16,7 @@ import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
 import { errorMessage } from "@/lib/format"
 import { changeEmail, changePassword, updateMailPrefs, updateOrganization, updateProfile } from "@/server/team"
+import { setOnboardingHidden } from "@/server/onboarding"
 import type { CURRENCIES } from "@/server/util"
 
 export const SETTING_SECTIONS = ["profile", "security", "appearance", "workspace", "data"] as const
@@ -314,6 +315,22 @@ function WorkspaceSection() {
           <p className="text-sm text-muted-foreground">{t("set.workspace.ownerOnly")}</p>
         )}
       </form>
+      {owner && !session.demo && (
+        <div className="mt-6 grid max-w-md gap-2 border-t pt-4">
+          <p className="text-sm font-medium">{t("onb.settings.title")}</p>
+          <p className="text-xs text-muted-foreground">{t("onb.settings.hint")}</p>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-fit"
+            disabled={busy}
+            data-testid="onboarding-show"
+            onClick={() => run(() => setOnboardingHidden({ data: { hidden: false } }), t("onb.settings.done"))}
+          >
+            {t("onb.settings.button")}
+          </Button>
+        </div>
+      )}
     </Section>
   )
 }

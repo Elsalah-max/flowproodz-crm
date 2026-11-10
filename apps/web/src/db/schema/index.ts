@@ -16,6 +16,8 @@ export const user = pgTable("user", {
   dailyDigest: boolean("daily_digest").notNull().default(true),
   mailLang: text("mail_lang").notNull().default("fr"),
   lastDigest: date("last_digest", { mode: "string" }),
+  /** Message de bienvenue déjà vu (première connexion). */
+  welcomedAt: timestamp("welcomed_at"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -83,6 +85,8 @@ export const organization = pgTable("organization", {
   billingAddress: text("billing_address"),
   /** Espace de démonstration : effacé automatiquement après 24 h. */
   isDemo: boolean("is_demo").notNull().default(false),
+  /** Carte « Bien démarrer » masquée par le propriétaire. */
+  onboardingHiddenAt: timestamp("onboarding_hidden_at"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })

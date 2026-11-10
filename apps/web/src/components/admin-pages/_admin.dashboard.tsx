@@ -3,6 +3,7 @@ import { useT } from "@/i18n"
 
 import { DashboardHeader } from "@/components/dashboard/dashboard-header"
 import { DashboardKpi } from "@/components/dashboard/dashboard-kpi"
+import { OnboardingCard } from "@/components/dashboard/onboarding-card"
 
 // -----------------------------------------------------------------------------
 // Lazy loaded components
@@ -80,6 +81,8 @@ export function DashboardPage() {
   return (
     <div className="flex flex-1 flex-col gap-4">
       <DashboardHeader />
+
+      <OnboardingCard />
 
       <DashboardKpi />
 
