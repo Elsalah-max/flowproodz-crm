@@ -63,7 +63,8 @@ async function loadSession(): Promise<SessionInfo | null> {
     organizationName: row.organizationName,
     currency: row.currency,
     subscription: subscriptionOf(row),
-    plan: row.plan === "ia" ? "ia" : "essentiel",
+    // L'éditeur de la plateforme (Flowproodz) a toujours tout, dont l'Agent, pour l'essayer et le montrer.
+    plan: row.plan === "ia" || row.platformAdmin ? "ia" : "essentiel",
     dailyDigest: row.dailyDigest,
     mailLang: row.mailLang === "en" ? "en" : "fr",
     demo: row.isDemo,

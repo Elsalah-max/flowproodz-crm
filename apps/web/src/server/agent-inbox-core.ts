@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm"
 import { db } from "@/db"
-import { activity, agentAction, agentSettings, contact, conversation, message, organization } from "@/db/schema"
+import { activity, agentAction, agentSettings, contact, conversation, member, message, organization, user } from "@/db/schema"
 import { MODEL_FAST, isOfficeHours, isTrivialMessage } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callClaude, textOf } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
@@ -90,7 +90,12 @@ const note = (convId: string, content: string) =>
 export async function agentOnCustomerMessage(orgId: string, convId: string) {
   try {
     const [org] = await db.select({ plan: organization.plan, isDemo: organization.isDemo, suspendedAt: organization.suspendedAt, name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1)
-    if (!org || org.plan !== "ia" || org.isDemo || org.suspendedAt) return { skipped: "plan" }
+    if (!org || org.isDemo || org.suspendedAt) return { skipped: "plan" }
+    if (org.plan !== "ia") {
+      // L'espace de l'éditeur (propriétaire administrateur de la plateforme) a aussi l'Agent.
+      const [admin] = await db.select({ id: user.id }).from(member).innerJoin(user, eq(user.id, member.userId)).where(and(eq(member.organizationId, orgId), eq(member.role, "owner"), eq(user.platformAdmin, true))).limit(1)
+      if (!admin) return { skipped: "plan" }
+    }
     const st = await settingsOf(orgId)
     if (!st.inboxEnabled || st.replyMode === "manual") return { skipped: "off" }
     if (!process.env.ANTHROPIC_API_KEY) return { skipped: "nokey" }
