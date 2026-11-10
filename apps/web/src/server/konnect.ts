@@ -9,6 +9,7 @@ import { encryptSecret } from "./crypto"
 import { KonnectError, initPayment, platformKonnect, settlePendingSubscription, startInvoicePayment } from "./konnect-core"
 import { authed, authedEvenSuspended, ownerNotDemo } from "./session"
 import { platformOrgId } from "./subscription-pay"
+import { auditS } from "./audit"
 import { newId } from "./util"
 
 // Paiement en ligne Konnect : réglages de l'espace, paiement d'une facture par le client, paiement de l'abonnement.
@@ -36,6 +37,7 @@ export const saveKonnect = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const set = { apiKeyEnc: encryptSecret(data.apiKey), walletId: data.walletId, sandbox: data.sandbox, createdAt: new Date() }
     await db.insert(integrationKonnect).values({ organizationId: context.session.organizationId, ...set }).onConflictDoUpdate({ target: integrationKonnect.organizationId, set })
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.konnect_saved", "Paiement en ligne Konnect configuré")
     return { ok: true }
   })
 
@@ -43,6 +45,7 @@ export const disconnectKonnect = createServerFn({ method: "POST" })
   .middleware([ownerNotDemo])
   .handler(async ({ context }) => {
     await db.delete(integrationKonnect).where(eq(integrationKonnect.organizationId, context.session.organizationId))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.konnect_removed", "Paiement en ligne Konnect déconnecté")
     return { ok: true }
   })
 

@@ -6,6 +6,7 @@ import { db } from "@/db"
 import { account, member, organization, user } from "@/db/schema"
 import { auth } from "./auth"
 import { authed, notDemo, ownerNotDemo, ownerOnly } from "./session"
+import { auditS } from "./audit"
 import { CURRENCIES, newId } from "./util"
 
 export type TeamMember = {
@@ -59,6 +60,7 @@ export const addMember = createServerFn({ method: "POST" })
         role: data.role,
       })
     })
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "team.member_added", `Membre ajouté : ${data.email}`)
     return { ok: true }
   })
 
@@ -74,6 +76,7 @@ export const removeMember = createServerFn({ method: "POST" })
       .limit(1)
     if (!target) throw new Error("Membre introuvable")
     await db.delete(user).where(eq(user.id, data.userId))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "team.member_removed", "Membre retiré de l'espace")
     return { ok: true }
   })
 
@@ -95,6 +98,7 @@ export const resetMemberPassword = createServerFn({ method: "POST" })
       .where(and(eq(account.userId, data.userId), eq(account.providerId, "credential")))
       .returning({ id: account.id })
     if (updated.length === 0) throw new Error("Compte introuvable")
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "team.password_reset", "Mot de passe d'un membre réinitialisé")
     return { ok: true }
   })
 
@@ -123,7 +127,7 @@ export const changePassword = createServerFn({ method: "POST" })
       newPassword: z.string().min(8, "8 caractères minimum").max(128),
     }),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     try {
       await auth.api.changePassword({
         body: { currentPassword: data.currentPassword, newPassword: data.newPassword, revokeOtherSessions: true },
@@ -132,6 +136,7 @@ export const changePassword = createServerFn({ method: "POST" })
     } catch {
       throw new Error("Mot de passe actuel incorrect.")
     }
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "security.password_changed", "Mot de passe modifié")
     return { ok: true }
   })
 
@@ -143,6 +148,7 @@ export const updateOrganization = createServerFn({ method: "POST" })
       .update(organization)
       .set({ name: data.name, ...(data.currency ? { currency: data.currency } : {}), updatedAt: new Date() })
       .where(eq(organization.id, context.session.organizationId))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "settings.workspace", "Espace modifié (nom ou monnaie)")
     return { ok: true }
   })
 
@@ -167,5 +173,6 @@ export const changeEmail = createServerFn({ method: "POST" })
     const [taken] = await db.select({ id: user.id }).from(user).where(eq(user.email, data.email)).limit(1)
     if (taken && taken.id !== context.session.userId) throw new Error("Cet e-mail est déjà utilisé.")
     await db.update(user).set({ email: data.email, updatedAt: new Date() }).where(eq(user.id, context.session.userId))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "security.email_changed", "E-mail de connexion modifié")
     return { ok: true }
   })

@@ -30,6 +30,8 @@ export const Route = createFileRoute("/api/export/$kind")({
         const all = kind === "all"
         if (!all && !(data.EXPORT_KINDS as readonly string[]).includes(kind)) return Response.json({ error: "Export inconnu" }, { status: 404 })
         const format = all ? "xlsx" : url.searchParams.get("format") === "xlsx" ? "xlsx" : "csv"
+        const { audit } = await import("@/server/audit")
+        await audit(m.orgId, { userId: session.user.id, name: session.user.name }, "data.export", all ? "Export de toutes les données (Excel)" : `Export : ${kind} (${format})`)
         const day = new Date().toISOString().slice(0, 10)
         const slug = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase()
         const label = all ? (lang === "en" ? "all-data" : "toutes-les-donnees") : slug(data.exportName(kind as never, lang))

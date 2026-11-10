@@ -8,6 +8,7 @@ import { emitEvent } from "./webhooks"
 import { onNewLead } from "./automations-core"
 import { normalizeUrl } from "@/lib/marketing"
 import { countryFromPhone, isCountryCode } from "@/lib/countries"
+import { auditS } from "./audit"
 import { idInput, likePattern, newId, optText } from "./util"
 
 export const CONTACT_STATUSES = ["prospect", "actif", "inactif"] as const
@@ -202,6 +203,7 @@ export const archiveContact = createServerFn({ method: "POST" })
       .where(and(eq(contact.id, data.id), eq(contact.organizationId, context.session.organizationId)))
       .returning({ id: contact.id })
     if (updated.length === 0) throw new Error("Contact introuvable")
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "contacts.archived", "Contact archivé")
     return { ok: true }
   })
 
@@ -316,5 +318,6 @@ export const deleteContactNote = createServerFn({ method: "POST" })
       .where(and(eq(contactNote.id, data.id), eq(contactNote.organizationId, context.session.organizationId)))
       .returning({ id: contactNote.id })
     if (r.length === 0) throw new Error("Note introuvable")
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "contacts.note_deleted", "Note d'un contact supprimée")
     return { ok: true }
   })

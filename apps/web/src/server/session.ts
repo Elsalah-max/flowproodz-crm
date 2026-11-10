@@ -8,6 +8,7 @@ import { subscriptionOf } from "@/lib/subscription"
 import type { Plan, Subscription } from "@/lib/subscription"
 import { contactEmail } from "./platform-mail"
 import { NOT_INVITED, auth, claimInvite, googleEnabled, isInvited, publicSignup, sendWelcome } from "./auth"
+import { auditUser } from "./audit"
 import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
 
 export type SessionInfo = {
@@ -161,16 +162,26 @@ export const signIn = createServerFn({ method: "POST" })
   .validator(signInSchema)
   .handler(async ({ data }) => {
     throttle(data.email)
+    let res: Awaited<ReturnType<typeof auth.api.signInEmail>>
     try {
-      await auth.api.signInEmail({ body: { email: data.email, password: data.password } })
+      // Les en-têtes du navigateur permettent de reconnaître un « appareil de confiance » (double authentification).
+      res = await auth.api.signInEmail({ body: { email: data.email, password: data.password }, headers: getRequestHeaders() })
     } catch {
+      // Tentative notée dans le journal de l'espace concerné (si l'e-mail existe).
+      const [u] = await db.select({ id: user.id, name: user.name }).from(user).where(eq(user.email, data.email)).limit(1)
+      if (u) await auditUser(u.id, u.name, "auth.login_failed", "Échec de connexion : mot de passe incorrect")
       throw new Error("E-mail ou mot de passe incorrect.")
     }
     attempts.delete(data.email)
-    return { ok: true }
+    // Double authentification active : le code de l'application est demandé avant d'ouvrir la session.
+    if (res && "twoFactorRedirect" in res && res.twoFactorRedirect) return { ok: true, twoFactor: true }
+    if (res && "user" in res && res.user) await auditUser(res.user.id, res.user.name, "auth.login", "Connexion")
+    return { ok: true, twoFactor: false }
   })
 
 export const signOut = createServerFn({ method: "POST" }).handler(async () => {
+  const current = await loadSession().catch(() => null)
+  if (current) await auditUser(current.userId, current.name, "auth.logout", "Déconnexion")
   await auth.api.signOut({ headers: getRequestHeaders() })
   return { ok: true }
 })

@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { FormEvent, ReactNode } from "react"
 import { useNavigate, useRouteContext, useRouter, useSearch } from "@tanstack/react-router"
-import { BuildingIcon, CheckIcon, DatabaseIcon, DownloadIcon, MonitorIcon, MoonIcon, PaletteIcon, ShieldCheckIcon, SunIcon, UserRoundIcon } from "lucide-react"
+import { BuildingIcon, CheckIcon, DatabaseIcon, ScrollTextIcon, DownloadIcon, MonitorIcon, MoonIcon, PaletteIcon, ShieldCheckIcon, SunIcon, UserRoundIcon } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { useTheme } from "@workspace/ui/components/theme-provider"
 import { Button } from "@workspace/ui/components/button"
@@ -10,6 +10,7 @@ import { CurrencySelect } from "@/components/crm/currency-select"
 import { Field, useAction } from "@/components/crm/kit"
 import { LanguageSwitcher } from "@/components/crm/language-switcher"
 import { InstallAppCard } from "@/components/install-app"
+import { AuditSection, TwoFactorBlock } from "@/components/settings/security-extra"
 import { PasswordInput } from "@/components/crm/password-input"
 import { toast } from "@/components/toast"
 import { useI18n } from "@/i18n"
@@ -19,7 +20,7 @@ import { changeEmail, changePassword, updateMailPrefs, updateOrganization, updat
 import { setOnboardingHidden } from "@/server/onboarding"
 import type { CURRENCIES } from "@/server/util"
 
-export const SETTING_SECTIONS = ["profile", "security", "appearance", "workspace", "data"] as const
+export const SETTING_SECTIONS = ["profile", "security", "appearance", "workspace", "data", "journal"] as const
 export type SettingSection = (typeof SETTING_SECTIONS)[number]
 
 const NAV: { group: TKey; items: { id: SettingSection; label: TKey; icon: LucideIcon }[] }[] = [
@@ -36,6 +37,7 @@ const NAV: { group: TKey; items: { id: SettingSection; label: TKey; icon: Lucide
     items: [
       { id: "workspace", label: "set.nav.workspace", icon: BuildingIcon },
       { id: "data", label: "set.nav.data", icon: DatabaseIcon },
+      { id: "journal", label: "set.nav.journal", icon: ScrollTextIcon },
     ],
   },
 ]
@@ -84,6 +86,11 @@ export function Settings() {
           {active === "appearance" && <AppearanceSection />}
           {active === "workspace" && <WorkspaceSection />}
           {active === "data" && <DataSection />}
+          {active === "journal" && (
+            <Section title={t("audit.title")} hint={t("audit.hint")}>
+              <AuditSection />
+            </Section>
+          )}
         </main>
       </div>
     </div>
@@ -228,6 +235,7 @@ function SecuritySection() {
           {t("set.security.change")}
         </Button>
       </form>
+      <TwoFactorBlock />
     </Section>
   )
 }

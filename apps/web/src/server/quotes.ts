@@ -11,6 +11,7 @@ import { toSettings } from "./billing"
 import { publicBaseUrl, sendOrgMail } from "./mailer"
 import { sendPlatformMail } from "./platform-mail"
 import { authed } from "./session"
+import { auditS } from "./audit"
 import { idInput, newId, optText } from "./util"
 
 type Ctx = { session: { organizationId: string; currency: string; name: string } }
@@ -257,6 +258,7 @@ export const deleteQuote = createServerFn({ method: "POST" })
     if (!r) throw new Error("Devis introuvable")
     if (r.status !== "draft") throw new Error("Seul un devis en brouillon peut être supprimé.")
     await db.delete(quote).where(eq(quote.id, data.id))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "billing.quote_deleted", "Devis supprimé")
     return { ok: true }
   })
 

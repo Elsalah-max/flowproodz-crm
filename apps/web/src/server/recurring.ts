@@ -9,6 +9,7 @@ import type { RecurrenceStatus } from "@/lib/recurring"
 import { ensureSettings } from "./billing-core"
 import { generateRecurringInvoice } from "./recurring-core"
 import { authed } from "./session"
+import { auditS } from "./audit"
 import { idInput, newId, optText } from "./util"
 
 type Ctx = { session: { organizationId: string; currency: string; userId: string } }
@@ -236,6 +237,7 @@ export const deleteRecurrence = createServerFn({ method: "POST" })
     const orgId = (context as unknown as Ctx).session.organizationId
     const r = await db.delete(invoiceRecurrence).where(and(eq(invoiceRecurrence.id, data.id), eq(invoiceRecurrence.organizationId, orgId))).returning({ id: invoiceRecurrence.id })
     if (r.length === 0) throw new Error("Facture récurrente introuvable")
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "billing.recurring_deleted", "Facture récurrente supprimée")
     return { ok: true }
   })
 

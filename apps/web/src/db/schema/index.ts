@@ -16,6 +16,8 @@ export const user = pgTable("user", {
   dailyDigest: boolean("daily_digest").notNull().default(true),
   mailLang: text("mail_lang").notNull().default("fr"),
   lastDigest: date("last_digest", { mode: "string" }),
+  /** Double authentification active (module two-factor de Better Auth). */
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
   /** Message de bienvenue déjà vu (première connexion). */
   welcomedAt: timestamp("welcomed_at"),
   createdAt: createdAt(),
@@ -771,4 +773,34 @@ export const onlinePayment = pgTable("online_payment", {
   status: text("status").notNull().default("pending"),
   createdAt: createdAt(),
   completedAt: timestamp("completed_at"),
+})
+
+// --- Sécurité ---
+/** Double authentification : secret de l'application et codes de secours (gérés par Better Auth). */
+export const twoFactor = pgTable("two_factor", {
+  id: text("id").primaryKey(),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  verified: boolean("verified").default(true),
+  failedVerificationCount: integer("failed_verification_count").default(0),
+  lockedUntil: timestamp("locked_until"),
+})
+
+/** Journal des actions d'un espace : qui a fait quoi et quand. */
+export const auditLog = pgTable("audit_log", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  userName: text("user_name").notNull().default(""),
+  action: text("action").notNull(),
+  summary: text("summary").notNull(),
+  targetType: text("target_type"),
+  targetId: text("target_id"),
+  ip: text("ip"),
+  createdAt: createdAt(),
 })

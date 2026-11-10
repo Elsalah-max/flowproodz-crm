@@ -12,6 +12,7 @@ import { syncMetaLeads } from "./meta-leads"
 import { authed, notDemo, ownerNotDemo } from "./session"
 import { META_KINDS, WEBHOOK_EVENTS, idInput, newId } from "./util"
 import type { MetaKind } from "./util"
+import { auditS } from "./audit"
 import { assertPublicUrl, deliverToWebhook, emitEvent } from "./webhooks"
 
 // ---------- Lecture ----------
@@ -97,6 +98,7 @@ export const saveEmailSettings = createServerFn({ method: "POST" })
       updatedAt: new Date(),
     }
     await db.insert(integrationEmail).values({ organizationId: orgId, ...values }).onConflictDoUpdate({ target: integrationEmail.organizationId, set: values })
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.email_saved", "Envoi d'e-mails configuré")
     return { ok: true }
   })
 
@@ -105,6 +107,7 @@ export const removeEmailSettings = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await revokeGmail(context.session.organizationId)
     await db.delete(integrationEmail).where(eq(integrationEmail.organizationId, context.session.organizationId))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.email_removed", "Envoi d'e-mails déconnecté")
     return { ok: true }
   })
 
@@ -147,6 +150,7 @@ export const createWebhook = createServerFn({ method: "POST" })
     await assertPublicUrl(data.url)
     const id = newId()
     await db.insert(integrationWebhook).values({ id, organizationId: context.session.organizationId, url: data.url, secret: `whsec_${randomToken(20)}`, events: data.events.join(",") })
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.webhook_created", "Webhook créé")
     return { id }
   })
 
@@ -163,6 +167,7 @@ export const deleteWebhook = createServerFn({ method: "POST" })
   .validator(idInput)
   .handler(async ({ data, context }) => {
     await db.delete(integrationWebhook).where(and(eq(integrationWebhook.id, data.id), eq(integrationWebhook.organizationId, context.session.organizationId)))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.webhook_deleted", "Webhook supprimé")
     return { ok: true }
   })
 
@@ -186,6 +191,7 @@ export const createApiKey = createServerFn({ method: "POST" })
     const key = `fp_${randomToken(24)}`
     await db.insert(integrationApiKey).values({ id: newId(), organizationId: context.session.organizationId, name: data.name, keyHash: sha256(key), prefix: key.slice(0, 7), scopes: data.access === "read" ? "read" : "read,write" })
     // La clé n'est affichée qu'une seule fois.
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.api_key_created", "Clé d'API créée")
     return { key }
   })
 
@@ -194,6 +200,7 @@ export const deleteApiKey = createServerFn({ method: "POST" })
   .validator(idInput)
   .handler(async ({ data, context }) => {
     await db.delete(integrationApiKey).where(and(eq(integrationApiKey.id, data.id), eq(integrationApiKey.organizationId, context.session.organizationId)))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.api_key_deleted", "Clé d'API supprimée")
     return { ok: true }
   })
 
@@ -214,6 +221,7 @@ export const connectAgent = createServerFn({ method: "POST" })
     const key = `fp_${randomToken(24)}`
     await db.insert(integrationApiKey).values({ id: newId(), organizationId: orgId, name: data.name, keyHash: sha256(key), prefix: key.slice(0, 7), scopes: "read,write" })
     // La clé n'est affichée qu'une seule fois.
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.agent_connected", "Agent Oryxos branché")
     return { key, mcpUrl: `${publicBaseUrl()}/api/mcp`, webhookSecret }
   })
 
@@ -307,6 +315,7 @@ export const importContactsCsv = createServerFn({ method: "POST" })
     }
     for (let i = 0; i < toInsert.length; i += 500) await db.insert(contact).values(toInsert.slice(i, i + 500))
     for (const c of toInsert.slice(0, 20)) emitEvent(orgId, "contact.created", { id: c.id, firstName: c.firstName, lastName: c.lastName, email: c.email })
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "data.import", "Import de contacts (fichier)")
     return { imported: toInsert.length, skipped }
   })
 
@@ -319,6 +328,7 @@ export const enableLeadForm = createServerFn({ method: "POST" })
       .insert(integrationLeadForm)
       .values({ organizationId: context.session.organizationId, token })
       .onConflictDoUpdate({ target: integrationLeadForm.organizationId, set: { token } })
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.lead_form_on", "Réception des prospects activée (nouvelle clé)")
     return { token }
   })
 
@@ -326,6 +336,7 @@ export const disableLeadForm = createServerFn({ method: "POST" })
   .middleware([ownerNotDemo])
   .handler(async ({ context }) => {
     await db.delete(integrationLeadForm).where(eq(integrationLeadForm.organizationId, context.session.organizationId))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.lead_form_off", "Réception des prospects désactivée")
     return { ok: true }
   })
 
@@ -335,5 +346,6 @@ export const disconnectMeta = createServerFn({ method: "POST" })
   .validator(z.object({ kind: z.enum(META_KINDS) }))
   .handler(async ({ data, context }) => {
     await removeConnection(context.session.organizationId, data.kind)
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.meta_disconnected", `${data.kind} déconnecté`)
     return { ok: true }
   })

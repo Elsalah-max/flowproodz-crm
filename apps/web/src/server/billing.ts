@@ -19,6 +19,7 @@ import { deliverInvoiceEmail, ensureSettings, paidByInvoice, recordPayment } fro
 import { KONNECT_CURRENCIES, orgKonnect, settlePendingForInvoice } from "./konnect-core"
 import { authed } from "./session"
 import { emitEvent } from "./webhooks"
+import { auditS } from "./audit"
 import { idInput, newId, optText } from "./util"
 
 type Ctx = { session: { organizationId: string; currency: string } }
@@ -141,6 +142,7 @@ export const saveBillingSettings = createServerFn({ method: "POST" })
         updatedAt: new Date(),
       })
       .where(eq(billingSettings.organizationId, c.session.organizationId))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "settings.billing", "Réglages de facturation modifiés")
     return { ok: true }
   })
 
@@ -402,6 +404,7 @@ export const setInvoiceStatus = createServerFn({ method: "POST" })
     }
     await db.update(invoice).set({ status: data.status, updatedAt: new Date() }).where(eq(invoice.id, inv.id))
     if (data.status === "sent") emitEvent(orgId, "invoice.sent", { id: inv.id, number: inv.number, total: num(inv.total), currency: inv.currency })
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "billing.invoice_status", `Facture ${data.status === "void" ? "annulée" : "marquée envoyée"}`)
     return { ok: true }
   })
 
@@ -414,6 +417,7 @@ export const deleteInvoice = createServerFn({ method: "POST" })
     if (!inv) throw new Error("Facture introuvable")
     if (inv.status !== "draft") throw new Error("Seul un brouillon peut être supprimé. Pour une facture émise, utilisez « Annuler ».")
     await db.delete(invoice).where(eq(invoice.id, data.id))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "billing.invoice_deleted", "Brouillon de facture supprimé")
     return { ok: true }
   })
 
@@ -461,6 +465,7 @@ export const addPayment = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await recordPayment((context as unknown as Ctx).session.organizationId, data)
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "billing.payment_added", `Paiement enregistré : ${data.amount}`)
     return { ok: true }
   })
 
@@ -474,6 +479,7 @@ export const removePayment = createServerFn({ method: "POST" })
       .where(and(eq(invoicePayment.id, data.id), eq(invoicePayment.organizationId, orgId)))
       .returning({ id: invoicePayment.id })
     if (deleted.length === 0) throw new Error("Paiement introuvable")
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "billing.payment_removed", "Paiement supprimé")
     return { ok: true }
   })
 

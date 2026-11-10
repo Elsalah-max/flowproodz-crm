@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError } from "better-auth/api"
+import { twoFactor } from "better-auth/plugins"
 import { tanstackStartCookies } from "better-auth/tanstack-start"
 import { and, count, eq, isNull } from "drizzle-orm"
 import { db } from "@/db"
@@ -93,5 +94,6 @@ export const auth = betterAuth({
     },
   },
   session: { expiresIn: 60 * 60 * 24 * 14 },
-  plugins: [tanstackStartCookies()],
+  // Double authentification : code d'une application (Google Authenticator, Microsoft Authenticator…) et codes de secours.
+  plugins: [twoFactor({ issuer: "Flowproodz CRM" }), tanstackStartCookies()],
 })

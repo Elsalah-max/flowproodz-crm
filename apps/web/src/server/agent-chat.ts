@@ -10,6 +10,7 @@ import { AgentUnavailable, agentQuota, businessContext, callClaude, textOf } fro
 import { settingsOf } from "./agent-inbox-core"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
 import { authed } from "./session"
+import { auditS } from "./audit"
 import { idInput, newId } from "./util"
 
 // Discussion avec l'Agent (membres de l'espace) et réglages de son autonomie.
@@ -239,5 +240,6 @@ export const saveAgentSettings = createServerFn({ method: "POST" })
     if (data.officeEnd <= data.officeStart) throw new Error("La fin des heures de bureau doit être après le début.")
     const set = { ...data, updatedAt: new Date() }
     await db.insert(agentSettings).values({ organizationId: s.organizationId, ...set }).onConflictDoUpdate({ target: agentSettings.organizationId, set })
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "settings.agent", `Réglages de l'Agent : ${data.inboxEnabled ? `réponses ${data.replyMode}` : "désactivé dans l'Inbox"}`)
     return { ok: true }
   })

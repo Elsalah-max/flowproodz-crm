@@ -12,6 +12,7 @@ import { LanguageSwitcher } from "@/components/crm/language-switcher"
 import { errorMessage } from "@/lib/format"
 import { useT } from "@/i18n"
 import { register, signIn } from "@/server/session"
+import { verifyLoginCode } from "@/server/security"
 
 export type SignupStatus = { open: boolean; invite: boolean; firstUser: boolean; google: boolean }
 
@@ -22,6 +23,11 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
   const [error, setError] = useState(urlError ? t("login.googleError") : "")
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({ name: "", organizationName: "", email: "", password: "", confirm: "", currency: "TND" })
+  // Double authentification : 2e étape après le mot de passe.
+  const [twoFactor, setTwoFactor] = useState(false)
+  const [code, setCode] = useState("")
+  const [useBackup, setUseBackup] = useState(false)
+  const [trust, setTrust] = useState(false)
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }))
 
@@ -37,7 +43,11 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
       if (mode === "register") {
         await register({ data: { name: form.name, organizationName: form.organizationName, email: form.email, password: form.password, currency: form.currency as "TND" } })
       } else {
-        await signIn({ data: { email: form.email, password: form.password } })
+        const r = await signIn({ data: { email: form.email, password: form.password } })
+        if (r.twoFactor) {
+          setTwoFactor(true)
+          return
+        }
       }
       await navigate({ to: "/dashboard" })
     } catch (err) {
@@ -64,6 +74,69 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
       setBusy(false)
     }
   }
+
+  const submitCode = async (e: FormEvent) => {
+    e.preventDefault()
+    setError("")
+    setBusy(true)
+    try {
+      await verifyLoginCode({ data: { code: code.replace(/\s/g, ""), backup: useBackup, trust } })
+      await navigate({ to: "/dashboard" })
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (twoFactor)
+    return (
+      <div className="relative flex min-h-svh items-center justify-center bg-muted/30 p-4">
+        <LanguageSwitcher className="absolute top-4 right-4" />
+        <form onSubmit={submitCode} className="grid w-full max-w-sm gap-4 rounded-xl border bg-card p-6 shadow-sm" data-testid="twofa-step">
+          <div>
+            <img src="/brand/logo-dark.png" alt="Flowproodz" className="mb-4 h-9 w-auto" />
+            <h1 className="text-xl font-semibold tracking-tight">{t("twofa.loginTitle")}</h1>
+            <p className="text-sm text-muted-foreground">{useBackup ? t("twofa.loginBackupHint") : t("twofa.loginHint")}</p>
+          </div>
+          <Field label={useBackup ? t("twofa.backupCode") : t("twofa.code")} htmlFor="twofa-code">
+            <Input
+              id="twofa-code"
+              required
+              autoFocus
+              inputMode={useBackup ? "text" : "numeric"}
+              autoComplete="one-time-code"
+              maxLength={useBackup ? 20 : 6}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[#FC5F00]" checked={trust} onChange={(e) => setTrust(e.target.checked)} />
+            {t("twofa.trust")}
+          </label>
+          {error && (
+            <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <Button type="submit" disabled={busy || !code.trim()}>
+            {t("twofa.verify")}
+          </Button>
+          <button
+            type="button"
+            className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+            onClick={() => {
+              setUseBackup(!useBackup)
+              setCode("")
+              setError("")
+            }}
+          >
+            {useBackup ? t("twofa.useApp") : t("twofa.useBackup")}
+          </button>
+        </form>
+      </div>
+    )
 
   return (
     <div className="relative flex min-h-svh items-center justify-center bg-muted/30 p-4">
