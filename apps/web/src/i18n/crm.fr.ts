@@ -586,7 +586,7 @@ export const crmFr = {
   "leads.col.origin": "Origine",
   "adm.col.plan": "Pack",
   "adm.plan.essentiel": "Essentiel",
-  "adm.plan.ia": "IA",
+  "adm.plan.ia": "Agent",
   "adm.f.plan": "Pack",
   "adm.sub.planTitle": "Pack",
   "adm.sub.planSaved": "Pack enregistré",

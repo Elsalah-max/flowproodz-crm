@@ -1,12 +1,12 @@
 import { useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
-import { BotIcon, CheckIcon, FileTextIcon, GraduationCapIcon, ImageIcon, LockIcon, MessagesSquareIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
+import { ArrowLeftIcon, BotIcon, CheckIcon, FileTextIcon, GraduationCapIcon, ImageIcon, LockIcon, MessagesSquareIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { z } from "zod"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Textarea } from "@workspace/ui/components/textarea"
-import { Field, PageHeader } from "@/components/crm/kit"
+import { EmptyState, Field, PageHeader } from "@/components/crm/kit"
 import { toast } from "@/components/toast"
 import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
@@ -45,13 +45,24 @@ const STEP_OF: Record<MissingKey, Step> = {
 const VIEWS = ["chat", "former", "reglages"] as const
 
 export const Route = createFileRoute("/_app/agent")({
-  validateSearch: z.object({ etape: z.enum(STEPS).optional(), vue: z.enum(VIEWS).optional() }),
-  loader: async () => {
-    const profile = await getAgentProfile()
-    if (!profile.access) return { profile, settings: null, chats: [] }
+  validateSearch: z.object({ etape: z.enum(STEPS).optional(), vue: z.enum(VIEWS).optional(), org: z.string().optional() }),
+  loaderDeps: ({ search }) => ({ org: search.org }),
+  loader: async ({ deps }) => {
+    const profile = await getAgentProfile({ data: { org: deps.org } })
+    if (!profile.access || profile.adminFor) return { profile, settings: null, chats: [] }
     const [settings, chats] = await Promise.all([getAgentSettings(), listAgentChats()])
     return { profile, settings, chats }
   },
+  errorComponent: ({ error }) => (
+    <EmptyState
+      title={error.message}
+      action={
+        <Button variant="outline" nativeButton={false} render={<Link to="/dashboard" />}>
+          <ArrowLeftIcon /> Flowproodz
+        </Button>
+      }
+    />
+  ),
   component: AgentPage,
 })
 
@@ -64,6 +75,13 @@ function AgentPage() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const { t } = useI18n()
+  if (profile.access && profile.adminFor)
+    return (
+      <div className="grid max-w-5xl gap-5">
+        <PageHeader title={t("agent.admin.title", { name: profile.orgName })} description={t("agent.admin.hint")} />
+        <Setup />
+      </div>
+    )
   if (!profile.access || !settings) return <Locked />
   const trained = !profile.completeness.missing.includes("summary")
   // Première visite : former l'Agent ; ensuite, discuter avec lui.
@@ -150,7 +168,7 @@ function Setup() {
     summary: !completeness.missing.includes("summary"),
   }
   const step: Step = search.etape ?? (completeness.missing[0] ? STEP_OF[completeness.missing[0]] : "sector")
-  const go = (s: Step) => void navigate({ search: { vue: "former", etape: s }, resetScroll: false })
+  const go = (s: Step) => void navigate({ search: (prev) => ({ ...prev, vue: "former", etape: s }), resetScroll: false })
   const next = () => {
     const i = STEPS.indexOf(step)
     if (i < STEPS.length - 1) go(STEPS[i + 1]!)
@@ -258,8 +276,9 @@ function StepCard({ title, hint, children, onSave, saveLabel }: { title: string;
 function useSave() {
   const router = useRouter()
   const { t } = useI18n()
-  return async (patch: Parameters<typeof saveAgentProfile>[0]["data"], after: () => void) => {
-    await saveAgentProfile({ data: patch })
+  const org = Route.useSearch().org
+  return async (patch: Omit<Parameters<typeof saveAgentProfile>[0]["data"], "org">, after: () => void) => {
+    await saveAgentProfile({ data: { ...patch, org } })
     toast.ok(t("agent.saved"))
     await router.invalidate()
     after()
@@ -481,6 +500,7 @@ function DocumentsStep({ onDone }: { onDone: () => void }) {
   const router = useRouter()
   const { t } = useI18n()
   const input = useRef<HTMLInputElement>(null)
+  const org = Route.useSearch().org
   const [busy, setBusy] = useState(false)
   if (!data.access) return null
   const docs = data.documents
@@ -491,7 +511,7 @@ function DocumentsStep({ onDone }: { onDone: () => void }) {
     for (const f of Array.from(files)) {
       try {
         if (f.size > MAX_DOCUMENT_BYTES) throw new Error(t("agent.docs.tooBig", { name: f.name }))
-        await uploadAgentDocument({ data: { name: f.name, mime: f.type || "application/octet-stream", base64: await toBase64(f) } })
+        await uploadAgentDocument({ data: { org, name: f.name, mime: f.type || "application/octet-stream", base64: await toBase64(f) } })
         ok++
       } catch (e) {
         toast.error(`${f.name} : ${errorMessage(e)}`)
@@ -546,7 +566,7 @@ function DocumentsStep({ onDone }: { onDone: () => void }) {
                 aria-label={`${t("agent.remove")} ${d.name}`}
                 onClick={async () => {
                   try {
-                    await deleteAgentDocument({ data: { id: d.id } })
+                    await deleteAgentDocument({ data: { id: d.id, org } })
                     toast.ok(t("agent.docs.deleted"))
                     await router.invalidate()
                   } catch (e) {
@@ -569,12 +589,13 @@ function SummaryStep() {
   const router = useRouter()
   const { t } = useI18n()
   const [text, setText] = useState(data.access ? (data.profile.summary ?? "") : "")
+  const org = Route.useSearch().org
   const [busy, setBusy] = useState(false)
   if (!data.access) return null
   const draft = async () => {
     setBusy(true)
     try {
-      const r = await draftAgentSummary()
+      const r = await draftAgentSummary({ data: { org } })
       setText(r.summary)
     } catch (e) {
       toast.error(errorMessage(e))
@@ -588,7 +609,7 @@ function SummaryStep() {
       hint={t("agent.summary.hint")}
       saveLabel={t("agent.summary.validate")}
       onSave={async () => {
-        await saveAgentSummary({ data: { summary: text } })
+        await saveAgentSummary({ data: { summary: text, org } })
         toast.ok(t("agent.summary.validated"))
         await router.invalidate()
       }}

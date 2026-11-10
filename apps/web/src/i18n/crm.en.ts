@@ -596,7 +596,7 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
   "leads.col.origin": "Source",
   "adm.col.plan": "Plan",
   "adm.plan.essentiel": "Essential",
-  "adm.plan.ia": "AI",
+  "adm.plan.ia": "Agent",
   "adm.f.plan": "Plan",
   "adm.sub.planTitle": "Plan",
   "adm.sub.planSaved": "Plan saved",

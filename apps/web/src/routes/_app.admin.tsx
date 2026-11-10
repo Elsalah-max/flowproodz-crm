@@ -484,6 +484,7 @@ function SubscriptionSheet({ client, onClose, revenue, mailEnabled }: { client: 
                 ))}
               </div>
             </div>
+            {client.plan === "ia" && <AgentQuotaForm client={client} busy={busy} act={act} />}
             <PricingForm client={client} onDone={onClose} />
             <div className="flex flex-wrap gap-2 border-t pt-4">
               {sub.state !== "unlimited" && (
@@ -506,6 +507,34 @@ function SubscriptionSheet({ client, onClose, revenue, mailEnabled }: { client: 
         )}
       </SheetContent>
     </Sheet>
+  )
+}
+
+/** Agent du client : appels et coût estimé du mois, limite mensuelle réglable. */
+function AgentQuotaForm({ client, busy, act }: { client: ClientRow; busy: boolean; act: (data: Parameters<typeof setSubscription>[0]["data"], ok: string) => Promise<unknown> }) {
+  const t = useT()
+  const [quota, setQuota] = useState(String(client.agentQuota))
+  const usd = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(client.agentCostUsd)
+  return (
+    <div className="grid gap-2 border-t pt-4" data-testid="adm-agent">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">{t("adm.agent.title")}</p>
+        <Link to="/agent" search={{ org: client.id, vue: "former" }} className="text-sm font-medium text-primary hover:underline" data-testid="adm-agent-train">
+          {t("adm.agent.train")}
+        </Link>
+      </div>
+      <p className="text-sm text-muted-foreground" data-testid="adm-agent-usage">
+        {t("adm.agent.usage", { calls: client.agentCalls, quota: client.agentQuota, cost: usd })}
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label={t("adm.agent.quota")} htmlFor="adm-quota">
+          <Input id="adm-quota" type="number" min={0} className="w-32" value={quota} onChange={(e) => setQuota(e.target.value)} />
+        </Field>
+        <Button size="sm" disabled={busy || quota === ""} onClick={() => void act({ orgId: client.id, action: "agentQuota", quota: Math.max(0, Math.round(Number(quota))) }, t("adm.agent.saved"))}>
+          {t("common.save")}
+        </Button>
+      </div>
+    </div>
   )
 }
 

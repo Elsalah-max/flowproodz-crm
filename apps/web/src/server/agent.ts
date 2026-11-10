@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, asc, count, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { agentDocument, agentProfile } from "@/db/schema"
+import { agentDocument, agentProfile, organization } from "@/db/schema"
 import { DOCUMENT_TYPES, LANGUAGES, MAX_DOCUMENTS, MAX_DOCUMENT_BYTES, SECTORS, TONES, buildSummary, completeness } from "@/lib/agent-profile"
 import type { AgentProfileData, Sector } from "@/lib/agent-profile"
 import { authed } from "./session"
@@ -10,8 +10,19 @@ import { idInput, newId } from "./util"
 
 // Agent : fiche entreprise remplie par le client (« Former votre Agent ») et documents fournis.
 
-type Ctx = { session: { organizationId: string; organizationName: string; userId: string; role: string; plan: string; demo: boolean; mailLang: "fr" | "en" } }
+type Ctx = { session: { organizationId: string; organizationName: string; userId: string; role: string; plan: string; demo: boolean; mailLang: "fr" | "en"; platformAdmin: boolean; adminFor?: boolean } }
 const sessionOf = (context: unknown) => (context as Ctx).session
+
+/** Espace visé : le sien, ou celui d'un client quand l'administrateur de la plateforme forme son Agent pour lui. */
+async function target(context: unknown, org?: string): Promise<Ctx["session"]> {
+  const s = sessionOf(context)
+  if (!org || org === s.organizationId) return s
+  if (!s.platformAdmin) throw new Error("Accès réservé à l'administrateur de la plateforme.")
+  const [o] = await db.select({ id: organization.id, name: organization.name }).from(organization).where(eq(organization.id, org)).limit(1)
+  if (!o) throw new Error("Client introuvable")
+  return { ...s, organizationId: o.id, organizationName: o.name, role: "owner", plan: "ia", demo: false, adminFor: true }
+}
+const orgParam = z.object({ org: z.string().max(64).optional() }).optional()
 
 /** Agent réservé au pack Agent ; la démo le montre aussi. */
 const hasAccess = (s: Ctx["session"]) => s.plan === "ia" || s.demo
@@ -41,8 +52,9 @@ async function loadProfile(orgId: string) {
 
 export const getAgentProfile = createServerFn({ method: "GET" })
   .middleware([authed])
-  .handler(async ({ context }) => {
-    const s = sessionOf(context)
+  .validator(orgParam)
+  .handler(async ({ data: input, context }) => {
+    const s = await target(context, input?.org)
     if (!hasAccess(s)) return { access: false as const }
     const { data, validatedAt, updatedAt } = await loadProfile(s.organizationId)
     const documents = await db
@@ -50,11 +62,12 @@ export const getAgentProfile = createServerFn({ method: "GET" })
       .from(agentDocument)
       .where(eq(agentDocument.organizationId, s.organizationId))
       .orderBy(asc(agentDocument.createdAt))
-    return { access: true as const, canEdit: canEdit(s), demo: s.demo, orgName: s.organizationName, profile: data, validatedAt, updatedAt, documents, completeness: completeness(data) }
+    return { access: true as const, canEdit: canEdit(s), demo: s.demo, adminFor: !!s.adminFor, orgName: s.organizationName, profile: data, validatedAt, updatedAt, documents, completeness: completeness(data) }
   })
 
 const text = (max: number) => z.string().trim().max(max, `Texte trop long (${max} caractères au plus)`)
 const saveInput = z.object({
+  org: z.string().max(64).optional(),
   sector: z.enum(SECTORS).nullable().optional(),
   answers: z.record(z.string().max(60), text(3000)).optional(),
   tone: z.enum(TONES).optional(),
@@ -68,7 +81,7 @@ export const saveAgentProfile = createServerFn({ method: "POST" })
   .middleware([authed])
   .validator(saveInput)
   .handler(async ({ data, context }) => {
-    const s = sessionOf(context)
+    const s = await target(context, data.org)
     assertEdit(s)
     const [cur] = await db.select().from(agentProfile).where(eq(agentProfile.organizationId, s.organizationId)).limit(1)
     const answers = data.answers ? Object.fromEntries(Object.entries({ ...(cur?.answers ?? {}), ...data.answers }).filter(([, v]) => v !== "")) : undefined
@@ -92,8 +105,9 @@ export const saveAgentProfile = createServerFn({ method: "POST" })
 /** Prépare « Voici ce que j'ai compris de votre entreprise » à partir des réponses (le client le relit et le corrige). */
 export const draftAgentSummary = createServerFn({ method: "POST" })
   .middleware([authed])
-  .handler(async ({ context }) => {
-    const s = sessionOf(context)
+  .validator(orgParam)
+  .handler(async ({ data: input, context }) => {
+    const s = await target(context, input?.org)
     assertEdit(s)
     const { data } = await loadProfile(s.organizationId)
     return { summary: buildSummary(data, s.organizationName, s.mailLang) }
@@ -101,9 +115,9 @@ export const draftAgentSummary = createServerFn({ method: "POST" })
 
 export const saveAgentSummary = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(z.object({ summary: z.string().trim().min(20, "Le résumé est trop court").max(8000, "Le résumé est trop long (8 000 caractères au plus)") }))
+  .validator(z.object({ org: z.string().max(64).optional(), summary: z.string().trim().min(20, "Le résumé est trop court").max(8000, "Le résumé est trop long (8 000 caractères au plus)") }))
   .handler(async ({ data, context }) => {
-    const s = sessionOf(context)
+    const s = await target(context, data.org)
     assertEdit(s)
     const set = { summary: data.summary, summaryValidatedAt: new Date(), updatedBy: s.userId, updatedAt: new Date() }
     await db.insert(agentProfile).values({ organizationId: s.organizationId, ...set }).onConflictDoUpdate({ target: agentProfile.organizationId, set })
@@ -115,9 +129,9 @@ const B64 = /^[A-Za-z0-9+/]*={0,2}$/
 /** Document fourni à l'Agent (catalogue, tarifs, conditions…) : PDF, image ou texte, 3 Mo au plus. */
 export const uploadAgentDocument = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(z.object({ name: z.string().trim().min(1).max(200), mime: z.string().max(100), base64: z.string().max(Math.ceil((MAX_DOCUMENT_BYTES * 4) / 3) + 8) }))
+  .validator(z.object({ org: z.string().max(64).optional(), name: z.string().trim().min(1).max(200), mime: z.string().max(100), base64: z.string().max(Math.ceil((MAX_DOCUMENT_BYTES * 4) / 3) + 8) }))
   .handler(async ({ data, context }) => {
-    const s = sessionOf(context)
+    const s = await target(context, data.org)
     assertEdit(s)
     if (s.demo) throw new Error("Indisponible dans la démo. Demandez votre accès pour utiliser cette fonction.")
     const mime = data.mime === "application/csv" ? "text/csv" : data.mime
@@ -136,9 +150,9 @@ export const uploadAgentDocument = createServerFn({ method: "POST" })
 
 export const deleteAgentDocument = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(idInput)
+  .validator(idInput.extend({ org: z.string().max(64).optional() }))
   .handler(async ({ data, context }) => {
-    const s = sessionOf(context)
+    const s = await target(context, data.org)
     assertEdit(s)
     const r = await db
       .delete(agentDocument)

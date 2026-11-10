@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, ilike, lt, lte, or, sql } from "drizzle-orm"
 import type { SQL } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { activity, apiRequestLog, company, contact, contactNote, conversation, deal, integrationApiKey, invoice, invoiceItem, invoicePayment, message, organization } from "@/db/schema"
+import { activity, apiRequestLog, company, contact, contactNote, conversation, deal, integrationApiKey, invoice, invoiceItem, invoicePayment, message, organization, agentProfile } from "@/db/schema"
 import { API_RATE_LIMIT_PER_MINUTE } from "@/lib/api-spec"
 import { countryFromPhone, isCountryCode } from "@/lib/countries"
 import { subscriptionOf } from "@/lib/subscription"
@@ -528,6 +528,21 @@ const reminderH: Handler = async (ctx, params) => {
   return json({ ok: true, to })
 }
 
+// ---------- Agent ----------
+const agentProfileH: Handler = async (ctx) => {
+  const [p] = await db.select().from(agentProfile).where(eq(agentProfile.organizationId, ctx.orgId)).limit(1)
+  return json({
+    sector: p?.sector ?? null,
+    tone: p?.tone ?? null,
+    languages: p?.languages ?? [],
+    summary: p?.summary ?? null,
+    summaryValidatedAt: iso(p?.summaryValidatedAt ?? null),
+    offers: p?.offers ?? [],
+    faq: p?.faq ?? [],
+    answers: p?.answers ?? {},
+  })
+}
+
 // ---------- Inbox ----------
 const messageH: Handler = async (ctx) => {
   const d = await body(
@@ -643,6 +658,7 @@ export const ROUTES: Route[] = [
   { method: "POST", pattern: "/invoices/:id/payments", scope: "write", handler: addPaymentH },
   { method: "POST", pattern: "/invoices/:id/reminder", scope: "write", handler: reminderH },
   { method: "POST", pattern: "/messages", scope: "write", handler: messageH },
+  { method: "GET", pattern: "/agent/profile", scope: "read", handler: agentProfileH },
   { method: "GET", pattern: "/conversations", scope: "read", handler: listConversations },
   { method: "GET", pattern: "/conversations/:id", scope: "read", handler: getConversationH },
   { method: "POST", pattern: "/conversations/:id/messages", scope: "write", handler: replyH },

@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/agent/document/$id")({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
-        const [{ auth }, { db }, { agentDocument, member }, { and, eq }] = await Promise.all([
+        const [{ auth }, { db }, { agentDocument, member, user }, { and, eq }] = await Promise.all([
           import("@/server/auth"),
           import("@/db"),
           import("@/db/schema"),
@@ -15,10 +15,11 @@ export const Route = createFileRoute("/api/agent/document/$id")({
         if (!session) return Response.json({ error: "Session expirée, veuillez vous reconnecter." }, { status: 401 })
         const [m] = await db.select({ orgId: member.organizationId }).from(member).where(eq(member.userId, session.user.id)).limit(1)
         if (!m) return Response.json({ error: "Espace introuvable" }, { status: 404 })
+        const [u] = await db.select({ admin: user.platformAdmin }).from(user).where(eq(user.id, session.user.id)).limit(1)
         const [d] = await db
           .select()
           .from(agentDocument)
-          .where(and(eq(agentDocument.id, params.id), eq(agentDocument.organizationId, m.orgId)))
+          .where(u?.admin ? eq(agentDocument.id, params.id) : and(eq(agentDocument.id, params.id), eq(agentDocument.organizationId, m.orgId)))
           .limit(1)
         if (!d) return Response.json({ error: "Document introuvable" }, { status: 404 })
         const safe = d.name.replace(/[^\w.\- ()À-ÿ]/g, "_")

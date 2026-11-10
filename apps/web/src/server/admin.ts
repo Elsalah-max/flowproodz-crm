@@ -35,6 +35,10 @@ export type ClientRow = {
   contacts: number
   deals: number
   lastLogin: Date | null
+  /** Agent : appels autorisés par mois, appels et coût estimé (dollars) du mois en cours. */
+  agentQuota: number
+  agentCalls: number
+  agentCostUsd: number
 }
 
 export type RevenueOverview = {
@@ -171,6 +175,9 @@ export const getAdminOverview = createServerFn({ method: "GET" })
         deals: sql<number>`(select count(*)::int from deal d where d.organization_id = ${ORG_ID} and d.archived = false)`,
         // mapWith : la date brute (sans fuseau, en UTC) est convertie comme une colonne timestamp, sinon décalage d'une heure.
         lastLogin: sql<Date | null>`(select max(s.created_at) from session s join member m on m.user_id = s.user_id where m.organization_id = ${ORG_ID})`.mapWith(session.createdAt),
+        agentQuota: organization.agentQuota,
+        agentCalls: sql<number>`(select count(*)::int from agent_usage a where a.organization_id = ${ORG_ID} and a.created_at >= date_trunc('month', now()))`,
+        agentCostUsd: sql<number>`(select coalesce(sum(a.cost_usd), 0)::float8 from agent_usage a where a.organization_id = ${ORG_ID} and a.created_at >= date_trunc('month', now()))`,
       })
       .from(organization)
       .where(eq(organization.isDemo, false))
@@ -296,6 +303,7 @@ const subscriptionInput = z.discriminatedUnion("action", [
   z.object({ orgId: z.string().min(1), action: z.literal("reactivate") }),
   z.object({ orgId: z.string().min(1), action: z.literal("rules"), graceDays: z.number().int().min(0).max(60), reminderDays: z.number().int().min(0).max(60) }),
   z.object({ orgId: z.string().min(1), action: z.literal("plan"), plan: z.enum(PLANS) }),
+  z.object({ orgId: z.string().min(1), action: z.literal("agentQuota"), quota: z.number().int().min(0).max(1_000_000) }),
   z.object({
     orgId: z.string().min(1),
     action: z.literal("pricing"),
@@ -328,6 +336,7 @@ export const setSubscription = createServerFn({ method: "POST" })
     else if (data.action === "rules") set = { ...set, graceDays: data.graceDays, reminderDays: data.reminderDays }
     else if (data.action === "pricing")
       set = { ...set, price: data.price === null ? null : String(data.price), billingMonths: data.billingMonths, billingTaxId: data.billingTaxId || null, billingAddress: data.billingAddress || null }
+    else if (data.action === "agentQuota") set = { ...set, agentQuota: data.quota }
     else set = { ...set, plan: data.plan }
     await db.update(organization).set(set).where(eq(organization.id, data.orgId))
     return { ok: true }
@@ -370,7 +379,7 @@ export const recordSubscriptionPayment = createServerFn({ method: "POST" })
       // Même règle que « Prolonger » : encore actif ou payé pendant le délai, on repart de l'échéance.
       const from = org.paidUntil && daysBetween(org.paidUntil, today) <= org.graceDays ? org.paidUntil : today
       const to = addMonths(from, data.months)
-      const planLabel = org.plan === "ia" ? "Pack IA" : "Pack Essentiel"
+      const planLabel = org.plan === "ia" ? "Pack Agent" : "Pack Essentiel"
       let invoiceId: string | null = null
       let invoiceNumber: string | null = null
       let shareToken: string | null = null

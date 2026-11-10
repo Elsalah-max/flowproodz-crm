@@ -41,6 +41,7 @@ import { listInvoices } from "@/server/billing"
 import { listCompanies } from "@/server/companies"
 import { archiveContact, getContact, setContactStatus } from "@/server/contacts"
 import { useI18n, useT } from "@/i18n"
+import { useContactSummary } from "@/components/agent/contact-summary"
 
 export const Route = createFileRoute("/_app/contacts/$contactId")({
   loader: async ({ params }) => {
@@ -94,6 +95,7 @@ function ContactPage() {
   const [editOpen, setEditOpen] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [task, setTask] = useState<{ open: boolean; draft: ActivityDraft }>({ open: false, draft: EMPTY_ACTIVITY })
+  const agentSummary = useContactSummary(c.id)
 
   const newTask = () =>
     setTask({ open: true, draft: { ...EMPTY_ACTIVITY, contactId: c.id, companyId: c.companyId ?? "" } })
@@ -136,6 +138,7 @@ function ContactPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {agentSummary.button}
             {c.status === "prospect" && (
               <Button
                 variant="outline"
@@ -154,6 +157,8 @@ function ContactPage() {
           </div>
         </CardContent>
       </Card>
+
+      {agentSummary.card}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="grid content-start gap-4 lg:col-span-2">

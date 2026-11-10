@@ -35,6 +35,7 @@ const TOOL_NAMES: Record<string, string> = {
   "GET /invoices": "list_invoices",
   "GET /invoices/{id}": "get_invoice",
   "POST /messages": "record_incoming_message",
+  "GET /agent/profile": "get_business_profile",
   "GET /conversations": "list_conversations",
   "GET /conversations/{id}": "get_conversation",
   "POST /conversations/{id}/messages": "reply_to_conversation",
@@ -42,6 +43,7 @@ const TOOL_NAMES: Record<string, string> = {
 
 const INSTRUCTIONS =
   "Outils du CRM Flowproodz de cette entreprise : contacts et prospects, notes d'échanges, entreprises, opportunités, activités, factures (lecture) et conversations de l'Inbox. " +
+  "Avant de répondre à un client, lisez get_business_profile : offres, prix, conditions, ton et ce qu'il ne faut jamais promettre. " +
   "Cherchez avant de créer (search_contacts) pour éviter les doublons. Après un échange important, résumez-le avec add_contact_note. " +
   "Pour répondre à un client, utilisez reply_to_conversation avec l'identifiant de la conversation reçu dans l'alerte message.received."
 
