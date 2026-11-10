@@ -1,5 +1,5 @@
 import { getRequestHeaders } from "@tanstack/react-start/server"
-import { eq } from "drizzle-orm"
+import { eq, lt } from "drizzle-orm"
 import { db } from "@/db"
 import { auditLog, member } from "@/db/schema"
 import { newId } from "./util"
@@ -40,6 +40,12 @@ export async function audit(orgId: string, actor: Actor | null, action: string, 
 export async function auditUser(userId: string, name: string, action: string, summary: string) {
   const [m] = await db.select({ orgId: member.organizationId }).from(member).where(eq(member.userId, userId)).limit(1)
   if (m) await audit(m.orgId, { userId, name }, action, summary)
+}
+
+/** Le journal est conservé 12 mois (voir la politique de confidentialité). */
+export async function purgeAuditLog() {
+  const r = await db.delete(auditLog).where(lt(auditLog.createdAt, new Date(Date.now() - 365 * 86_400_000))).returning({ id: auditLog.id })
+  return r.length
 }
 
 /** Raccourci depuis le contexte d'une fonction serveur. */

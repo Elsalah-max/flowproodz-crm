@@ -11,11 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as CguRouteImport } from './routes/cgu'
+import { Route as ConfidentialiteRouteImport } from './routes/confidentialite'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as SuppressionDonneesRouteImport } from './routes/suppression-donnees'
 import { Route as SuspenduRouteImport } from './routes/suspendu'
 import { Route as AppActivitiesRouteImport } from './routes/_app.activities'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
@@ -78,6 +81,16 @@ const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CguRoute = CguRouteImport.update({
+  id: '/cgu',
+  path: '/cgu',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfidentialiteRoute = ConfidentialiteRouteImport.update({
+  id: '/confidentialite',
+  path: '/confidentialite',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
@@ -101,6 +114,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuppressionDonneesRoute = SuppressionDonneesRouteImport.update({
+  id: '/suppression-donnees',
+  path: '/suppression-donnees',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SuspenduRoute = SuspenduRouteImport.update({
@@ -374,11 +392,14 @@ const AppBillingRecurringEditRecurrenceIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/cgu': typeof CguRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suppression-donnees': typeof SuppressionDonneesRoute
   '/suspendu': typeof SuspenduRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
@@ -434,11 +455,14 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/cgu': typeof CguRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suppression-donnees': typeof SuppressionDonneesRoute
   '/suspendu': typeof SuspenduRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
@@ -496,11 +520,14 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/cgu': typeof CguRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/suppression-donnees': typeof SuppressionDonneesRoute
   '/suspendu': typeof SuspenduRoute
   '/_app/activities': typeof AppActivitiesRoute
   '/_app/admin': typeof AppAdminRoute
@@ -558,11 +585,14 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/cgu'
+    | '/confidentialite'
     | '/forgot-password'
     | '/healthz'
     | '/login'
     | '/reset-password'
     | '/signup'
+    | '/suppression-donnees'
     | '/suspendu'
     | '/activities'
     | '/admin'
@@ -618,11 +648,14 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/cgu'
+    | '/confidentialite'
     | '/forgot-password'
     | '/healthz'
     | '/login'
     | '/reset-password'
     | '/signup'
+    | '/suppression-donnees'
     | '/suspendu'
     | '/activities'
     | '/admin'
@@ -679,11 +712,14 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_app'
+    | '/cgu'
+    | '/confidentialite'
     | '/forgot-password'
     | '/healthz'
     | '/login'
     | '/reset-password'
     | '/signup'
+    | '/suppression-donnees'
     | '/suspendu'
     | '/_app/activities'
     | '/_app/admin'
@@ -741,11 +777,14 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  CguRoute: typeof CguRoute
+  ConfidentialiteRoute: typeof ConfidentialiteRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   HealthzRoute: typeof HealthzRoute
   LoginRoute: typeof LoginRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  SuppressionDonneesRoute: typeof SuppressionDonneesRoute
   SuspenduRoute: typeof SuspenduRoute
   ApiMcpRoute: typeof ApiMcpRoute
   DocsApiRoute: typeof DocsApiRoute
@@ -783,6 +822,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cgu': {
+      id: '/cgu'
+      path: '/cgu'
+      fullPath: '/cgu'
+      preLoaderRoute: typeof CguRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confidentialite': {
+      id: '/confidentialite'
+      path: '/confidentialite'
+      fullPath: '/confidentialite'
+      preLoaderRoute: typeof ConfidentialiteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/forgot-password': {
       id: '/forgot-password'
       path: '/forgot-password'
@@ -816,6 +869,13 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/suppression-donnees': {
+      id: '/suppression-donnees'
+      path: '/suppression-donnees'
+      fullPath: '/suppression-donnees'
+      preLoaderRoute: typeof SuppressionDonneesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/suspendu': {
@@ -1263,11 +1323,14 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  CguRoute: CguRoute,
+  ConfidentialiteRoute: ConfidentialiteRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   HealthzRoute: HealthzRoute,
   LoginRoute: LoginRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  SuppressionDonneesRoute: SuppressionDonneesRoute,
   SuspenduRoute: SuspenduRoute,
   ApiMcpRoute: ApiMcpRoute,
   DocsApiRoute: DocsApiRoute,

@@ -700,4 +700,11 @@ export const extraFr = {
   "audit.group.integrations": "Intégrations",
   "audit.group.data": "Exports de données",
   "audit.group.admin": "Administration",
+  "legal.nav": "Informations légales",
+  "legal.terms": "Conditions générales d'utilisation",
+  "legal.privacy": "Politique de confidentialité",
+  "legal.deletion": "Suppression de vos données",
+  "legal.updated": "Dernière mise à jour : {date}",
+  "legal.consentBefore": "En créant votre compte, vous acceptez les",
+  "legal.consentAnd": "et la",
 } as const

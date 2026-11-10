@@ -694,4 +694,11 @@ export const extraEn: Record<keyof typeof extraFr, string> = {
   "audit.group.integrations": "Integrations",
   "audit.group.data": "Data exports",
   "audit.group.admin": "Administration",
+  "legal.nav": "Legal information",
+  "legal.terms": "Terms of service",
+  "legal.privacy": "Privacy policy",
+  "legal.deletion": "Deleting your data",
+  "legal.updated": "Last updated: {date}",
+  "legal.consentBefore": "By creating your account, you accept the",
+  "legal.consentAnd": "and the",
 }

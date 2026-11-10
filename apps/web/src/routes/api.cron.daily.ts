@@ -38,7 +38,8 @@ export const Route = createFileRoute("/api/cron/daily")({
         const leadFollowups = run("followups") ? await runLeadFollowups(day) : null
         const onboardingReminders = run("onboarding") ? await runOnboardingReminders(day) : null
         const demos = run("demo") ? await cleanupDemos() : null
-        return Response.json({ ...(subscriptions ?? {}), metaLeads, digest, recurringInvoices, invoiceReminders, leadFollowups, onboardingReminders, demos })
+        const auditPurged = run("demo") ? await (await import("@/server/audit")).purgeAuditLog() : null
+        return Response.json({ ...(subscriptions ?? {}), metaLeads, digest, recurringInvoices, invoiceReminders, leadFollowups, onboardingReminders, demos, auditPurged })
       },
     },
   },

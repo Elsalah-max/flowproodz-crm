@@ -210,6 +210,19 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
           </p>
         )}
 
+        {mode === "register" && (
+          <p className="text-xs text-muted-foreground" data-testid="legal-consent">
+            {t("legal.consentBefore")}{" "}
+            <Link to="/cgu" target="_blank" className="underline">
+              {t("legal.terms")}
+            </Link>{" "}
+            {t("legal.consentAnd")}{" "}
+            <Link to="/confidentialite" target="_blank" className="underline">
+              {t("legal.privacy")}
+            </Link>
+            .
+          </p>
+        )}
         <Button type="submit" disabled={busy}>
           {busy ? t("login.wait") : mode === "register" ? t("login.submitRegister") : t("login.submitLogin")}
         </Button>

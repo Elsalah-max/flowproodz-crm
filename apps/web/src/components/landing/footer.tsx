@@ -6,7 +6,7 @@ export function Footer() {
   const t = useT()
   return (
     <footer className="bg-[#0E141A] text-[#D5DBE0]">
-      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr] lg:px-8">
+      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr_1fr] lg:px-8">
         <div>
           <img src="/brand/logo-white.png" alt="Flowproodz" className="h-8 w-auto" />
           <p className="mt-4 max-w-xs text-sm leading-6 text-[#D5DBE0]/80">{t("lp.footer.tagline")}</p>
@@ -24,6 +24,12 @@ export function Footer() {
           <Link to="/login" className="hover:text-white">{t("lp.nav.login")}</Link>
           <Link to="/signup" className="hover:text-white">{t("lp.nav.signup")}</Link>
           <a href="mailto:flowproodz@gmail.com" className="hover:text-white">flowproodz@gmail.com</a>
+        </nav>
+        <nav aria-label={t("legal.nav")} className="grid content-start gap-2 text-sm">
+          <p className="mb-1 font-semibold text-white">{t("legal.nav")}</p>
+          <Link to="/cgu" className="hover:text-white">{t("legal.terms")}</Link>
+          <Link to="/confidentialite" className="hover:text-white">{t("legal.privacy")}</Link>
+          <Link to="/suppression-donnees" className="hover:text-white">{t("legal.deletion")}</Link>
         </nav>
       </div>
       <div className="border-t border-white/10 py-5 text-center text-xs text-[#D5DBE0]/70">
