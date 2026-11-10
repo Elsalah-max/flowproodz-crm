@@ -19,6 +19,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SuspenduRouteImport } from './routes/suspendu'
 import { Route as AppActivitiesRouteImport } from './routes/_app.activities'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
+import { Route as AppAgentRouteImport } from './routes/_app.agent'
 import { Route as AppAutomationsRouteImport } from './routes/_app.automations'
 import { Route as AppCalendarRouteImport } from './routes/_app.calendar'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
@@ -57,6 +58,7 @@ import { Route as AppBillingQuotesNewRouteImport } from './routes/_app.billing.q
 import { Route as AppBillingRecurringIndexRouteImport } from './routes/_app.billing.recurring.index'
 import { Route as AppBillingRecurringRecurrenceIdRouteImport } from './routes/_app.billing.recurring.$recurrenceId'
 import { Route as AppBillingRecurringNewRouteImport } from './routes/_app.billing.recurring.new'
+import { Route as ApiAgentDocumentIdRouteImport } from './routes/api.agent.document.$id'
 import { Route as ApiIntegrationsGmailCallbackRouteImport } from './routes/api.integrations.gmail.callback'
 import { Route as ApiIntegrationsGmailStartRouteImport } from './routes/api.integrations.gmail.start'
 import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api.integrations.meta.callback'
@@ -111,6 +113,11 @@ const AppActivitiesRoute = AppActivitiesRouteImport.update({
 const AppAdminRoute = AppAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAgentRoute = AppAgentRouteImport.update({
+  id: '/agent',
+  path: '/agent',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAutomationsRoute = AppAutomationsRouteImport.update({
@@ -305,6 +312,11 @@ const AppBillingRecurringNewRoute = AppBillingRecurringNewRouteImport.update({
   path: '/billing/recurring/new',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiAgentDocumentIdRoute = ApiAgentDocumentIdRouteImport.update({
+  id: '/api/agent/document/$id',
+  path: '/api/agent/document/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiIntegrationsGmailCallbackRoute =
   ApiIntegrationsGmailCallbackRouteImport.update({
     id: '/api/integrations/gmail/callback',
@@ -352,6 +364,7 @@ export interface FileRoutesByFullPath {
   '/suspendu': typeof SuspenduRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
+  '/agent': typeof AppAgentRoute
   '/automations': typeof AppAutomationsRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
@@ -388,6 +401,7 @@ export interface FileRoutesByFullPath {
   '/billing/quotes/new': typeof AppBillingQuotesNewRoute
   '/billing/recurring/$recurrenceId': typeof AppBillingRecurringRecurrenceIdRoute
   '/billing/recurring/new': typeof AppBillingRecurringNewRoute
+  '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
@@ -407,6 +421,7 @@ export interface FileRoutesByTo {
   '/suspendu': typeof SuspenduRoute
   '/activities': typeof AppActivitiesRoute
   '/admin': typeof AppAdminRoute
+  '/agent': typeof AppAgentRoute
   '/automations': typeof AppAutomationsRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
@@ -443,6 +458,7 @@ export interface FileRoutesByTo {
   '/billing/quotes/new': typeof AppBillingQuotesNewRoute
   '/billing/recurring/$recurrenceId': typeof AppBillingRecurringRecurrenceIdRoute
   '/billing/recurring/new': typeof AppBillingRecurringNewRoute
+  '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
@@ -464,6 +480,7 @@ export interface FileRoutesById {
   '/suspendu': typeof SuspenduRoute
   '/_app/activities': typeof AppActivitiesRoute
   '/_app/admin': typeof AppAdminRoute
+  '/_app/agent': typeof AppAgentRoute
   '/_app/automations': typeof AppAutomationsRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/dashboard': typeof AppDashboardRoute
@@ -500,6 +517,7 @@ export interface FileRoutesById {
   '/_app/billing/quotes/new': typeof AppBillingQuotesNewRoute
   '/_app/billing/recurring/$recurrenceId': typeof AppBillingRecurringRecurrenceIdRoute
   '/_app/billing/recurring/new': typeof AppBillingRecurringNewRoute
+  '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
@@ -521,6 +539,7 @@ export interface FileRouteTypes {
     | '/suspendu'
     | '/activities'
     | '/admin'
+    | '/agent'
     | '/automations'
     | '/calendar'
     | '/dashboard'
@@ -557,6 +576,7 @@ export interface FileRouteTypes {
     | '/billing/quotes/new'
     | '/billing/recurring/$recurrenceId'
     | '/billing/recurring/new'
+    | '/api/agent/document/$id'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
@@ -576,6 +596,7 @@ export interface FileRouteTypes {
     | '/suspendu'
     | '/activities'
     | '/admin'
+    | '/agent'
     | '/automations'
     | '/calendar'
     | '/dashboard'
@@ -612,6 +633,7 @@ export interface FileRouteTypes {
     | '/billing/quotes/new'
     | '/billing/recurring/$recurrenceId'
     | '/billing/recurring/new'
+    | '/api/agent/document/$id'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
@@ -632,6 +654,7 @@ export interface FileRouteTypes {
     | '/suspendu'
     | '/_app/activities'
     | '/_app/admin'
+    | '/_app/agent'
     | '/_app/automations'
     | '/_app/calendar'
     | '/_app/dashboard'
@@ -668,6 +691,7 @@ export interface FileRouteTypes {
     | '/_app/billing/quotes/new'
     | '/_app/billing/recurring/$recurrenceId'
     | '/_app/billing/recurring/new'
+    | '/api/agent/document/$id'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
@@ -697,6 +721,7 @@ export interface RootRouteChildren {
   ApiExportKindRoute: typeof ApiExportKindRoute
   ApiLeadTokenRoute: typeof ApiLeadTokenRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
+  ApiAgentDocumentIdRoute: typeof ApiAgentDocumentIdRoute
   ApiIntegrationsGmailCallbackRoute: typeof ApiIntegrationsGmailCallbackRoute
   ApiIntegrationsGmailStartRoute: typeof ApiIntegrationsGmailStartRoute
   ApiIntegrationsMetaCallbackRoute: typeof ApiIntegrationsMetaCallbackRoute
@@ -773,6 +798,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AppAdminRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/agent': {
+      id: '/_app/agent'
+      path: '/agent'
+      fullPath: '/agent'
+      preLoaderRoute: typeof AppAgentRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/automations': {
@@ -1041,6 +1073,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingRecurringNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/agent/document/$id': {
+      id: '/api/agent/document/$id'
+      path: '/api/agent/document/$id'
+      fullPath: '/api/agent/document/$id'
+      preLoaderRoute: typeof ApiAgentDocumentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/integrations/gmail/callback': {
       id: '/api/integrations/gmail/callback'
       path: '/api/integrations/gmail/callback'
@@ -1089,6 +1128,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppActivitiesRoute: typeof AppActivitiesRoute
   AppAdminRoute: typeof AppAdminRoute
+  AppAgentRoute: typeof AppAgentRoute
   AppAutomationsRoute: typeof AppAutomationsRoute
   AppCalendarRoute: typeof AppCalendarRoute
   AppDashboardRoute: typeof AppDashboardRoute
@@ -1124,6 +1164,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppActivitiesRoute: AppActivitiesRoute,
   AppAdminRoute: AppAdminRoute,
+  AppAgentRoute: AppAgentRoute,
   AppAutomationsRoute: AppAutomationsRoute,
   AppCalendarRoute: AppCalendarRoute,
   AppDashboardRoute: AppDashboardRoute,
@@ -1178,6 +1219,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiExportKindRoute: ApiExportKindRoute,
   ApiLeadTokenRoute: ApiLeadTokenRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
+  ApiAgentDocumentIdRoute: ApiAgentDocumentIdRoute,
   ApiIntegrationsGmailCallbackRoute: ApiIntegrationsGmailCallbackRoute,
   ApiIntegrationsGmailStartRoute: ApiIntegrationsGmailStartRoute,
   ApiIntegrationsMetaCallbackRoute: ApiIntegrationsMetaCallbackRoute,

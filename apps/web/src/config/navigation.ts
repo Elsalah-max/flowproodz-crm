@@ -20,6 +20,7 @@ import {
   UsersRound,
   Wallet,
   Zap,
+  Bot,
 } from "lucide-react"
 
 export const navigation = [
@@ -46,6 +47,7 @@ export const navigation = [
       { title: "nav.activities", url: "/activities", icon: Activity },
       { title: "nav.calendar", url: "/calendar", icon: CalendarDays },
       { title: "nav.automations", url: "/automations", icon: Zap },
+      { title: "nav.agent", url: "/agent", icon: Bot },
     ],
   },
   {

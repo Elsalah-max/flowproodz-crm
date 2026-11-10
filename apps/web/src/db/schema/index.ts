@@ -1,4 +1,4 @@
-﻿import { boolean, date, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core"
+﻿import { boolean, customType, date, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
 const createdAt = () => timestamp("created_at").notNull().defaultNow()
@@ -623,4 +623,38 @@ export const invoiceRecurrence = pgTable("invoice_recurrence", {
   createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+})
+
+// --- Agent : fiche entreprise et documents ---
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" })
+
+export const agentProfile = pgTable("agent_profile", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  sector: text("sector"),
+  answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
+  tone: text("tone").notNull().default("vous_chaleureux"),
+  languages: jsonb("languages").$type<string[]>().notNull().default(["fr"]),
+  offers: jsonb("offers").$type<{ name: string; description: string; price: string }[]>().notNull().default([]),
+  faq: jsonb("faq").$type<{ q: string; a: string }[]>().notNull().default([]),
+  summary: text("summary"),
+  summaryValidatedAt: timestamp("summary_validated_at"),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const agentDocument = pgTable("agent_document", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: bytea("data").notNull(),
+  textContent: text("text_content"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
 })

@@ -14,6 +14,7 @@ import {
   invoiceItem,
   invoicePayment,
   invoiceRecurrence,
+  agentProfile,
   member,
   message,
   organization,
@@ -212,6 +213,45 @@ export async function seedDemo(orgId: string, ownerId: string) {
       })),
     )
   }
+
+  // Agent déjà formé : agence web (cohérent avec les données de la démo).
+  await db.insert(agentProfile).values({
+    organizationId: orgId,
+    sector: "agence_services",
+    tone: "vous_chaleureux",
+    languages: ["fr", "darija", "en"],
+    answers: {
+      activity: "Atelier Nour est une agence digitale à Tunis : création de sites web et de boutiques en ligne, applications mobiles, gestion des réseaux sociaux et campagnes publicitaires (Google, Facebook, Instagram).",
+      customers: "PME tunisiennes, commerces, cliniques, agences de voyages et auto-écoles.",
+      zones: "Grand Tunis en présentiel, toute la Tunisie et l'étranger à distance.",
+      hours: "Du lundi au vendredi, 9 h – 18 h ; le samedi matin sur rendez-vous.",
+      contact: "12 rue du Lac Léman, Les Berges du Lac, 1053 Tunis — +216 71 000 000",
+      sales_process: "Premier appel gratuit → rendez-vous découverte → devis sous 48 h → acompte de 50 % → réalisation → validation → solde.",
+      conditions: "Acompte de 50 % à la commande, solde à la livraison. Paiement par virement ou chèque. Maintenance facturée au trimestre.",
+      handoff: "Réclamation, demande de remise, projet de plus de 20 000 TND, ou client mécontent.",
+      never: "Ne jamais promettre une date de mise en ligne sans validation de l'équipe ; ne jamais accorder de remise.",
+      services: "Sites vitrines, e-commerce, applications mobiles, réseaux sociaux, publicité en ligne, identité visuelle.",
+      process: "Cahier des charges, maquettes, développement, tests, mise en ligne, formation.",
+      pricing: "Forfait par projet ; abonnement mensuel pour les réseaux sociaux et la maintenance.",
+      delays: "Site vitrine : 3 à 4 semaines ; e-commerce : 6 à 8 semaines ; application : 3 à 4 mois.",
+    },
+    offers: [
+      { name: "Site vitrine (5 pages)", price: "à partir de 2 500 TND HT", description: "Design sur mesure, adapté au téléphone, formulaire de contact, référencement de base." },
+      { name: "Boutique en ligne", price: "à partir de 8 800 TND HT", description: "Catalogue, paiement à la livraison et en ligne, gestion des commandes." },
+      { name: "Gestion réseaux sociaux", price: "1 200 TND HT / mois", description: "12 publications par mois, visuels, réponses aux messages." },
+      { name: "Campagne Google Ads", price: "1 500 TND HT / mois", description: "Hors budget publicitaire ; rapport mensuel." },
+      { name: "Maintenance", price: "900 TND HT / trimestre", description: "Mises à jour, sauvegardes, petites modifications." },
+    ],
+    faq: [
+      { q: "Combien coûte un site web ?", a: "Un site vitrine commence à 2 500 TND HT ; une boutique en ligne à 8 800 TND HT. Nous envoyons un devis précis sous 48 h après un rendez-vous." },
+      { q: "En combien de temps mon site est-il prêt ?", a: "3 à 4 semaines pour un site vitrine, 6 à 8 semaines pour une boutique en ligne, après validation des maquettes." },
+      { q: "Proposez-vous le paiement en plusieurs fois ?", a: "Oui : 50 % à la commande, 50 % à la livraison. Pour les gros projets, un échéancier peut être étudié." },
+      { q: "Est-ce que je pourrai modifier mon site moi-même ?", a: "Oui, nous vous formons à l'administration du site ; la formation est incluse." },
+    ],
+    summary:
+      "Atelier Nour — agence digitale à Tunis (Berges du Lac).\n\nNous créons des sites vitrines (dès 2 500 TND HT), des boutiques en ligne (dès 8 800 TND HT) et des applications mobiles, et gérons les réseaux sociaux (1 200 TND HT / mois) et les campagnes Google Ads (1 500 TND HT / mois).\n\nClients : PME, commerces, cliniques, agences de voyages. Horaires : lundi-vendredi 9 h – 18 h.\nDéroulé : appel gratuit → rendez-vous → devis sous 48 h → acompte 50 % → réalisation → solde.\n\nJe réponds en français, en darija et en anglais, en vouvoyant avec chaleur. Je passe la main à l'équipe pour une réclamation, une remise ou un projet de plus de 20 000 TND. Je ne promets jamais de date de mise en ligne sans validation, ni de remise.",
+    summaryValidatedAt: new Date(),
+  })
 
   await db.insert(billingSettings).values({
     organizationId: orgId,
