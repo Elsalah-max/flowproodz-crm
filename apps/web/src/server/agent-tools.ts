@@ -6,6 +6,8 @@ import {
   agentAction,
   billingSettings,
   contact,
+  contactCampaign,
+  contactDocument,
   contactNote,
   conversation,
   deal,
@@ -14,6 +16,7 @@ import {
   message,
   quote,
   quoteItem,
+  user,
 } from "@/db/schema"
 import { addDays, computeTotals, currencyDecimals, netToPay, roundTo } from "@/lib/invoice-math"
 import { todayTunis } from "@/lib/subscription"
@@ -81,13 +84,21 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
     case "get_contact": {
       const c = await contactOf(orgId, txt(input.contact_id, 64))
       if (!c) return { text: json({ erreur: "Contact introuvable" }) }
-      const [notes, deals, tasks, invoices, quotes, convs] = await Promise.all([
+      const [notes, deals, tasks, invoices, quotes, convs, campaigns, documents, owner] = await Promise.all([
         db.select({ content: contactNote.content, at: contactNote.createdAt }).from(contactNote).where(eq(contactNote.contactId, c.id)).orderBy(desc(contactNote.createdAt)).limit(8),
         db.select({ id: deal.id, name: deal.name, amount: deal.amount, stage: deal.stage }).from(deal).where(and(eq(deal.contactId, c.id), eq(deal.archived, false))).limit(10),
         db.select({ title: activity.title, type: activity.type, due: activity.dueDate, done: activity.done }).from(activity).where(eq(activity.contactId, c.id)).orderBy(desc(activity.createdAt)).limit(8),
         db.select({ number: invoice.number, status: invoice.status, total: invoice.total, issueDate: invoice.issueDate }).from(invoice).where(eq(invoice.contactId, c.id)).orderBy(desc(invoice.issueDate)).limit(8),
         db.select({ number: quote.number, status: quote.status, total: quote.total }).from(quote).where(eq(quote.contactId, c.id)).orderBy(desc(quote.issueDate)).limit(8),
         db.select({ id: conversation.id, channel: conversation.channel }).from(conversation).where(eq(conversation.contactId, c.id)).limit(5),
+        db
+          .select({ name: contactCampaign.name, platform: contactCampaign.platform, budget: contactCampaign.budget, status: contactCampaign.status, startDate: contactCampaign.startDate, endDate: contactCampaign.endDate, results: contactCampaign.results })
+          .from(contactCampaign)
+          .where(eq(contactCampaign.contactId, c.id))
+          .orderBy(desc(contactCampaign.startDate))
+          .limit(15),
+        db.select({ name: contactDocument.name, textContent: contactDocument.textContent }).from(contactDocument).where(eq(contactDocument.contactId, c.id)).limit(15),
+        c.ownerId ? db.select({ name: user.name }).from(user).where(eq(user.id, c.ownerId)).limit(1) : Promise.resolve([]),
       ])
       const msgs = convs.length
         ? await db.select({ content: message.content, fromCustomer: message.fromCustomer, at: message.createdAt }).from(message).where(inArray(message.conversationId, convs.map((x) => x.id))).orderBy(desc(message.createdAt)).limit(8)
@@ -100,11 +111,15 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
           telephone: c.phone,
           statut: c.status,
           source: c.source,
+          responsable: owner[0]?.name ?? null,
+          client_depuis: c.clientSince,
           notes: notes.map((n) => `${n.at.toISOString().slice(0, 10)} : ${n.content.slice(0, 400)}`),
           opportunites: deals,
           taches: tasks.map((t) => ({ ...t, due: t.due?.toISOString().slice(0, 10) ?? null })),
           factures: invoices,
           devis: quotes,
+          campagnes: campaigns,
+          documents: documents.map((d) => (d.textContent ? `${d.name} : ${d.textContent.slice(0, 1500)}` : d.name)),
           derniers_messages: msgs.reverse().map((m) => `${m.at.toISOString().slice(0, 16)} ${m.fromCustomer ? "client" : "équipe"} : ${m.content.slice(0, 300)}`),
         }),
       }
@@ -206,20 +221,20 @@ async function proposeAction(ctx: ToolCtx, kind: string, input: In): Promise<{ t
 }
 
 /** Exécute une action confirmée par l'utilisateur. Renvoie une phrase de résultat (et un lien éventuel). */
-export async function executeAction(orgId: string, user: { id: string; name: string; currency: string }, a: typeof agentAction.$inferSelect): Promise<{ result: string; link?: string }> {
+export async function executeAction(orgId: string, actor: { id: string; name: string; currency: string }, a: typeof agentAction.$inferSelect): Promise<{ result: string; link?: string }> {
   const p = a.payload as In
   if (a.kind === "create_task") {
     const due = /^\d{4}-\d{2}-\d{2}$/.test(txt(p.due_date, 10)) ? new Date(`${txt(p.due_date, 10)}T09:00:00+01:00`) : null
     const contactId = txt(p.contact_id, 64)
     const c = contactId ? await contactOf(orgId, contactId) : undefined
     const type = ["Tâche", "Appel", "Rendez-vous"].includes(String(p.type)) ? String(p.type) : "Tâche"
-    await db.insert(activity).values({ id: newId(), organizationId: orgId, type, title: txt(p.title, 200) || "Tâche", dueDate: due, contactId: c?.id ?? null, ownerId: user.id })
+    await db.insert(activity).values({ id: newId(), organizationId: orgId, type, title: txt(p.title, 200) || "Tâche", dueDate: due, contactId: c?.id ?? null, ownerId: actor.id })
     return { result: "Tâche créée", link: "/activities" }
   }
   if (a.kind === "add_note") {
     const c = await contactOf(orgId, txt(p.contact_id, 64))
     if (!c) throw new Error("Contact introuvable")
-    await db.insert(contactNote).values({ id: newId(), organizationId: orgId, contactId: c.id, content: txt(p.text, 5000), authorId: user.id, authorName: `${user.name} (Agent)` })
+    await db.insert(contactNote).values({ id: newId(), organizationId: orgId, contactId: c.id, content: txt(p.text, 5000), authorId: actor.id, authorName: `${actor.name} (Agent)` })
     return { result: "Note ajoutée", link: `/contacts/${c.id}` }
   }
   if (a.kind === "create_contact") {
@@ -238,13 +253,13 @@ export async function executeAction(orgId: string, user: { id: string; name: str
   if (a.kind === "quote_draft") {
     const c = await contactOf(orgId, txt(p.contact_id, 64))
     if (!c) throw new Error("Contact introuvable")
-    const settings = await ensureSettings(orgId, user.currency)
+    const settings = await ensureSettings(orgId, actor.currency)
     const lines = (Array.isArray(p.lines) ? p.lines : []).slice(0, 50).map((l) => {
       const x = l as In
       return { description: txt(x.description, 300) || "Prestation", quantity: Math.max(0.001, Number(x.quantity) || 1), unitPrice: Math.max(0, Number(x.unit_price) || 0), taxRate: Number.isFinite(Number(x.tax_rate)) ? Number(x.tax_rate) : Number(settings.defaultTaxRate) }
     })
     if (!lines.length) throw new Error("Le devis n'a pas de ligne")
-    const decimals = currencyDecimals(user.currency)
+    const decimals = currencyDecimals(actor.currency)
     const totals = computeTotals(lines, Number(settings.stampAmount), decimals)
     const today = todayTunis()
     const id = await db.transaction(async (tx) => {
@@ -266,7 +281,7 @@ export async function executeAction(orgId: string, user: { id: string; name: str
         issueDate: today,
         validUntil: addDays(today, settings.quoteValidityDays),
         template: settings.defaultTemplate,
-        currency: user.currency,
+        currency: actor.currency,
         subtotal: String(totals.subtotal),
         taxTotal: String(totals.taxTotal),
         stamp: String(totals.stamp),

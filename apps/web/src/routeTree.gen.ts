@@ -43,6 +43,7 @@ import { Route as AppBillingNewRouteImport } from './routes/_app.billing.new'
 import { Route as AppBillingResultsRouteImport } from './routes/_app.billing.results'
 import { Route as AppBillingRevenueRouteImport } from './routes/_app.billing.revenue'
 import { Route as AppBillingSettingsRouteImport } from './routes/_app.billing.settings'
+import { Route as AppClientsIndexRouteImport } from './routes/_app.clients.index'
 import { Route as AppCompaniesIndexRouteImport } from './routes/_app.companies.index'
 import { Route as AppCompaniesCompanyIdRouteImport } from './routes/_app.companies.$companyId'
 import { Route as AppContactsIndexRouteImport } from './routes/_app.contacts.index'
@@ -66,6 +67,7 @@ import { Route as AppBillingRecurringIndexRouteImport } from './routes/_app.bill
 import { Route as AppBillingRecurringRecurrenceIdRouteImport } from './routes/_app.billing.recurring.$recurrenceId'
 import { Route as AppBillingRecurringNewRouteImport } from './routes/_app.billing.recurring.new'
 import { Route as ApiAgentDocumentIdRouteImport } from './routes/api.agent.document.$id'
+import { Route as ApiContactDocumentIdRouteImport } from './routes/api.contact.document.$id'
 import { Route as ApiIntegrationsGmailCallbackRouteImport } from './routes/api.integrations.gmail.callback'
 import { Route as ApiIntegrationsGmailStartRouteImport } from './routes/api.integrations.gmail.start'
 import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api.integrations.meta.callback'
@@ -242,6 +244,11 @@ const AppBillingSettingsRoute = AppBillingSettingsRouteImport.update({
   path: '/billing/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppClientsIndexRoute = AppClientsIndexRouteImport.update({
+  id: '/clients/',
+  path: '/clients/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCompaniesIndexRoute = AppCompaniesIndexRouteImport.update({
   id: '/companies/',
   path: '/companies/',
@@ -359,6 +366,11 @@ const ApiAgentDocumentIdRoute = ApiAgentDocumentIdRouteImport.update({
   path: '/api/agent/document/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiContactDocumentIdRoute = ApiContactDocumentIdRouteImport.update({
+  id: '/api/contact/document/$id',
+  path: '/api/contact/document/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiIntegrationsGmailCallbackRoute =
   ApiIntegrationsGmailCallbackRouteImport.update({
     id: '/api/integrations/gmail/callback',
@@ -441,6 +453,7 @@ export interface FileRoutesByFullPath {
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/': typeof AppBillingIndexRoute
+  '/clients/': typeof AppClientsIndexRoute
   '/companies/': typeof AppCompaniesIndexRoute
   '/contacts/': typeof AppContactsIndexRoute
   '/deals/': typeof AppDealsIndexRoute
@@ -451,6 +464,7 @@ export interface FileRoutesByFullPath {
   '/billing/recurring/$recurrenceId': typeof AppBillingRecurringRecurrenceIdRoute
   '/billing/recurring/new': typeof AppBillingRecurringNewRoute
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
+  '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
@@ -505,6 +519,7 @@ export interface FileRoutesByTo {
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing': typeof AppBillingIndexRoute
+  '/clients': typeof AppClientsIndexRoute
   '/companies': typeof AppCompaniesIndexRoute
   '/contacts': typeof AppContactsIndexRoute
   '/deals': typeof AppDealsIndexRoute
@@ -515,6 +530,7 @@ export interface FileRoutesByTo {
   '/billing/recurring/$recurrenceId': typeof AppBillingRecurringRecurrenceIdRoute
   '/billing/recurring/new': typeof AppBillingRecurringNewRoute
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
+  '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
@@ -571,6 +587,7 @@ export interface FileRoutesById {
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/billing/': typeof AppBillingIndexRoute
+  '/_app/clients/': typeof AppClientsIndexRoute
   '/_app/companies/': typeof AppCompaniesIndexRoute
   '/_app/contacts/': typeof AppContactsIndexRoute
   '/_app/deals/': typeof AppDealsIndexRoute
@@ -581,6 +598,7 @@ export interface FileRoutesById {
   '/_app/billing/recurring/$recurrenceId': typeof AppBillingRecurringRecurrenceIdRoute
   '/_app/billing/recurring/new': typeof AppBillingRecurringNewRoute
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
+  '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
@@ -637,6 +655,7 @@ export interface FileRouteTypes {
     | '/api/meta/webhook'
     | '/api/v1/$'
     | '/billing/'
+    | '/clients/'
     | '/companies/'
     | '/contacts/'
     | '/deals/'
@@ -647,6 +666,7 @@ export interface FileRouteTypes {
     | '/billing/recurring/$recurrenceId'
     | '/billing/recurring/new'
     | '/api/agent/document/$id'
+    | '/api/contact/document/$id'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
@@ -701,6 +721,7 @@ export interface FileRouteTypes {
     | '/api/meta/webhook'
     | '/api/v1/$'
     | '/billing'
+    | '/clients'
     | '/companies'
     | '/contacts'
     | '/deals'
@@ -711,6 +732,7 @@ export interface FileRouteTypes {
     | '/billing/recurring/$recurrenceId'
     | '/billing/recurring/new'
     | '/api/agent/document/$id'
+    | '/api/contact/document/$id'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
@@ -766,6 +788,7 @@ export interface FileRouteTypes {
     | '/api/meta/webhook'
     | '/api/v1/$'
     | '/_app/billing/'
+    | '/_app/clients/'
     | '/_app/companies/'
     | '/_app/contacts/'
     | '/_app/deals/'
@@ -776,6 +799,7 @@ export interface FileRouteTypes {
     | '/_app/billing/recurring/$recurrenceId'
     | '/_app/billing/recurring/new'
     | '/api/agent/document/$id'
+    | '/api/contact/document/$id'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
@@ -812,6 +836,7 @@ export interface RootRouteChildren {
   ApiMetaWebhookRoute: typeof ApiMetaWebhookRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiAgentDocumentIdRoute: typeof ApiAgentDocumentIdRoute
+  ApiContactDocumentIdRoute: typeof ApiContactDocumentIdRoute
   ApiIntegrationsGmailCallbackRoute: typeof ApiIntegrationsGmailCallbackRoute
   ApiIntegrationsGmailStartRoute: typeof ApiIntegrationsGmailStartRoute
   ApiIntegrationsMetaCallbackRoute: typeof ApiIntegrationsMetaCallbackRoute
@@ -1058,6 +1083,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/clients/': {
+      id: '/_app/clients/'
+      path: '/clients'
+      fullPath: '/clients/'
+      preLoaderRoute: typeof AppClientsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/companies/': {
       id: '/_app/companies/'
       path: '/companies'
@@ -1219,6 +1251,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentDocumentIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/contact/document/$id': {
+      id: '/api/contact/document/$id'
+      path: '/api/contact/document/$id'
+      fullPath: '/api/contact/document/$id'
+      preLoaderRoute: typeof ApiContactDocumentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/integrations/gmail/callback': {
       id: '/api/integrations/gmail/callback'
       path: '/api/integrations/gmail/callback'
@@ -1286,6 +1325,7 @@ interface AppRouteChildren {
   AppCompaniesCompanyIdRoute: typeof AppCompaniesCompanyIdRoute
   AppContactsContactIdRoute: typeof AppContactsContactIdRoute
   AppBillingIndexRoute: typeof AppBillingIndexRoute
+  AppClientsIndexRoute: typeof AppClientsIndexRoute
   AppCompaniesIndexRoute: typeof AppCompaniesIndexRoute
   AppContactsIndexRoute: typeof AppContactsIndexRoute
   AppDealsIndexRoute: typeof AppDealsIndexRoute
@@ -1323,6 +1363,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCompaniesCompanyIdRoute: AppCompaniesCompanyIdRoute,
   AppContactsContactIdRoute: AppContactsContactIdRoute,
   AppBillingIndexRoute: AppBillingIndexRoute,
+  AppClientsIndexRoute: AppClientsIndexRoute,
   AppCompaniesIndexRoute: AppCompaniesIndexRoute,
   AppContactsIndexRoute: AppContactsIndexRoute,
   AppDealsIndexRoute: AppDealsIndexRoute,
@@ -1367,6 +1408,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMetaWebhookRoute: ApiMetaWebhookRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiAgentDocumentIdRoute: ApiAgentDocumentIdRoute,
+  ApiContactDocumentIdRoute: ApiContactDocumentIdRoute,
   ApiIntegrationsGmailCallbackRoute: ApiIntegrationsGmailCallbackRoute,
   ApiIntegrationsGmailStartRoute: ApiIntegrationsGmailStartRoute,
   ApiIntegrationsMetaCallbackRoute: ApiIntegrationsMetaCallbackRoute,

@@ -154,6 +154,9 @@ export const contact = pgTable("contact", {
   /** Identifiants chez Meta pour les messages privés (Messenger, Instagram). */
   messengerId: text("messenger_id"),
   instagramId: text("instagram_id"),
+  /** Responsable chez nous (membre de l'équipe) et date de début de la relation, pour les clients actifs. */
+  ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+  clientSince: date("client_since", { mode: "string" }),
   archived: boolean("archived").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -672,6 +675,45 @@ export const agentDocument = pgTable("agent_document", {
   textContent: text("text_content"),
   createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
   createdAt: createdAt(),
+})
+
+// --- Module Clients : documents et campagnes/projets liés à un contact (client actif) ---
+export const contactDocument = pgTable("contact_document", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  contactId: text("contact_id")
+    .notNull()
+    .references(() => contact.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: bytea("data").notNull(),
+  textContent: text("text_content"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+})
+
+/** Campagne publicitaire (agence) ou projet/service mené pour ce client, saisi à la main. */
+export const contactCampaign = pgTable("contact_campaign", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  contactId: text("contact_id")
+    .notNull()
+    .references(() => contact.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  platform: text("platform"),
+  budget: numeric("budget", { precision: 12, scale: 2 }),
+  startDate: date("start_date", { mode: "string" }),
+  endDate: date("end_date", { mode: "string" }),
+  status: text("status").notNull().default("en_cours"),
+  results: text("results"),
+  link: text("link"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 })
 
 export const agentSettings = pgTable("agent_settings", {

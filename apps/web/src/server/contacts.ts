@@ -105,6 +105,8 @@ export const getContact = createServerFn({ method: "GET" })
         customFields: contact.customFields,
         companyId: contact.companyId,
         companyName: company.name,
+        ownerId: contact.ownerId,
+        clientSince: contact.clientSince,
         createdAt: contact.createdAt,
       })
       .from(contact)

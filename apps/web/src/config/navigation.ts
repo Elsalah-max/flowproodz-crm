@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Target,
   TrendingUp,
+  UserCheck,
   Users,
   UsersRound,
   Wallet,
@@ -37,6 +38,7 @@ export const navigation = [
     label: "nav.crm",
     items: [
       { title: "nav.leads", url: "/leads", icon: Target },
+      { title: "nav.clients", url: "/clients", icon: UserCheck },
       { title: "nav.contacts", url: "/contacts", icon: Users },
       { title: "nav.companies", url: "/companies", icon: Building2 },
       { title: "nav.deals", url: "/deals", icon: Handshake },

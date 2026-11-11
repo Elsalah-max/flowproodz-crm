@@ -33,6 +33,9 @@ import type { ActivityDraft } from "@/components/crm/activity-sheet"
 import { ContactSocialCard } from "@/components/contacts/details/contact-social-card"
 import { ContactNotes } from "@/components/contacts/details/contact-notes"
 import { ContactFieldsCard } from "@/components/contacts/details/contact-fields-card"
+import { ClientOwnershipCard } from "@/components/contacts/details/client-ownership-card"
+import { ClientDocumentsCard } from "@/components/contacts/details/client-documents-card"
+import { ClientCampaignsCard } from "@/components/contacts/details/client-campaigns-card"
 import { StatusPill } from "@/components/billing/billing-ui"
 import { formatDate, formatDateTime, formatMoney, formatMoneyExact, fullName } from "@/lib/format"
 import { localToday } from "@/lib/invoice-math"
@@ -40,17 +43,22 @@ import { setActivityDone } from "@/server/activities"
 import { listInvoices } from "@/server/billing"
 import { listCompanies } from "@/server/companies"
 import { archiveContact, getContact, setContactStatus } from "@/server/contacts"
+import { listContactCampaigns, listContactDocuments } from "@/server/clients"
+import { listMembers } from "@/server/team"
 import { useI18n, useT } from "@/i18n"
 import { useContactSummary } from "@/components/agent/contact-summary"
 
 export const Route = createFileRoute("/_app/contacts/$contactId")({
   loader: async ({ params }) => {
-    const [detail, invoices, companies] = await Promise.all([
+    const [detail, invoices, companies, campaigns, documents, members] = await Promise.all([
       getContact({ data: { id: params.contactId } }),
       listInvoices({ data: { today: localToday(), contactId: params.contactId } }),
       listCompanies({}),
+      listContactCampaigns({ data: { contactId: params.contactId } }),
+      listContactDocuments({ data: { contactId: params.contactId } }),
+      listMembers({}),
     ])
-    return { ...detail, invoices, companies: companies.map((c) => ({ id: c.id, name: c.name })) }
+    return { ...detail, invoices, companies: companies.map((c) => ({ id: c.id, name: c.name })), campaigns, documents, members: members.map((m) => ({ userId: m.userId, name: m.name })) }
   },
   component: ContactPage,
   errorComponent: ContactNotFound,
@@ -87,7 +95,7 @@ function Section({ title, count, action, children }: { title: string; count: num
 const Empty = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>
 
 function ContactPage() {
-  const { contact: c, deals, activities, conversations, invoices, companies, notes } = Route.useLoaderData()
+  const { contact: c, deals, activities, conversations, invoices, companies, notes, campaigns, documents, members } = Route.useLoaderData()
   const navigate = useNavigate()
   const { t, tv, lang } = useI18n()
   const { run, busy } = useAction()
@@ -277,9 +285,13 @@ function ContactPage() {
               </ul>
             )}
           </Section>
+
+          {c.status === "actif" && <ClientCampaignsCard contactId={c.id} campaigns={campaigns} />}
         </div>
 
         <div className="grid content-start gap-4">
+          {c.status === "actif" && <ClientOwnershipCard contactId={c.id} ownerId={c.ownerId} clientSince={c.clientSince} members={members} />}
+          {c.status === "actif" && <ClientDocumentsCard contactId={c.id} docs={documents} />}
           <ContactFieldsCard contactId={c.id} fields={c.customFields} />
           <ContactSocialCard
             contact={{ ...c, name, company: c.companyName ?? undefined, phone: c.phone ?? undefined }}
