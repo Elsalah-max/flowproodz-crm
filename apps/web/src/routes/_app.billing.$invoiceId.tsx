@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { FormEvent } from "react"
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
 import { ArrowLeftIcon, BanIcon, CheckIcon, FileCheck2Icon, LinkIcon, RepeatIcon, MailIcon, MessageCircleIcon, PencilIcon, PrinterIcon, SendIcon, Trash2Icon } from "lucide-react"
@@ -374,6 +374,10 @@ function PaymentForm({ invoiceId, balance, currency }: { invoiceId: string; bala
   const t = useT()
   const { run, busy } = useAction()
   const [f, setF] = useState({ amount: String(balance), paidAt: localToday(), method: "virement" as PaymentMethod, reference: "" })
+  // Le solde baisse après chaque paiement enregistré : le montant proposé doit suivre, sinon on resoumet l'ancien montant par erreur.
+  useEffect(() => {
+    setF((s) => ({ ...s, amount: String(balance) }))
+  }, [balance])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
