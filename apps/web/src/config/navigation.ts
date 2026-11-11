@@ -9,6 +9,7 @@ import {
   Building2,
   CalendarDays,
   ChartColumn,
+  Megaphone,
   Handshake,
   LayoutDashboard,
   Mail,
@@ -29,6 +30,7 @@ export const navigation = [
     items: [
       { title: "nav.dashboard", url: "/dashboard", icon: LayoutDashboard },
       { title: "nav.reports", url: "/reports", icon: ChartColumn },
+      { title: "nav.ads", url: "/ads", icon: Megaphone, ownerOnly: true },
     ],
   },
   {

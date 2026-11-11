@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react"
-import { useNavigate, useRouteContext } from "@tanstack/react-router"
+import { Link, useNavigate, useRouteContext } from "@tanstack/react-router"
 import type { FormEvent, ReactNode } from "react"
 import { BotIcon, CalendarIcon, CheckIcon, CopyIcon, CreditCardIcon, DownloadIcon, KeyRoundIcon, LockIcon, MailIcon, MegaphoneIcon, PlugZapIcon, SearchIcon, Trash2Icon, WebhookIcon } from "lucide-react"
 import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
 import { FaInstagram, FaLinkedinIn } from "react-icons/fa6"
-import { SiFacebook, SiGmail, SiGoogle, SiGoogleads, SiGoogleanalytics, SiTiktok, SiWhatsapp } from "react-icons/si"
+import { SiFacebook, SiGmail, SiGoogle, SiGoogleads, SiGoogleanalytics, SiMeta, SiTiktok, SiWhatsapp } from "react-icons/si"
 import { Field, PageHeader, Pill, useAction } from "@/components/crm/kit"
 import { PasswordInput } from "@/components/crm/password-input"
 import { toast } from "@/components/toast"
@@ -81,7 +81,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect"
+type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds"
 
 type CatalogItem = {
   id: string
@@ -121,7 +121,10 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
     },
     {
       title: "cat.group.ads",
-      items: [{ id: "googleads", name: "Google Ads", desc: "cat.desc.googleads", icon: <Logo><SiGoogleads /></Logo>, color: "bg-[#4285F4]", kind: "connect", connected: !!data.leadToken, panel: "googleads" }],
+      items: [
+        { id: "ads", name: "Meta Ads", desc: "cat.desc.metaads", icon: <Logo><SiMeta /></Logo>, color: "bg-[#0866FF]", kind: "connect", connected: !!data.meta.connections.ads, panel: data.meta.enabled ? "metaAds" : "leads" },
+        { id: "googleads", name: "Google Ads", desc: "cat.desc.googleads", icon: <Logo><SiGoogleads /></Logo>, color: "bg-[#4285F4]", kind: "connect", connected: !!data.leadToken, panel: "googleads" },
+      ],
     },
     {
       title: "cat.group.ai",
@@ -175,6 +178,17 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
       return <GoogleAdsCard data={data} />
     case "konnect":
       return <KonnectCard />
+    case "metaAds":
+      return (
+        <div className="grid gap-5">
+          <MetaPanel kind="ads" data={data} />
+          {data.meta.connections.ads && (
+            <Link to="/ads" className={`${buttonVariants({ variant: "outline" })} w-fit`} data-testid="ads-open">
+              {t("ads.open")}
+            </Link>
+          )}
+        </div>
+      )
     case "leads":
       return (
         <div className="grid gap-5">
@@ -345,7 +359,7 @@ function MetaSetupGuide() {
   )
 }
 
-const META_LABEL = { facebook: "Facebook", instagram: "Instagram", whatsapp: "WhatsApp" } as const
+const META_LABEL = { facebook: "Facebook", instagram: "Instagram", whatsapp: "WhatsApp", ads: "Meta Ads" } as const
 
 function MetaPanel({ kind, data }: { kind: MetaKind; data: Data }) {
   const { t } = useI18n()

@@ -21,6 +21,8 @@ const SCOPES: Record<MetaKind, string[]> = {
   facebook: ["public_profile", "pages_show_list", "pages_read_engagement", "pages_messaging", "leads_retrieval"],
   instagram: ["public_profile", "pages_show_list", "instagram_basic", "instagram_manage_messages"],
   whatsapp: ["public_profile", "business_management", "whatsapp_business_management", "whatsapp_business_messaging"],
+  // Meta Ads : lecture seule des statistiques du compte publicitaire.
+  ads: ["public_profile", "ads_read", "business_management"],
 }
 
 const STATE_TTL_MS = 10 * 60_000
@@ -85,6 +87,14 @@ type Found = { accountId: string; accountName: string; detail: string | null; ex
 
 /** Cherche, sur le compte qui vient de se connecter, la Page, le compte Instagram ou le numéro WhatsApp à relier. */
 export async function discover(kind: MetaKind, userToken: string): Promise<Found | null> {
+  if (kind === "ads") {
+    type Accounts = { data?: { id: string; name?: string; account_status?: number; currency?: string }[] }
+    const r = await graph<Accounts>("/me/adaccounts", { access_token: userToken, fields: "id,name,account_status,currency", limit: "50" })
+    const list = r.data ?? []
+    // Le compte actif d'abord (statut 1 chez Meta).
+    const a = list.find((x) => x.account_status === 1) ?? list[0]
+    return a ? { accountId: a.id, accountName: a.name ?? a.id, detail: a.currency ?? null, extra: { currency: a.currency ?? "" }, token: userToken } : null
+  }
   if (kind === "whatsapp") {
     type Biz = { data?: { id: string; name?: string; owned_whatsapp_business_accounts?: { data?: { id: string; name?: string; phone_numbers?: { data?: { id: string; display_phone_number: string; verified_name?: string }[] } }[] } }[] }
     const r = await graph<Biz>("/me/businesses", { access_token: userToken, fields: "id,name,owned_whatsapp_business_accounts{id,name,phone_numbers{id,display_phone_number,verified_name}}" })

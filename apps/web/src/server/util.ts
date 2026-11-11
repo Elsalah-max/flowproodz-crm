@@ -53,7 +53,7 @@ export const DEFAULT_CURRENCY: Currency = "TND"
 export const WEBHOOK_EVENTS = ["contact.created", "message.received", "deal.won", "invoice.sent", "payment.received", "invoice.paid"] as const
 
 
-export const META_KINDS = ["facebook", "instagram", "whatsapp"] as const
+export const META_KINDS = ["facebook", "instagram", "whatsapp", "ads"] as const
 export type MetaKind = (typeof META_KINDS)[number]
 
 /** Catégories de dépenses (fixes, pour pouvoir comparer d'un mois et d'une année à l'autre). */
