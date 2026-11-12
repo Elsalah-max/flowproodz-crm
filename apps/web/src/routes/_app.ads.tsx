@@ -6,14 +6,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState, PageHeader, SelectNative } from "@/components/crm/kit"
 import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
-import { formatDate, formatMoneyExact } from "@/lib/format"
+import { errorMessage, formatDate, formatMoneyExact } from "@/lib/format"
 import { AD_PERIODS, getAdsReport } from "@/server/meta-ads"
 
 export const Route = createFileRoute("/_app/ads")({
   validateSearch: z.object({ periode: z.enum(AD_PERIODS).optional() }),
   loaderDeps: ({ search }) => ({ period: search.periode ?? "last_30d" }),
   loader: ({ deps }) => getAdsReport({ data: { period: deps.period } }),
-  errorComponent: ({ error }) => <EmptyState title={error.message} />,
+  errorComponent: ({ error }) => <EmptyState title={errorMessage(error)} />,
   component: AdsPage,
 })
 

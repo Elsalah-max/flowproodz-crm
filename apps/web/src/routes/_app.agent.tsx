@@ -55,7 +55,7 @@ export const Route = createFileRoute("/_app/agent")({
   },
   errorComponent: ({ error }) => (
     <EmptyState
-      title={error.message}
+      title={errorMessage(error)}
       action={
         <Button variant="outline" nativeButton={false} render={<Link to="/dashboard" />}>
           <ArrowLeftIcon /> Flowproodz

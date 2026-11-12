@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_app/billing/quotes/$quoteId")({
   loader: ({ params }) => getQuote({ data: { id: params.quoteId, today: localToday() } }),
   errorComponent: ({ error }) => (
     <EmptyState
-      title={error.message}
+      title={errorMessage(error)}
       action={
         <Button variant="outline" nativeButton={false} render={<Link to="/billing/quotes" />}>
           <ArrowLeftIcon /> Devis

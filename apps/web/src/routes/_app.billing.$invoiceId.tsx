@@ -12,7 +12,7 @@ import { StatusPill, TemplatePicker } from "@/components/billing/billing-ui"
 import { toast } from "@/components/toast"
 import { useI18n, useT } from "@/i18n"
 import type { TKey } from "@/i18n"
-import { formatDate, formatMoneyExact } from "@/lib/format"
+import { errorMessage, formatDate, formatMoneyExact } from "@/lib/format"
 import { PAYMENT_METHODS, localToday } from "@/lib/invoice-math"
 import { normalizePhone, whatsappUrl } from "@/lib/whatsapp"
 import type { InvoiceTemplate, PaymentMethod } from "@/lib/invoice-math"
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_app/billing/$invoiceId")({
   loader: ({ params }) => getInvoice({ data: { id: params.invoiceId, today: localToday() } }),
   errorComponent: ({ error }) => (
     <EmptyState
-      title={error.message}
+      title={errorMessage(error)}
       action={
         <Button variant="outline" nativeButton={false} render={<Link to="/billing" />}>
           <ArrowLeftIcon /> Factures

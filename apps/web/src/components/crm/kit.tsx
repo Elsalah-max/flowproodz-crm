@@ -50,16 +50,17 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 }
 
 /** Affiché par le errorComponent des routes : message clair + réessayer. */
-export function RouteError({ error }: { error: Error }) {
+export function RouteError({ error }: { error: unknown }) {
   const router = useRouter()
   const t = useT()
+  const message = errorMessage(error)
   // Sans réseau (appli installée hors connexion) : message clair plutôt que « Failed to fetch ».
-  const offline = typeof navigator !== "undefined" && (!navigator.onLine || /failed to fetch|networkerror|load failed/i.test(error.message))
+  const offline = typeof navigator !== "undefined" && (!navigator.onLine || /failed to fetch|networkerror|load failed/i.test(message))
   return (
     <div className="flex flex-col items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-6 py-12 text-center">
       <AlertTriangleIcon className="size-6 text-destructive" />
       <p className="font-medium">{offline ? t("kit.offline") : t("kit.loadError")}</p>
-      <p className="max-w-md text-sm text-muted-foreground">{offline ? t("kit.offlineHint") : errorMessage(error)}</p>
+      <p className="max-w-md text-sm text-muted-foreground">{offline ? t("kit.offlineHint") : message}</p>
       <Button variant="outline" onClick={() => router.invalidate()}>
         {t("common.retry")}
       </Button>

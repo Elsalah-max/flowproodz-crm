@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_app/billing/recurring/$recurrenceId")({
   loader: ({ params }) => getRecurrence({ data: { id: params.recurrenceId } }),
   errorComponent: ({ error }) => (
     <EmptyState
-      title={error.message}
+      title={errorMessage(error)}
       action={
         <Button variant="outline" nativeButton={false} render={<Link to="/billing/recurring" />}>
           <ArrowLeftIcon /> Factures récurrentes

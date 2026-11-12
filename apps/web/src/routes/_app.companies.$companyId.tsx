@@ -5,7 +5,7 @@ import { Button } from "@workspace/ui/components/button"
 import { ConfirmDialog, EmptyState, Pill, SelectNative, STAGE_TONE, useAction } from "@/components/crm/kit"
 import { CompanySheet } from "@/components/crm/company-sheet"
 import { ContactSheet, EMPTY_CONTACT } from "@/components/crm/contact-sheet"
-import { formatDateTime, formatMoney, fullName } from "@/lib/format"
+import { errorMessage, formatDateTime, formatMoney, fullName } from "@/lib/format"
 import { archiveCompany, getCompany, linkContact } from "@/server/companies"
 import { listContacts } from "@/server/contacts"
 import { useI18n, useT } from "@/i18n"
@@ -13,18 +13,18 @@ import { useI18n, useT } from "@/i18n"
 export const Route = createFileRoute("/_app/companies/$companyId")({
   loader: async ({ params }) => {
     const [detail, allContacts] = await Promise.all([getCompany({ data: { id: params.companyId } }), listContacts({})])
-    return { ...detail, allContacts }
+    return { company: detail.company, contacts: detail.contacts, deals: detail.deals, activities: detail.activities, allContacts }
   },
   errorComponent: CompanyNotFound,
   component: CompanyDetail,
 })
 
-function CompanyNotFound({ error }: { error: Error }) {
+function CompanyNotFound({ error }: { error: unknown }) {
   const t = useT()
   return (
     <EmptyState
       title={t("co.notFound")}
-      hint={error.message}
+      hint={errorMessage(error)}
       action={
         <Button variant="outline" nativeButton={false} render={<Link to="/companies" />}>
           {t("co.backList")}

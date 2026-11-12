@@ -37,7 +37,7 @@ import { ClientOwnershipCard } from "@/components/contacts/details/client-owners
 import { ClientDocumentsCard } from "@/components/contacts/details/client-documents-card"
 import { ClientCampaignsCard } from "@/components/contacts/details/client-campaigns-card"
 import { StatusPill } from "@/components/billing/billing-ui"
-import { formatDate, formatDateTime, formatMoney, formatMoneyExact, fullName } from "@/lib/format"
+import { errorMessage, formatDate, formatDateTime, formatMoney, formatMoneyExact, fullName } from "@/lib/format"
 import { localToday } from "@/lib/invoice-math"
 import { setActivityDone } from "@/server/activities"
 import { listInvoices } from "@/server/billing"
@@ -58,15 +58,26 @@ export const Route = createFileRoute("/_app/contacts/$contactId")({
       listContactDocuments({ data: { contactId: params.contactId } }),
       listMembers({}),
     ])
-    return { ...detail, invoices, companies: companies.map((c) => ({ id: c.id, name: c.name })), campaigns, documents, members: members.map((m) => ({ userId: m.userId, name: m.name })) }
+    return {
+      contact: detail.contact,
+      deals: detail.deals,
+      activities: detail.activities,
+      conversations: detail.conversations,
+      notes: detail.notes,
+      invoices,
+      companies: companies.map((c) => ({ id: c.id, name: c.name })),
+      campaigns,
+      documents,
+      members: members.map((m) => ({ userId: m.userId, name: m.name })),
+    }
   },
   component: ContactPage,
   errorComponent: ContactNotFound,
 })
 
-function ContactNotFound({ error }: { error: Error }) {
+function ContactNotFound({ error }: { error: unknown }) {
   const t = useT()
-  if (!/introuvable/i.test(error.message)) return <RouteError error={error} />
+  if (!/introuvable/i.test(errorMessage(error))) return <RouteError error={error} />
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
       <h2 className="text-lg font-semibold">{t("ct.notFound")}</h2>
