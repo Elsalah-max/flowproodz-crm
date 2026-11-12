@@ -50,6 +50,7 @@ import { Route as AppContactsIndexRouteImport } from './routes/_app.contacts.ind
 import { Route as AppContactsContactIdRouteImport } from './routes/_app.contacts.$contactId'
 import { Route as AppDealsIndexRouteImport } from './routes/_app.deals.index'
 import { Route as AppLeadsIndexRouteImport } from './routes/_app.leads.index'
+import { Route as ApiAccessRequestApproveRouteImport } from './routes/api.access-request.approve'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$token'
 import { Route as ApiCronDailyRouteImport } from './routes/api.cron.daily'
@@ -279,6 +280,11 @@ const AppLeadsIndexRoute = AppLeadsIndexRouteImport.update({
   path: '/leads/',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiAccessRequestApproveRoute = ApiAccessRequestApproveRouteImport.update({
+  id: '/api/access-request/approve',
+  path: '/api/access-request/approve',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -443,6 +449,7 @@ export interface FileRoutesByFullPath {
   '/billing/settings': typeof AppBillingSettingsRoute
   '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/contacts/$contactId': typeof AppContactsContactIdRoute
+  '/api/access-request/approve': typeof ApiAccessRequestApproveRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/cron/daily': typeof ApiCronDailyRoute
@@ -509,6 +516,7 @@ export interface FileRoutesByTo {
   '/billing/settings': typeof AppBillingSettingsRoute
   '/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/contacts/$contactId': typeof AppContactsContactIdRoute
+  '/api/access-request/approve': typeof ApiAccessRequestApproveRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/cron/daily': typeof ApiCronDailyRoute
@@ -577,6 +585,7 @@ export interface FileRoutesById {
   '/_app/billing/settings': typeof AppBillingSettingsRoute
   '/_app/companies/$companyId': typeof AppCompaniesCompanyIdRoute
   '/_app/contacts/$contactId': typeof AppContactsContactIdRoute
+  '/api/access-request/approve': typeof ApiAccessRequestApproveRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/cron/daily': typeof ApiCronDailyRoute
@@ -645,6 +654,7 @@ export interface FileRouteTypes {
     | '/billing/settings'
     | '/companies/$companyId'
     | '/contacts/$contactId'
+    | '/api/access-request/approve'
     | '/api/auth/$'
     | '/api/calendar/$token'
     | '/api/cron/daily'
@@ -711,6 +721,7 @@ export interface FileRouteTypes {
     | '/billing/settings'
     | '/companies/$companyId'
     | '/contacts/$contactId'
+    | '/api/access-request/approve'
     | '/api/auth/$'
     | '/api/calendar/$token'
     | '/api/cron/daily'
@@ -778,6 +789,7 @@ export interface FileRouteTypes {
     | '/_app/billing/settings'
     | '/_app/companies/$companyId'
     | '/_app/contacts/$contactId'
+    | '/api/access-request/approve'
     | '/api/auth/$'
     | '/api/calendar/$token'
     | '/api/cron/daily'
@@ -826,6 +838,7 @@ export interface RootRouteChildren {
   DocsApiRoute: typeof DocsApiRoute
   ITokenRoute: typeof ITokenRoute
   QTokenRoute: typeof QTokenRoute
+  ApiAccessRequestApproveRoute: typeof ApiAccessRequestApproveRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCalendarTokenRoute: typeof ApiCalendarTokenRoute
   ApiCronDailyRoute: typeof ApiCronDailyRoute
@@ -1132,6 +1145,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLeadsIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/access-request/approve': {
+      id: '/api/access-request/approve'
+      path: '/api/access-request/approve'
+      fullPath: '/api/access-request/approve'
+      preLoaderRoute: typeof ApiAccessRequestApproveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -1398,6 +1418,7 @@ const rootRouteChildren: RootRouteChildren = {
   DocsApiRoute: DocsApiRoute,
   ITokenRoute: ITokenRoute,
   QTokenRoute: QTokenRoute,
+  ApiAccessRequestApproveRoute: ApiAccessRequestApproveRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCalendarTokenRoute: ApiCalendarTokenRoute,
   ApiCronDailyRoute: ApiCronDailyRoute,

@@ -72,6 +72,29 @@ export function inviteMail() {
   )
 }
 
+/** Reçu par Flowproodz quand quelqu'un essaie de s'inscrire sans y être autorisé. */
+export function accessRequestMail(o: { name: string; email: string; orgName: string; approveUrl: string }) {
+  return render(
+    `Demande d'accès Flowproodz : ${o.orgName}`,
+    {
+      title: "Nouvelle demande d'accès",
+      lines: [
+        `${o.name} (${o.email}) a essayé de créer un compte pour « ${o.orgName} » et n'est pas encore autorisé.`,
+        "Cliquez ci-dessous pour lui donner accès (abonnement Essentiel, 12 mois) — une confirmation vous sera demandée avant d'activer.",
+      ],
+      button: { label: "Donner l'accès", url: o.approveUrl },
+    },
+    {
+      title: "New access request",
+      lines: [
+        `${o.name} (${o.email}) tried to create an account for "${o.orgName}" and is not authorized yet.`,
+        "Click below to grant access (Essentiel plan, 12 months) — you'll be asked to confirm before it's activated.",
+      ],
+      button: { label: "Grant access", url: o.approveUrl },
+    },
+  )
+}
+
 export function welcomeMail(name: string, paidUntil: string | null) {
   const url = `${appUrl()}/login`
   const untilFr = paidUntil ? [`Votre abonnement est actif jusqu'au ${fmtFr(paidUntil)}.`] : []

@@ -7,8 +7,9 @@ import { and, count, eq, isNull } from "drizzle-orm"
 import { db } from "@/db"
 import * as schema from "@/db/schema"
 import { addMonths, todayTunis } from "@/lib/subscription"
-import { resetMail, sendPlatformMail, welcomeMail } from "./platform-mail"
+import { accessRequestMail, appUrl, contactEmail, resetMail, sendPlatformMail, welcomeMail } from "./platform-mail"
 import { DEFAULT_CURRENCY, newId, slugify } from "./util"
+import { hmacHex, safeEqual } from "./crypto"
 
 const secret = process.env.BETTER_AUTH_SECRET
 if (!secret || secret.length < 32) {
@@ -41,6 +42,32 @@ export async function claimInvite(email: string): Promise<{ paidUntil: string | 
 export const sendWelcome = (email: string, name: string, paidUntil: string | null) => sendPlatformMail({ to: email, ...welcomeMail(name, paidUntil) })
 
 export const NOT_INVITED = "Cet e-mail n'est pas autorisé à créer un compte. Contactez Flowproodz pour obtenir un accès."
+
+// ---------- demande d'accès automatique (tentative d'inscription refusée) ----------
+function signAccessRequest(email: string, name: string, orgName: string) {
+  return hmacHex(process.env.BETTER_AUTH_SECRET!, `${email.trim().toLowerCase()}|${name}|${orgName}`)
+}
+
+export function verifyAccessRequest(email: string, name: string, orgName: string, sig: string) {
+  return safeEqual(signAccessRequest(email, name, orgName), sig)
+}
+
+// Mémoire du processus : une notification par e-mail et par heure, pour ne pas spammer Flowproodz
+// si quelqu'un retente plusieurs fois la même inscription.
+const accessRequestSentAt = new Map<string, number>()
+
+/** Prévient Flowproodz par e-mail qu'une inscription a été refusée, avec un lien pour l'autoriser. */
+export async function notifyAccessRequest(email: string, name: string, orgName: string) {
+  const key = email.trim().toLowerCase()
+  const now = Date.now()
+  const last = accessRequestSentAt.get(key)
+  if (last && now - last < 60 * 60 * 1000) return
+  accessRequestSentAt.set(key, now)
+  const sig = signAccessRequest(email, name, orgName)
+  const params = new URLSearchParams({ email, name, org: orgName, sig })
+  const approveUrl = `${appUrl()}/api/access-request/approve?${params.toString()}`
+  await sendPlatformMail({ to: contactEmail(), ...accessRequestMail({ name, email, orgName, approveUrl }) })
+}
 
 export const googleEnabled = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 

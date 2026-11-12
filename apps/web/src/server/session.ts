@@ -7,7 +7,7 @@ import { member, organization, user } from "@/db/schema"
 import { subscriptionOf } from "@/lib/subscription"
 import type { Plan, Subscription } from "@/lib/subscription"
 import { contactEmail } from "./platform-mail"
-import { NOT_INVITED, auth, claimInvite, googleEnabled, isInvited, publicSignup, sendWelcome } from "./auth"
+import { NOT_INVITED, auth, claimInvite, googleEnabled, isInvited, notifyAccessRequest, publicSignup, sendWelcome } from "./auth"
 import { auditUser } from "./audit"
 import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
 
@@ -199,7 +199,10 @@ export const register = createServerFn({ method: "POST" })
   .validator(registerSchema)
   .handler(async ({ data }) => {
     const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(user)
-    if (total > 0 && !publicSignup() && !(await isInvited(data.email))) throw new Error(NOT_INVITED)
+    if (total > 0 && !publicSignup() && !(await isInvited(data.email))) {
+      await notifyAccessRequest(data.email, data.name, data.organizationName).catch(() => undefined)
+      throw new Error(NOT_INVITED)
+    }
     const exists = await db.select({ id: user.id }).from(user).where(eq(user.email, data.email)).limit(1)
     if (exists.length > 0) throw new Error("Un compte existe déjà avec cet e-mail.")
 
