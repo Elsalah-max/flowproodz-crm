@@ -21,6 +21,7 @@ function toLegacy(c: ContactRow) {
     phone: c.phone ?? "",
     country: c.country ?? "",
     status: c.status as Status,
+    sector: c.sector ?? "",
     lastContacted: formatDate(c.createdAt),
   }
 }
@@ -42,6 +43,7 @@ type ContactInput = {
   phone?: string
   country?: string
   status?: string
+  sector?: string | null
   companyId?: string | null
 }
 
@@ -53,13 +55,13 @@ function split(c: ContactInput) {
 
 export async function createContact({ data }: { data: ContactInput }) {
   return saveContact({
-    data: { ...split(data), email: data.email ?? "", phone: data.phone ?? "", country: data.country ?? "", status: (data.status as Status) || "prospect", companyId: data.companyId ?? null },
+    data: { ...split(data), email: data.email ?? "", phone: data.phone ?? "", country: data.country ?? "", status: (data.status as Status) || "prospect", sector: data.sector ?? null, companyId: data.companyId ?? null },
   })
 }
 
 export async function updateContact({ data }: { data: ContactInput }) {
   return saveContact({
-    data: { id: data.id, ...split(data), email: data.email ?? "", phone: data.phone ?? "", country: data.country, status: (data.status as Status) || "prospect", companyId: data.companyId ?? null },
+    data: { id: data.id, ...split(data), email: data.email ?? "", phone: data.phone ?? "", country: data.country, status: (data.status as Status) || "prospect", sector: data.sector ?? null, companyId: data.companyId ?? null },
   })
 }
 

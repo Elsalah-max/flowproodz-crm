@@ -3,6 +3,7 @@ import { and, desc, eq, ilike, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { activity, company, contact, deal } from "@/db/schema"
+import { SECTORS } from "@/lib/agent-profile"
 import { authed } from "./session"
 import { idInput, likePattern, newId, optText } from "./util"
 
@@ -15,13 +16,14 @@ export type CompanyRow = {
   email: string | null
   phone: string | null
   address: string | null
+  sector: string | null
   contactCount: number
   dealCount: number
 }
 
 export const listCompanies = createServerFn({ method: "GET" })
   .middleware([authed])
-  .validator(z.object({ q: z.string().max(100).optional() }).optional())
+  .validator(z.object({ q: z.string().max(100).optional(), sector: z.string().max(40).optional() }).optional())
   .handler(async ({ data, context }): Promise<CompanyRow[]> => {
     const orgId = context.session.organizationId
     const where = [eq(company.organizationId, orgId), eq(company.archived, false)]
@@ -29,6 +31,7 @@ export const listCompanies = createServerFn({ method: "GET" })
       const p = likePattern(data.q)
       where.push(or(ilike(company.name, p), ilike(company.website, p), ilike(company.address, p), ilike(company.email, p))!)
     }
+    if (data?.sector) where.push(eq(company.sector, data.sector))
     return db
       .select({
         id: company.id,
@@ -37,6 +40,7 @@ export const listCompanies = createServerFn({ method: "GET" })
         email: company.email,
         phone: company.phone,
         address: company.address,
+        sector: company.sector,
         contactCount: sql<number>`(select count(*)::int from contact c where c.company_id = ${COMPANY_ID} and c.archived = false)`,
         dealCount: sql<number>`(select count(*)::int from deal d where d.company_id = ${COMPANY_ID} and d.archived = false)`,
       })
@@ -79,6 +83,7 @@ export const getCompany = createServerFn({ method: "GET" })
         email: row.email,
         phone: row.phone,
         address: row.address,
+        sector: row.sector,
       },
       contacts,
       deals,
@@ -93,6 +98,11 @@ const saveInput = z.object({
   email: z.string().trim().toLowerCase().email("E-mail invalide").nullish().or(z.literal("")).transform((v) => v || null),
   phone: optText(40),
   address: optText(300),
+  sector: z
+    .string()
+    .nullish()
+    .transform((v) => v || null)
+    .refine((v) => v === null || (SECTORS as readonly string[]).includes(v), "Secteur invalide"),
 })
 
 export const saveCompany = createServerFn({ method: "POST" })
@@ -100,7 +110,7 @@ export const saveCompany = createServerFn({ method: "POST" })
   .validator(saveInput)
   .handler(async ({ data, context }) => {
     const orgId = context.session.organizationId
-    const values = { name: data.name, website: data.website, email: data.email, phone: data.phone, address: data.address }
+    const values = { name: data.name, website: data.website, email: data.email, phone: data.phone, address: data.address, sector: data.sector }
     if (data.id) {
       const updated = await db
         .update(company)

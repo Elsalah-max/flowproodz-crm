@@ -10,11 +10,12 @@ import { getCompanies } from "@/lib/legacy-api"
 import { useI18n } from "@/i18n"
 import { SelectNative } from "@/components/crm/kit"
 import { countryOptions, followPhone } from "@/lib/countries"
+import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
 
 export function ContactsHeader({ onAddContact }: { onAddContact?: (c:any)=>void } = {}) {
   const { t, tv, lang } = useI18n()
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState({ name: '', email: '', phone: '', country: '', companyId: null as string | null, status: 'prospect' })
+  const [form, setForm] = useState({ name: '', email: '', phone: '', country: '', companyId: null as string | null, status: 'prospect', sector: '' })
   const [companies, setCompanies] = useState<any[]>([])
 
   useEffect(() => {
@@ -24,7 +25,7 @@ export function ContactsHeader({ onAddContact }: { onAddContact?: (c:any)=>void 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (onAddContact) onAddContact(form)
-    setForm({ name: '', email: '', phone: '', country: '', companyId: null, status: 'prospect' })
+    setForm({ name: '', email: '', phone: '', country: '', companyId: null, status: 'prospect', sector: '' })
     setOpen(false)
   }
 
@@ -86,6 +87,16 @@ export function ContactsHeader({ onAddContact }: { onAddContact?: (c:any)=>void 
                   <SelectItem value="inactif">{tv("status", "inactif")}</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>{t("ctSheet.sector")}</Label>
+              <SelectNative
+                id="contact-sector"
+                value={form.sector}
+                onChange={(sector) => setForm((p) => ({ ...p, sector }))}
+                placeholder={t("kit.none")}
+                options={SECTORS.map((value) => ({ value, label: SECTOR_LABELS[value][lang === "en" ? "en" : "fr"] }))}
+              />
             </div>
             <div className="flex justify-end gap-2 border-t pt-4">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>{t("common.cancel")}</Button>

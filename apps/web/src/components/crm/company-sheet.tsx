@@ -10,9 +10,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet"
-import { Field, useAction } from "@/components/crm/kit"
+import { Field, SelectNative, useAction } from "@/components/crm/kit"
 import { saveCompany } from "@/server/companies"
-import { useT } from "@/i18n"
+import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
+import { useI18n } from "@/i18n"
 
 export type CompanyDraft = {
   id?: string
@@ -21,9 +22,10 @@ export type CompanyDraft = {
   email: string
   phone: string
   address: string
+  sector: string
 }
 
-export const EMPTY_COMPANY: CompanyDraft = { name: "", website: "", email: "", phone: "", address: "" }
+export const EMPTY_COMPANY: CompanyDraft = { name: "", website: "", email: "", phone: "", address: "", sector: "" }
 
 export function CompanySheet({
   open,
@@ -36,7 +38,7 @@ export function CompanySheet({
   initial: CompanyDraft
   onSaved?: (id: string) => void
 }) {
-  const t = useT()
+  const { t, lang } = useI18n()
   const [form, setForm] = useState(initial)
   const { run, busy } = useAction()
 
@@ -86,6 +88,15 @@ export function CompanySheet({
             </Field>
             <Field label={t("coSheet.address")} htmlFor="co-address">
               <Input id="co-address" value={form.address} onChange={set("address")} />
+            </Field>
+            <Field label={t("coSheet.sector")} htmlFor="co-sector">
+              <SelectNative
+                id="co-sector"
+                value={form.sector}
+                onChange={(v) => setForm((f) => ({ ...f, sector: v }))}
+                placeholder={t("kit.none")}
+                options={SECTORS.map((value) => ({ value, label: SECTOR_LABELS[value][lang === "en" ? "en" : "fr"] }))}
+              />
             </Field>
           </div>
           <SheetFooter>

@@ -11,23 +11,24 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table"
-import { ConfirmDialog, EmptyState, PageHeader, SearchInput, useAction } from "@/components/crm/kit"
+import { ConfirmDialog, EmptyState, PageHeader, SearchInput, SelectNative, useAction } from "@/components/crm/kit"
 import { CompanySheet, EMPTY_COMPANY  } from "@/components/crm/company-sheet"
 import type {CompanyDraft} from "@/components/crm/company-sheet";
 import { archiveCompany, listCompanies  } from "@/server/companies"
 import type {CompanyRow} from "@/server/companies";
+import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
 import { useI18n } from "@/i18n"
 
 export const Route = createFileRoute("/_app/companies/")({
-  validateSearch: z.object({ q: z.string().optional() }),
-  loaderDeps: ({ search }) => ({ q: search.q }),
-  loader: ({ deps }) => listCompanies({ data: { q: deps.q } }),
+  validateSearch: z.object({ q: z.string().optional(), sector: z.string().optional() }),
+  loaderDeps: ({ search }) => ({ q: search.q, sector: search.sector }),
+  loader: ({ deps }) => listCompanies({ data: { q: deps.q, sector: deps.sector } }),
   component: CompaniesPage,
 })
 
 function CompaniesPage() {
   const companies = Route.useLoaderData()
-  const { t, tp } = useI18n()
+  const { t, tp, lang } = useI18n()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const [q, setQ] = useState(search.q ?? "")
@@ -35,15 +36,20 @@ function CompaniesPage() {
   const [toArchive, setToArchive] = useState<CompanyRow | null>(null)
   const [timer, setTimer] = useState<ReturnType<typeof setTimeout>>()
   const { run } = useAction()
+  const sectorLabel = (s: string) => SECTOR_LABELS[s as keyof typeof SECTOR_LABELS]?.[lang === "en" ? "en" : "fr"] ?? s
 
   const onSearch = (value: string) => {
     setQ(value)
     clearTimeout(timer)
     setTimer(
       setTimeout(() => {
-        void navigate({ search: { q: value || undefined }, replace: true })
+        void navigate({ search: { q: value || undefined, sector: search.sector }, replace: true })
       }, 250),
     )
+  }
+
+  const onSectorFilter = (value: string) => {
+    void navigate({ search: { q: search.q, sector: value || undefined }, replace: true })
   }
 
   const openEdit = (c: CompanyRow) =>
@@ -56,6 +62,7 @@ function CompaniesPage() {
         email: c.email ?? "",
         phone: c.phone ?? "",
         address: c.address ?? "",
+        sector: c.sector ?? "",
       },
     })
 
@@ -70,7 +77,17 @@ function CompaniesPage() {
           </Button>
         }
       />
-      <SearchInput value={q} onChange={onSearch} placeholder={t("co.search")} />
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchInput value={q} onChange={onSearch} placeholder={t("co.search")} />
+        <SelectNative
+          ariaLabel={t("co.filterSector")}
+          className="w-56"
+          value={search.sector ?? ""}
+          onChange={onSectorFilter}
+          placeholder={t("co.filterSector")}
+          options={SECTORS.map((value) => ({ value, label: sectorLabel(value) }))}
+        />
+      </div>
 
       {companies.length === 0 ? (
         <EmptyState
@@ -93,6 +110,7 @@ function CompaniesPage() {
                 <TableHead className="hidden md:table-cell">{t("co.col.website")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("co.col.phone")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("co.col.address")}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t("co.col.sector")}</TableHead>
                 <TableHead className="hidden md:table-cell text-right">{t("co.col.contacts")}</TableHead>
                 <TableHead className="text-right">{t("co.col.deals")}</TableHead>
                 <TableHead className="w-24" />
@@ -109,6 +127,7 @@ function CompaniesPage() {
                   <TableCell className="hidden md:table-cell">{c.website ?? <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell className="hidden md:table-cell">{c.phone ?? <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell className="hidden md:table-cell max-w-56 truncate">{c.address ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                  <TableCell className="hidden lg:table-cell">{c.sector ? sectorLabel(c.sector) : <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell className="hidden md:table-cell text-right tabular-nums">{c.contactCount}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.dealCount}</TableCell>
                   <TableCell>

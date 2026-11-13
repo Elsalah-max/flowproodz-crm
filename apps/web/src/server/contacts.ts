@@ -8,6 +8,7 @@ import { emitEvent } from "./webhooks"
 import { onNewLead } from "./automations-core"
 import { normalizeUrl } from "@/lib/marketing"
 import { countryFromPhone, isCountryCode } from "@/lib/countries"
+import { SECTORS } from "@/lib/agent-profile"
 import { auditS } from "./audit"
 import { idInput, likePattern, newId, optText } from "./util"
 
@@ -23,13 +24,14 @@ export type ContactRow = {
   source: string | null
   campaign: string | null
   status: string
+  sector: string | null
   companyId: string | null
   companyName: string | null
   createdAt: Date
 }
 
 const listInput = z
-  .object({ q: z.string().max(100).optional(), status: z.enum(CONTACT_STATUSES).optional() })
+  .object({ q: z.string().max(100).optional(), status: z.enum(CONTACT_STATUSES).optional(), sector: z.string().max(40).optional() })
   .optional()
 
 export const listContacts = createServerFn({ method: "GET" })
@@ -39,6 +41,7 @@ export const listContacts = createServerFn({ method: "GET" })
     const orgId = context.session.organizationId
     const where = [eq(contact.organizationId, orgId), eq(contact.archived, false)]
     if (data?.status) where.push(eq(contact.status, data.status))
+    if (data?.sector) where.push(eq(contact.sector, data.sector))
     if (data?.q?.trim()) {
       const p = likePattern(data.q)
       where.push(
@@ -62,6 +65,7 @@ export const listContacts = createServerFn({ method: "GET" })
         source: contact.source,
         campaign: contact.campaign,
         status: contact.status,
+        sector: contact.sector,
         companyId: contact.companyId,
         companyName: company.name,
         createdAt: contact.createdAt,
@@ -93,6 +97,7 @@ export const getContact = createServerFn({ method: "GET" })
         phone: contact.phone,
         country: contact.country,
         status: contact.status,
+        sector: contact.sector,
         tags: contact.tags,
         source: contact.source,
         campaign: contact.campaign,
@@ -153,6 +158,11 @@ const saveInput = z.object({
     .optional(),
   companyId: z.string().nullish().transform((v) => v || null),
   status: z.enum(CONTACT_STATUSES).default("prospect"),
+  sector: z
+    .string()
+    .nullish()
+    .transform((v) => v || null)
+    .refine((v) => v === null || (SECTORS as readonly string[]).includes(v), "Secteur invalide"),
   tags: optText(200),
 })
 
@@ -177,6 +187,7 @@ export const saveContact = createServerFn({ method: "POST" })
       country: data.country === undefined && data.id ? undefined : data.country || countryFromPhone(data.phone),
       companyId: data.companyId,
       status: data.status,
+      sector: data.sector,
       tags: data.tags,
     }
     if (data.id) {

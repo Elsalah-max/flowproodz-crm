@@ -21,6 +21,7 @@ import type { Contact, ContactStatus } from "./contacts-data"
 import { contactStatusStyles } from "./contacts-data"
 import type { useI18n } from "@/i18n"
 import { countryLabel } from "@/lib/countries"
+import { SECTOR_LABELS } from "@/lib/agent-profile"
 
 // const columnHelper = createColumnHelper() as any
 
@@ -115,6 +116,20 @@ export function createContactsColumns(
       filterFn: (row: any, _columnId: string, filterValue: any) => {
         if (!filterValue || filterValue === "all") return true
         return row.original.status === filterValue
+      },
+    },
+    {
+      accessorKey: "sector",
+      meta: { className: "hidden lg:table-cell" },
+      header: () => t("contacts.col.sector"),
+      cell: (info: any) => {
+        const sector = info.getValue() as string | undefined
+        if (!sector) return <span className="text-muted-foreground">-</span>
+        return <span className="text-muted-foreground">{SECTOR_LABELS[sector as keyof typeof SECTOR_LABELS]?.[lang === "en" ? "en" : "fr"] ?? sector}</span>
+      },
+      filterFn: (row: any, _columnId: string, filterValue: any) => {
+        if (!filterValue || filterValue === "all") return true
+        return row.original.sector === filterValue
       },
     },
     {

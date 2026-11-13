@@ -9,6 +9,7 @@ export type Contact = {
   phone: string
   country: string
   status: ContactStatus
+  sector?: string
   lastContacted: string
    location?: string
   timezone?: string

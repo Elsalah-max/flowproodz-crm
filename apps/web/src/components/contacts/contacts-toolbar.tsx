@@ -11,14 +11,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select"
-import { useT } from "@/i18n"
+import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
+import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
 
 type ContactsToolbarProps = {
   search: string
   onSearchChange: (value: string) => void
   status: string
   onStatusChange: (value: string) => void
+  sector: string
+  onSectorChange: (value: string) => void
   selectedCount: number
   onBulkDelete: () => void
 }
@@ -28,10 +31,13 @@ export function ContactsToolbar({
   onSearchChange,
   status,
   onStatusChange,
+  sector,
+  onSectorChange,
   selectedCount,
   onBulkDelete,
 }: ContactsToolbarProps) {
-  const t = useT()
+  const { t, lang } = useI18n()
+  const sectorLabel = (s: string) => SECTOR_LABELS[s as keyof typeof SECTOR_LABELS]?.[lang === "en" ? "en" : "fr"] ?? s
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -62,6 +68,22 @@ export function ContactsToolbar({
             <SelectItem value="prospect">{t("contacts.filter.prospect")}</SelectItem>
             <SelectItem value="actif">{t("contacts.filter.actif")}</SelectItem>
             <SelectItem value="inactif">{t("contacts.filter.inactif")}</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={sector} onValueChange={(value) => onSectorChange(value ?? "all")}>
+          <SelectTrigger className="w-full sm:w-48">
+            <SelectValue placeholder={t("contacts.filterSector")}>
+              {(v: string) => (v === "all" || !v ? t("contacts.filterSector") : sectorLabel(v))}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t("contacts.filterSector")}</SelectItem>
+            {SECTORS.map((s) => (
+              <SelectItem key={s} value={s}>
+                {sectorLabel(s)}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>

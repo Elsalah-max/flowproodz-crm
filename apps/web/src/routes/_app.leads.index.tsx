@@ -66,6 +66,7 @@ function LeadsPage() {
         country: c.country ?? "",
         companyId: c.companyId ?? "",
         status: c.status,
+        sector: c.sector ?? "",
       },
     })
 

@@ -14,6 +14,7 @@ import { CONTACT_STATUSES, Field, SelectNative, useAction } from "@/components/c
 import { useI18n } from "@/i18n"
 import { countryOptions, followPhone } from "@/lib/countries"
 import { saveContact } from "@/server/contacts"
+import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
 
 export type ContactDraft = {
   id?: string
@@ -24,6 +25,7 @@ export type ContactDraft = {
   country: string
   companyId: string
   status: string
+  sector: string
 }
 
 export const EMPTY_CONTACT: ContactDraft = {
@@ -34,6 +36,7 @@ export const EMPTY_CONTACT: ContactDraft = {
   country: "",
   companyId: "",
   status: "prospect",
+  sector: "",
 }
 
 export function ContactSheet({
@@ -75,6 +78,7 @@ export function ContactSheet({
             country: form.country,
             companyId: form.companyId || null,
             status: form.status as "prospect" | "actif" | "inactif",
+            sector: form.sector || null,
           },
         })
         savedId = res.id
@@ -142,6 +146,15 @@ export function ContactSheet({
                 value={form.status}
                 onChange={(v) => setForm((f) => ({ ...f, status: v }))}
                 options={CONTACT_STATUSES.map((value) => ({ value, label: tv("status", value) }))}
+              />
+            </Field>
+            <Field label={t("ctSheet.sector")} htmlFor="c-sector">
+              <SelectNative
+                id="c-sector"
+                value={form.sector}
+                onChange={(v) => setForm((f) => ({ ...f, sector: v }))}
+                placeholder={t("kit.none")}
+                options={SECTORS.map((value) => ({ value, label: SECTOR_LABELS[value][lang === "en" ? "en" : "fr"] }))}
               />
             </Field>
           </div>

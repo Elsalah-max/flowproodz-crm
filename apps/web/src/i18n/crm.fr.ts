@@ -53,6 +53,7 @@ export const crmFr = {
   "ctSheet.phone": "Téléphone",
   "ctSheet.company": "Entreprise",
   "ctSheet.status": "Statut",
+  "ctSheet.sector": "Secteur",
   "ctSheet.create": "Créer le contact",
 
   // Formulaire entreprise
@@ -67,6 +68,7 @@ export const crmFr = {
   "coSheet.email": "E-mail",
   "coSheet.phone": "Téléphone",
   "coSheet.address": "Adresse",
+  "coSheet.sector": "Secteur",
   "coSheet.create": "Créer l'entreprise",
 
   // Prospects
@@ -154,6 +156,7 @@ export const crmFr = {
   "contacts.filter.prospect": "Prospects",
   "contacts.filter.actif": "Actifs",
   "contacts.filter.inactif": "Inactifs",
+  "contacts.filterSector": "Filtrer par secteur",
   "contacts.archiveCount": "Archiver ({count})",
   "contacts.selectAll": "Tout sélectionner",
   "contacts.selectRow": "Sélectionner la ligne",
@@ -162,6 +165,7 @@ export const crmFr = {
   "contacts.col.email": "E-mail",
   "contacts.col.phone": "Téléphone",
   "contacts.col.status": "Statut",
+  "contacts.col.sector": "Secteur",
   "contacts.col.last": "Dernier contact",
   "contacts.col.actions": "Actions",
   "contacts.never": "Non contacté",
@@ -268,6 +272,8 @@ export const crmFr = {
   "co.col.website": "Site web",
   "co.col.phone": "Téléphone",
   "co.col.address": "Adresse",
+  "co.col.sector": "Secteur",
+  "co.filterSector": "Filtrer par secteur",
   "co.col.contacts": "Contacts",
   "co.col.deals": "Opportunités",
   "co.editAria": "Modifier {name}",

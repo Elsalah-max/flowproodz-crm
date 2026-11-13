@@ -3,6 +3,7 @@ import { useTable } from "@tanstack/react-table"
 
 import { createContactsColumns, features } from "./contacts-columns"
 import { useI18n } from "@/i18n"
+import { SECTORS } from "@/lib/agent-profile"
 import type {Contact} from "./contacts-data";
 
 export type ContactsTableInstance = any
@@ -19,6 +20,7 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
 
   const [search, setSearch] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState("all")
+  const [sectorFilter, setSectorFilter] = React.useState("all")
 
   const requestDelete = React.useCallback((contact: Contact) => {
     setDeleteTargets([contact])
@@ -46,6 +48,7 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
         contact.email,
         contact.phone,
         contact.status,
+        contact.sector,
       ].some((value: any) => String(value).toLowerCase().includes(query))
     },
     initialState: {
@@ -70,6 +73,14 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
   const handleStatusChange = (value: string) => {
     setStatusFilter(value)
     table.getColumn("status")?.setFilterValue(value === "all" ? undefined : value)
+    table.setPageIndex(0)
+  }
+
+  const sectorOptions = React.useMemo(() => ["all", ...SECTORS] as string[], [])
+
+  const handleSectorChange = (value: string) => {
+    setSectorFilter(value)
+    table.getColumn("sector")?.setFilterValue(value === "all" ? undefined : value)
     table.setPageIndex(0)
   }
 
@@ -105,6 +116,11 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
       value: statusFilter,
       options: statusOptions,
       onChange: handleStatusChange,
+    },
+    sector: {
+      value: sectorFilter,
+      options: sectorOptions,
+      onChange: handleSectorChange,
     },
     dialog: {
       open: dialogOpen,

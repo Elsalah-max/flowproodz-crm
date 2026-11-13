@@ -121,6 +121,8 @@ export const company = pgTable("company", {
   email: text("email"),
   phone: text("phone"),
   address: text("address"),
+  /** Secteur d'activité du client (immobilier, restauration…), même liste que le secteur de l'Agent. */
+  sector: text("sector"),
   archived: boolean("archived").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -140,6 +142,8 @@ export const contact = pgTable("contact", {
   customFields: jsonb("custom_fields").$type<Record<string, string>>(),
   companyId: text("company_id"),
   status: text("status").notNull().default("prospect"),
+  /** Secteur d'activité du contact (immobilier, restauration…), même liste que le secteur de l'Agent. */
+  sector: text("sector"),
   tags: text("tags"),
   source: text("source"),
   /** D'où vient le contact : form, meta, api, message, manual, import (vide = avant les automatisations). */

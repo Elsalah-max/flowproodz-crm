@@ -8,6 +8,7 @@ import { ContactSheet, EMPTY_CONTACT } from "@/components/crm/contact-sheet"
 import { errorMessage, formatDateTime, formatMoney, fullName } from "@/lib/format"
 import { archiveCompany, getCompany, linkContact } from "@/server/companies"
 import { listContacts } from "@/server/contacts"
+import { SECTOR_LABELS } from "@/lib/agent-profile"
 import { useI18n, useT } from "@/i18n"
 
 export const Route = createFileRoute("/_app/companies/$companyId")({
@@ -35,7 +36,7 @@ function CompanyNotFound({ error }: { error: unknown }) {
 }
 
 function CompanyDetail() {
-  const { t, tv } = useI18n()
+  const { t, tv, lang } = useI18n()
   const { company, contacts, deals, activities, allContacts } = Route.useLoaderData()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
@@ -71,6 +72,7 @@ function CompanyDetail() {
             [t("co.email"), company.email],
             [t("co.col.phone"), company.phone],
             [t("co.col.address"), company.address],
+            [t("co.col.sector"), company.sector ? SECTOR_LABELS[company.sector as keyof typeof SECTOR_LABELS]?.[lang === "en" ? "en" : "fr"] : null],
           ] as const
         ).map(([label, value]) => (
           <div key={label}>
@@ -182,6 +184,7 @@ function CompanyDetail() {
           email: company.email ?? "",
           phone: company.phone ?? "",
           address: company.address ?? "",
+          sector: company.sector ?? "",
         }}
       />
       <ContactSheet

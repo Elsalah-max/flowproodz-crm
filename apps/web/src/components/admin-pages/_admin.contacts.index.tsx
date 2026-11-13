@@ -9,6 +9,7 @@ import { createContact, deleteContact, getCompanies, getContacts, updateContact 
 import { useI18n } from "@/i18n"
 import { SelectNative } from "@/components/crm/kit"
 import { countryOptions, followPhone } from "@/lib/countries"
+import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
@@ -42,7 +43,7 @@ export function ContactsPage() {
   const { t, tp, lang } = useI18n()
   const [data, setData] = useState<any[]>([])
   const [editOpen, setEditOpen] = useState(false)
-  const [editForm, setEditForm] = useState<any>({ id: '', firstName: '', lastName: '', name: '', email: '', phone: '', country: '', company: '', companyId: null, status: 'prospect' })
+  const [editForm, setEditForm] = useState<any>({ id: '', firstName: '', lastName: '', name: '', email: '', phone: '', country: '', company: '', companyId: null, status: 'prospect', sector: '' })
   const contacts = useContactsTable(data, (contact: any) => {
     setEditForm({
       id: contact.id,
@@ -55,6 +56,7 @@ export function ContactsPage() {
       company: contact.company || '',
       companyId: contact.companyId || null,
       status: contact.status || 'prospect',
+      sector: contact.sector || '',
     })
     setEditOpen(true)
   })
@@ -87,7 +89,7 @@ export function ContactsPage() {
       const parts = name.split(/\s+/)
       const firstName = parts[0] || ''
       const lastName = parts.slice(1).join(' ') || ''
-      await createContact({ data: { firstName, lastName, name, email: contact.email, phone: contact.phone, country: contact.country, status: contact.status || 'prospect', companyId: contact.companyId || null } })
+      await createContact({ data: { firstName, lastName, name, email: contact.email, phone: contact.phone, country: contact.country, status: contact.status || 'prospect', sector: contact.sector || null, companyId: contact.companyId || null } })
       await load()
     } catch (e: any) {
       alert(e?.message || t("contacts.createError"))
@@ -134,6 +136,8 @@ export function ContactsPage() {
         onSearchChange={contacts.handleSearch}
         status={contacts.status.value}
         onStatusChange={contacts.status.onChange}
+        sector={contacts.sector.value}
+        onSectorChange={contacts.sector.onChange}
         selectedCount={contacts.selectedCount}
         onBulkDelete={contacts.requestBulkDelete}
       />
@@ -203,6 +207,16 @@ export function ContactsPage() {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>{t("ctSheet.sector")}</Label>
+              <SelectNative
+                id="edit-sector"
+                value={editForm.sector || ''}
+                onChange={(sector) => setEditForm({ ...editForm, sector })}
+                placeholder={t("kit.none")}
+                options={SECTORS.map((value) => ({ value, label: SECTOR_LABELS[value][lang === "en" ? "en" : "fr"] }))}
+              />
             </div>
             <div className="flex justify-end gap-2 border-t pt-4">
               <Button variant="outline" onClick={() => setEditOpen(false)}>{t("common.cancel")}</Button>

@@ -54,6 +54,7 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
   "ctSheet.phone": "Phone",
   "ctSheet.company": "Company",
   "ctSheet.status": "Status",
+  "ctSheet.sector": "Sector",
   "ctSheet.create": "Create contact",
 
   // Company form
@@ -68,6 +69,7 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
   "coSheet.email": "Email",
   "coSheet.phone": "Phone",
   "coSheet.address": "Address",
+  "coSheet.sector": "Sector",
   "coSheet.create": "Create company",
 
   // Leads
@@ -157,6 +159,7 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
   "contacts.filter.prospect": "Leads",
   "contacts.filter.actif": "Active",
   "contacts.filter.inactif": "Inactive",
+  "contacts.filterSector": "Filter by sector",
   "contacts.archiveCount": "Archive ({count})",
   "contacts.selectAll": "Select all",
   "contacts.selectRow": "Select row",
@@ -165,6 +168,7 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
   "contacts.col.email": "Email",
   "contacts.col.phone": "Phone",
   "contacts.col.status": "Status",
+  "contacts.col.sector": "Sector",
   "contacts.col.last": "Last contact",
   "contacts.col.actions": "Actions",
   "contacts.never": "Not contacted",
@@ -274,6 +278,8 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
   "co.col.website": "Website",
   "co.col.phone": "Phone",
   "co.col.address": "Address",
+  "co.col.sector": "Sector",
+  "co.filterSector": "Filter by sector",
   "co.col.contacts": "Contacts",
   "co.col.deals": "Deals",
   "co.editAria": "Edit {name}",
