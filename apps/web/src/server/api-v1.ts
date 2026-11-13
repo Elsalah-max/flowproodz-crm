@@ -52,7 +52,13 @@ function paging(url: URL) {
 
 const page = <T>(data: T[], total: number, p: { limit: number; offset: number }) => json({ data, total, limit: p.limit, offset: p.offset })
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
-const optStr = (max = 200) => z.string().trim().max(max).nullish().transform((v) => v || null)
+const optStr = (max = 200) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => (v ? v.replace(/�/g, "").trim() || null : null))
 const isoDate = z.string().trim().refine((v) => !Number.isNaN(Date.parse(v)), "Date invalide (format ISO attendu)")
 
 // ---------- limite de débit (par clé, 120 requêtes par minute) ----------

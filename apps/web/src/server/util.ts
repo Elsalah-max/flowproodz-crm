@@ -26,7 +26,7 @@ export const optText = (max = 200) =>
     .trim()
     .max(max)
     .nullish()
-    .transform((v) => (v ? v : null))
+    .transform((v) => (v ? v.replace(/�/g, "").trim() || null : null))
 
 export const idInput = z.object({ id: z.string().min(1) })
 
