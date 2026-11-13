@@ -141,7 +141,7 @@ function Locked() {
           ))}
         </ul>
         <div className="flex flex-wrap items-center gap-3">
-          <Button nativeButton={false} render={<a href={gmail} target="_blank" rel="noreferrer" />}>
+          <Button onClick={() => window.open(gmail, "_blank", "noopener")}>
             <SparklesIcon /> {t("agent.locked.cta")}
           </Button>
           <span className="text-sm text-muted-foreground">{CONTACT}</span>
