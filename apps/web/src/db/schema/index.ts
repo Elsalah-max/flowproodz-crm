@@ -658,6 +658,9 @@ export const agentProfile = pgTable("agent_profile", {
   faq: jsonb("faq").$type<{ q: string; a: string }[]>().notNull().default([]),
   summary: text("summary"),
   summaryValidatedAt: timestamp("summary_validated_at"),
+  /** Site web du client : scanné à la demande pour pré-remplir la fiche (secteur, activité, offres). */
+  websiteUrl: text("website_url"),
+  websiteScannedAt: timestamp("website_scanned_at"),
   updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

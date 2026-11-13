@@ -175,6 +175,8 @@ export type AgentProfileData = {
   summary: string | null
   summaryValidated: boolean
   documents: number
+  websiteUrl: string | null
+  websiteScannedAt: string | null
 }
 
 export const MAX_DOCUMENTS = 15

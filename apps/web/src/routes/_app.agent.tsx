@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
-import { ArrowLeftIcon, BotIcon, CheckIcon, FileTextIcon, GraduationCapIcon, ImageIcon, LockIcon, MessagesSquareIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { ArrowLeftIcon, BotIcon, CheckIcon, FileTextIcon, GlobeIcon, GraduationCapIcon, ImageIcon, LockIcon, MessagesSquareIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { z } from "zod"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -25,7 +25,7 @@ import {
   TONE_LABELS,
 } from "@/lib/agent-profile"
 import type { Faq, MissingKey, Offer, Question, Sector } from "@/lib/agent-profile"
-import { deleteAgentDocument, draftAgentSummary, getAgentProfile, saveAgentProfile, saveAgentSummary, uploadAgentDocument } from "@/server/agent"
+import { deleteAgentDocument, draftAgentSummary, getAgentProfile, saveAgentProfile, saveAgentSummary, scanAgentWebsite, uploadAgentDocument } from "@/server/agent"
 import { getAgentSettings, listAgentChats } from "@/server/agent-chat"
 import { AgentChat } from "@/components/agent/agent-chat"
 import { AgentSettingsPanel } from "@/components/agent/agent-settings"
@@ -156,6 +156,7 @@ function Setup() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const { t } = useI18n()
+  const [nonce, setNonce] = useState(0)
   if (!data.access) return null
   const { profile, completeness, canEdit } = data
   const done: Record<Step, boolean> = {
@@ -198,6 +199,8 @@ function Setup() {
         {data.demo && <p className="text-xs text-muted-foreground">{t("agent.demoNote")}</p>}
       </section>
 
+      {!data.demo && <WebsiteScanPanel canEdit={canEdit} onScanned={() => setNonce((n) => n + 1)} />}
+
       <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
         <nav aria-label={t("agent.steps")} className="flex gap-2 overflow-x-auto pb-1 lg:grid lg:content-start lg:overflow-visible">
           {STEPS.map((s, i) => (
@@ -219,10 +222,10 @@ function Setup() {
         </nav>
 
         <div className="min-w-0">
-          {step === "sector" && <SectorStep key={`sector-${profile.sector}`} onDone={next} />}
-          {step === "company" && <CompanyStep key="company" onDone={next} />}
-          {step === "business" && <BusinessStep key={`business-${profile.sector}`} onDone={next} goSector={() => go("sector")} />}
-          {step === "offers" && <OffersStep key="offers" onDone={next} />}
+          {step === "sector" && <SectorStep key={`sector-${profile.sector}-${nonce}`} onDone={next} />}
+          {step === "company" && <CompanyStep key={`company-${nonce}`} onDone={next} />}
+          {step === "business" && <BusinessStep key={`business-${profile.sector}-${nonce}`} onDone={next} goSector={() => go("sector")} />}
+          {step === "offers" && <OffersStep key={`offers-${nonce}`} onDone={next} />}
           {step === "faq" && <FaqStep key="faq" onDone={next} />}
           {step === "documents" && <DocumentsStep onDone={next} />}
           {step === "summary" && <SummaryStep key={`summary-${data.validatedAt ? String(data.validatedAt) : "none"}`} />}
@@ -230,6 +233,66 @@ function Setup() {
       </div>
       <p className="text-xs text-muted-foreground">{t("agent.nextPart")}</p>
     </>
+  )
+}
+
+/** Scan à la demande du site web du client : pré-remplit secteur, activité et offres (sans écraser ce qui est déjà rempli). */
+function WebsiteScanPanel({ canEdit, onScanned }: { canEdit: boolean; onScanned: () => void }) {
+  const data = useProfile()
+  const router = useRouter()
+  const { t } = useI18n()
+  const org = Route.useSearch().org
+  const [url, setUrl] = useState(data.access ? (data.profile.websiteUrl ?? "") : "")
+  const [busy, setBusy] = useState(false)
+  if (!data.access || !canEdit) return null
+  const scan = async () => {
+    if (!url.trim()) return
+    setBusy(true)
+    try {
+      await scanAgentWebsite({ data: { url: url.trim(), org } })
+      toast.ok(t("agent.website.done"))
+      await router.invalidate()
+      onScanned()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="grid gap-3 rounded-xl border bg-card p-5" data-testid="agent-website-scan">
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <GlobeIcon className="size-5" />
+        </span>
+        <div>
+          <h2 className="font-semibold">{t("agent.website.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("agent.website.hint")}</p>
+        </div>
+      </div>
+      <form
+        className="flex flex-col gap-2 sm:flex-row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void scan()
+        }}
+      >
+        <Input
+          aria-label={t("agent.website.url")}
+          placeholder="www.monentreprise.tn"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          disabled={busy}
+          data-testid="agent-website-url"
+        />
+        <Button type="submit" variant="outline" disabled={busy || !url.trim()} data-testid="agent-website-scan-btn">
+          <SparklesIcon /> {busy ? t("agent.website.scanning") : t("agent.website.scan")}
+        </Button>
+      </form>
+      {data.profile.websiteScannedAt && (
+        <p className="text-xs text-muted-foreground">{t("agent.website.scannedOn", { date: formatDate(new Date(data.profile.websiteScannedAt).toISOString().slice(0, 10)) })}</p>
+      )}
+    </section>
   )
 }
 
