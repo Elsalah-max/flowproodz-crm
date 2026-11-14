@@ -1,5 +1,6 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
 import { MegaphoneIcon } from "lucide-react"
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { z } from "zod"
 import { Button } from "@workspace/ui/components/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
@@ -94,7 +95,19 @@ function AdsPage() {
           {r.campaigns.length === 0 ? (
             <EmptyState title={t("ads.empty")} />
           ) : (
-            <div className="overflow-x-auto rounded-xl border bg-card">
+            <>
+              <div className="h-64 rounded-xl border bg-card p-4">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={r.campaigns.map((c) => ({ name: c.name.length > 18 ? c.name.slice(0, 18) + "…" : c.name, Dépense: c.spend, Leads: c.metaLeads }))}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-border" />
+                    <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} angle={-20} textAnchor="end" height={50} />
+                    <YAxis tick={{ fontSize: 11 }} width={48} />
+                    <Tooltip formatter={(v) => ad(Number(v))} />
+                    <Bar dataKey="Dépense" fill="#FC5F00" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="overflow-x-auto rounded-xl border bg-card">
               <Table className="min-w-[760px]">
                 <TableHeader>
                   <TableRow>
@@ -123,7 +136,8 @@ function AdsPage() {
                   ))}
                 </TableBody>
               </Table>
-            </div>
+              </div>
+            </>
           )}
           <p className="text-xs text-muted-foreground">{t("ads.note")}</p>
         </>

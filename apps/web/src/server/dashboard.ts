@@ -6,6 +6,24 @@ import { activity, company, contact, deal } from "@/db/schema"
 import { authed } from "./session"
 import { DEAL_SOURCES, DEAL_STAGES } from "./util"
 
+/** Prospects sans aucune activité, note ou message depuis N jours (relance oubliée). */
+export const getStaleProspects = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .validator(z.object({ days: z.number().int().min(1).max(365).default(10) }))
+  .handler(async ({ data, context }) => {
+    const orgId = context.session.organizationId
+    const since = new Date(Date.now() - data.days * 86_400_000)
+    const rows = await db.execute(sql`
+      select c.id, c.first_name, c.last_name, c.created_at
+      from contact c
+      where c.organization_id = ${orgId} and c.archived = false and c.status = 'prospect' and c.created_at < ${since}
+        and not exists (select 1 from activity a where a.contact_id = c.id and a.created_at >= ${since})
+        and not exists (select 1 from contact_note n where n.contact_id = c.id and n.created_at >= ${since})
+        and not exists (select 1 from conversation v join message m on m.conversation_id = v.id where v.contact_id = c.id and m.created_at >= ${since})
+      order by c.created_at asc limit 10`)
+    return { days: data.days, prospects: rows.rows.map((r: any) => ({ id: r.id as string, name: `${r.first_name} ${r.last_name}`.trim(), since: (r.created_at as Date).toISOString() })) }
+  })
+
 const input = z.object({
   from: z.string(),
   to: z.string(),
