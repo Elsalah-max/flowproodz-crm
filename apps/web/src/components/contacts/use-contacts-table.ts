@@ -4,6 +4,9 @@ import { useTable } from "@tanstack/react-table"
 import { createContactsColumns, features } from "./contacts-columns"
 import { useI18n } from "@/i18n"
 import { SECTORS } from "@/lib/agent-profile"
+import { setContactSector, setContactStatus } from "@/server/contacts"
+import { toast } from "@/components/toast"
+import { errorMessage } from "@/lib/format"
 import type {Contact} from "./contacts-data";
 
 export type ContactsTableInstance = any
@@ -28,9 +31,31 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
   }, [])
 
   const { t, tv, lang } = useI18n()
+
+  const handleQuickStatus = React.useCallback(async (c: Contact, status: "prospect" | "actif" | "inactif") => {
+    setData((rows) => rows.map((r) => (r.id === c.id ? { ...r, status } : r)))
+    try {
+      await setContactStatus({ data: { id: c.id, status } })
+    } catch (e) {
+      setData((rows) => rows.map((r) => (r.id === c.id ? { ...r, status: c.status } : r)))
+      toast.error(errorMessage(e))
+    }
+  }, [])
+
+  const handleQuickSector = React.useCallback(async (c: Contact, sector: string) => {
+    const prev = c.sector
+    setData((rows) => rows.map((r) => (r.id === c.id ? { ...r, sector: sector || undefined } : r)))
+    try {
+      await setContactSector({ data: { id: c.id, sector: sector || null } })
+    } catch (e) {
+      setData((rows) => rows.map((r) => (r.id === c.id ? { ...r, sector: prev } : r)))
+      toast.error(errorMessage(e))
+    }
+  }, [])
+
   const columns = React.useMemo(
-    () => createContactsColumns(requestDelete, onEdit, { t, tv, lang }),
-    [requestDelete, onEdit, t, tv, lang],
+    () => createContactsColumns(requestDelete, onEdit, { t, tv, lang }, handleQuickStatus, handleQuickSector),
+    [requestDelete, onEdit, t, tv, lang, handleQuickStatus, handleQuickSector],
   )
 
   const table: any = useTable({

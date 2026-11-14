@@ -40,6 +40,8 @@ export function createContactsColumns(
   onDelete: (contact: Contact) => void,
   onEdit: ((contact: Contact) => void) | undefined,
   { t, tv, lang }: Pick<ReturnType<typeof useI18n>, "t" | "tv" | "lang">,
+  onStatusChange?: (contact: Contact, status: "prospect" | "actif" | "inactif") => void,
+  onSectorChange?: (contact: Contact, sector: string) => void,
 ) {
   return [
     {
@@ -105,12 +107,28 @@ export function createContactsColumns(
       accessorKey: "status",
       meta: { className: "hidden md:table-cell" },
       header: () => t("contacts.col.status"),
-      cell: (info: any) => {
-        const status = info.getValue() as ContactStatus
+      cell: ({ row }: any) => {
+        const status = row.original.status as ContactStatus
+        if (!onStatusChange) {
+          return (
+            <Badge variant="outline" className={"font-medium " + (contactStatusStyles[status] || "")}>
+              {tv("status", status === "Lead" ? "prospect" : status)}
+            </Badge>
+          )
+        }
         return (
-          <Badge variant="outline" className={"font-medium " + (contactStatusStyles[status] || "")}>
-            {tv("status", status === "Lead" ? "prospect" : status)}
-          </Badge>
+          <select
+            aria-label={t("contacts.col.status")}
+            value={status === "Lead" ? "prospect" : status}
+            onChange={(e) => onStatusChange(row.original, e.target.value as "prospect" | "actif" | "inactif")}
+            className={"h-7 rounded-md border bg-transparent px-1.5 text-xs font-medium " + (contactStatusStyles[status] || "")}
+          >
+            {["prospect", "actif", "inactif"].map((s) => (
+              <option key={s} value={s}>
+                {tv("status", s)}
+              </option>
+            ))}
+          </select>
         )
       },
       filterFn: (row: any, _columnId: string, filterValue: any) => {
@@ -122,10 +140,27 @@ export function createContactsColumns(
       accessorKey: "sector",
       meta: { className: "hidden lg:table-cell" },
       header: () => t("contacts.col.sector"),
-      cell: (info: any) => {
-        const sector = info.getValue() as string | undefined
-        if (!sector) return <span className="text-muted-foreground">-</span>
-        return <span className="text-muted-foreground">{SECTOR_LABELS[sector as keyof typeof SECTOR_LABELS]?.[lang === "en" ? "en" : "fr"] ?? sector}</span>
+      cell: ({ row }: any) => {
+        const sector = (row.original.sector as string | undefined) ?? ""
+        if (!onSectorChange) {
+          if (!sector) return <span className="text-muted-foreground">-</span>
+          return <span className="text-muted-foreground">{SECTOR_LABELS[sector as keyof typeof SECTOR_LABELS]?.[lang === "en" ? "en" : "fr"] ?? sector}</span>
+        }
+        return (
+          <select
+            aria-label={t("contacts.col.sector")}
+            value={sector}
+            onChange={(e) => onSectorChange(row.original, e.target.value)}
+            className="h-7 rounded-md border bg-transparent px-1.5 text-xs text-muted-foreground"
+          >
+            <option value="">-</option>
+            {Object.keys(SECTOR_LABELS).map((s) => (
+              <option key={s} value={s}>
+                {SECTOR_LABELS[s as keyof typeof SECTOR_LABELS][lang === "en" ? "en" : "fr"]}
+              </option>
+            ))}
+          </select>
+        )
       },
       filterFn: (row: any, _columnId: string, filterValue: any) => {
         if (!filterValue || filterValue === "all") return true

@@ -233,6 +233,19 @@ export const setContactStatus = createServerFn({ method: "POST" })
     return { ok: true }
   })
 
+export const setContactSector = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ id: z.string().min(1), sector: z.string().nullable().refine((v) => v === null || (SECTORS as readonly string[]).includes(v), "Secteur invalide") }))
+  .handler(async ({ data, context }) => {
+    const updated = await db
+      .update(contact)
+      .set({ sector: data.sector, updatedAt: new Date() })
+      .where(and(eq(contact.id, data.id), eq(contact.organizationId, context.session.organizationId)))
+      .returning({ id: contact.id })
+    if (updated.length === 0) throw new Error("Contact introuvable")
+    return { ok: true }
+  })
+
 const linkField = z
   .string()
   .trim()
