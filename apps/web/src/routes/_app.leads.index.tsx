@@ -126,9 +126,9 @@ function LeadsPage() {
                     <TableCell className="hidden md:table-cell whitespace-nowrap">{c.country ? countryLabel(c.country, lang) : <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell className="hidden lg:table-cell">
                       {c.source ? (
-                        <span className="grid">
-                          <span>{tv("source", c.source)}</span>
-                          {c.campaign && <span className="max-w-48 truncate text-xs text-muted-foreground">{c.campaign}</span>}
+                        <span className="grid max-w-48">
+                          <span className="truncate">{tv("source", c.source)}</span>
+                          {c.campaign && <span className="truncate text-xs text-muted-foreground">{c.campaign}</span>}
                         </span>
                       ) : (
                         <span className="text-muted-foreground">—</span>
