@@ -36,9 +36,18 @@ type Ctx = { orgId: string; keyId: string; keyName: string; scopes: string[]; ur
 type Params = Record<string, string>
 type Handler = (ctx: Ctx, params: Params) => Promise<Response>
 
+/** Retire le caractère de remplacement Unicode (texte envoyé avec un encodage cassé) de toutes les chaînes du corps. */
+function stripBroken(v: unknown): unknown {
+  if (typeof v === "string") return v.replace(/�/g, "")
+  if (Array.isArray(v)) return v.map(stripBroken)
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, stripBroken(x)]))
+  return v
+}
+
 async function body<T>(ctx: Ctx, schema: z.ZodType<T>): Promise<T> {
-  const raw = await ctx.request.json().catch(() => null)
-  if (raw === null || typeof raw !== "object") throw fail(400, "invalid_json", "Le corps de la requête doit être un objet JSON.")
+  const raw0 = await ctx.request.json().catch(() => null)
+  if (raw0 === null || typeof raw0 !== "object") throw fail(400, "invalid_json", "Le corps de la requête doit être un objet JSON.")
+  const raw = stripBroken(raw0)
   const r = schema.safeParse(raw)
   if (!r.success) throw fail(400, "validation_error", "Données invalides.", r.error.issues.map((i) => ({ field: i.path.join("."), message: i.message })))
   return r.data
@@ -621,7 +630,7 @@ const addNote: Handler = async (ctx, params) => {
   const d = await body(ctx, z.object({ content: z.string().trim().min(1, "Texte requis").max(10_000), authorName: z.string().trim().max(100).optional() }))
   await assertContact(ctx.orgId, params.id, "id")
   const id = newId()
-  await db.insert(contactNote).values({ id, organizationId: ctx.orgId, contactId: params.id!, content: d.content, authorName: d.authorName ?? ctx.keyName })
+  await db.insert(contactNote).values({ id, organizationId: ctx.orgId, contactId: params.id!, content: d.content.replace(/�/g, "").trim() || d.content, authorName: d.authorName ?? ctx.keyName })
   await db.update(contact).set({ updatedAt: new Date() }).where(eq(contact.id, params.id!))
   const [n] = await db.select().from(contactNote).where(eq(contactNote.id, id)).limit(1)
   return json(noteOut(n!), 201)
