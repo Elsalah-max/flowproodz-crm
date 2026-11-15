@@ -3,7 +3,7 @@ import { and, desc, eq, ilike, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { activity, company, contact, deal } from "@/db/schema"
-import { SECTORS } from "@/lib/agent-profile"
+import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 import { authed } from "./session"
 import { idInput, likePattern, newId, optText } from "./util"
 
@@ -102,7 +102,7 @@ const saveInput = z.object({
     .string()
     .nullish()
     .transform((v) => v || null)
-    .refine((v) => v === null || (SECTORS as readonly string[]).includes(v), "Secteur invalide"),
+    .refine((v) => v === null || (CONTACT_SECTORS as readonly string[]).includes(v), "Secteur invalide"),
 })
 
 export const saveCompany = createServerFn({ method: "POST" })

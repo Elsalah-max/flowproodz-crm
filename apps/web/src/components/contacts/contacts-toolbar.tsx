@@ -14,7 +14,7 @@ import {
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@workspace/ui/components/dropdown-menu"
 import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
-import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
+import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 import { TOGGLEABLE_COLUMNS } from "./contacts-columns"
 import type { ContactsTableInstance } from "./use-contacts-table"
 
@@ -41,8 +41,7 @@ export function ContactsToolbar({
   onBulkDelete,
   table,
 }: ContactsToolbarProps) {
-  const { t, lang } = useI18n()
-  const sectorLabel = (s: string) => SECTOR_LABELS[s as keyof typeof SECTOR_LABELS]?.[lang === "en" ? "en" : "fr"] ?? s
+  const { t } = useI18n()
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -79,14 +78,14 @@ export function ContactsToolbar({
         <Select value={sector} onValueChange={(value) => onSectorChange(value ?? "all")}>
           <SelectTrigger className="w-full sm:w-48">
             <SelectValue placeholder={t("contacts.filterSector")}>
-              {(v: string) => (v === "all" || !v ? t("contacts.filterSector") : sectorLabel(v))}
+              {(v: string) => (v === "all" || !v ? t("contacts.filterSector") : v)}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("contacts.filterSector")}</SelectItem>
-            {SECTORS.map((s) => (
+            {CONTACT_SECTORS.map((s) => (
               <SelectItem key={s} value={s}>
-                {sectorLabel(s)}
+                {s}
               </SelectItem>
             ))}
           </SelectContent>

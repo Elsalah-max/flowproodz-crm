@@ -22,7 +22,7 @@ import type { Contact, ContactStatus } from "./contacts-data"
 import { contactStatusStyles } from "./contacts-data"
 import type { useI18n } from "@/i18n"
 import { countryLabel } from "@/lib/countries"
-import { SECTOR_LABELS } from "@/lib/agent-profile"
+import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 
 // const columnHelper = createColumnHelper() as any
 
@@ -149,7 +149,7 @@ export function createContactsColumns(
         const sector = (row.original.sector as string | undefined) ?? ""
         if (!onSectorChange) {
           if (!sector) return <span className="text-muted-foreground">-</span>
-          return <span className="text-muted-foreground">{SECTOR_LABELS[sector as keyof typeof SECTOR_LABELS]?.[lang === "en" ? "en" : "fr"] ?? sector}</span>
+          return <span className="text-muted-foreground">{sector}</span>
         }
         return (
           <select
@@ -159,9 +159,9 @@ export function createContactsColumns(
             className="h-7 rounded-md border bg-transparent px-1.5 text-xs text-muted-foreground"
           >
             <option value="">-</option>
-            {Object.keys(SECTOR_LABELS).map((s) => (
+            {CONTACT_SECTORS.map((s) => (
               <option key={s} value={s}>
-                {SECTOR_LABELS[s as keyof typeof SECTOR_LABELS][lang === "en" ? "en" : "fr"]}
+                {s}
               </option>
             ))}
           </select>

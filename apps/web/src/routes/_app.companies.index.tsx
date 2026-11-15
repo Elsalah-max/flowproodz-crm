@@ -16,7 +16,7 @@ import { CompanySheet, EMPTY_COMPANY  } from "@/components/crm/company-sheet"
 import type {CompanyDraft} from "@/components/crm/company-sheet";
 import { archiveCompany, listCompanies  } from "@/server/companies"
 import type {CompanyRow} from "@/server/companies";
-import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
+import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 import { useI18n } from "@/i18n"
 
 export const Route = createFileRoute("/_app/companies/")({
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_app/companies/")({
 
 function CompaniesPage() {
   const companies = Route.useLoaderData()
-  const { t, tp, lang } = useI18n()
+  const { t, tp } = useI18n()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const [q, setQ] = useState(search.q ?? "")
@@ -36,7 +36,7 @@ function CompaniesPage() {
   const [toArchive, setToArchive] = useState<CompanyRow | null>(null)
   const [timer, setTimer] = useState<ReturnType<typeof setTimeout>>()
   const { run } = useAction()
-  const sectorLabel = (s: string) => SECTOR_LABELS[s as keyof typeof SECTOR_LABELS]?.[lang === "en" ? "en" : "fr"] ?? s
+  const sectorLabel = (s: string) => s
 
   const onSearch = (value: string) => {
     setQ(value)
@@ -85,7 +85,7 @@ function CompaniesPage() {
           value={search.sector ?? ""}
           onChange={onSectorFilter}
           placeholder={t("co.filterSector")}
-          options={SECTORS.map((value) => ({ value, label: sectorLabel(value) }))}
+          options={CONTACT_SECTORS.map((value) => ({ value, label: sectorLabel(value) }))}
         />
       </div>
 

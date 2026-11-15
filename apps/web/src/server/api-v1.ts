@@ -282,8 +282,20 @@ const archiveContact: Handler = async (ctx, params) => {
 }
 
 // ---------- entreprises ----------
-const companyOut = (c: typeof company.$inferSelect) => ({ id: c.id, name: c.name, website: c.website, email: c.email, phone: c.phone, address: c.address, createdAt: iso(c.createdAt), updatedAt: iso(c.updatedAt) })
-const companyFields = { name: z.string().trim().min(1, "Nom requis").max(150), website: optStr(200), email: optStr(150), phone: optStr(40), address: optStr(300) }
+const companyOut = (c: typeof company.$inferSelect) => ({ id: c.id, name: c.name, website: c.website, email: c.email, phone: c.phone, address: c.address, sector: c.sector ?? null, createdAt: iso(c.createdAt), updatedAt: iso(c.updatedAt) })
+const companyFields = {
+  name: z.string().trim().min(1, "Nom requis").max(150),
+  website: optStr(200),
+  email: optStr(150),
+  phone: optStr(40),
+  address: optStr(300),
+  sector: z
+    .string()
+    .trim()
+    .nullish()
+    .transform((v) => (v === "" ? null : v ?? null))
+    .refine((v) => v === null || (CONTACT_SECTORS as readonly string[]).includes(v), "Secteur invalide. Valeurs acceptées : " + CONTACT_SECTORS.join(", ")),
+}
 
 const listCompanies: Handler = async (ctx) => {
   const p = paging(ctx.url)
