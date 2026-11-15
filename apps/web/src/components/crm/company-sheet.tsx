@@ -12,7 +12,7 @@ import {
 } from "@workspace/ui/components/sheet"
 import { Field, SelectNative, useAction } from "@/components/crm/kit"
 import { saveCompany } from "@/server/companies"
-import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
+import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 import { useI18n } from "@/i18n"
 
 export type CompanyDraft = {
@@ -38,7 +38,7 @@ export function CompanySheet({
   initial: CompanyDraft
   onSaved?: (id: string) => void
 }) {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
   const [form, setForm] = useState(initial)
   const { run, busy } = useAction()
 
@@ -95,7 +95,7 @@ export function CompanySheet({
                 value={form.sector}
                 onChange={(v) => setForm((f) => ({ ...f, sector: v }))}
                 placeholder={t("kit.none")}
-                options={SECTORS.map((value) => ({ value, label: SECTOR_LABELS[value][lang === "en" ? "en" : "fr"] }))}
+                options={CONTACT_SECTORS.map((value) => ({ value, label: value }))}
               />
             </Field>
           </div>

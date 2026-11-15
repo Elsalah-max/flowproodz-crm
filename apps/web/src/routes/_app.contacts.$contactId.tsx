@@ -45,7 +45,6 @@ import { listCompanies } from "@/server/companies"
 import { archiveContact, getContact, setContactStatus } from "@/server/contacts"
 import { listContactCampaigns, listContactDocuments } from "@/server/clients"
 import { listMembers } from "@/server/team"
-import { SECTOR_LABELS } from "@/lib/agent-profile"
 import { useI18n, useT } from "@/i18n"
 import { useContactSummary } from "@/components/agent/contact-summary"
 
@@ -133,7 +132,7 @@ function ContactPage() {
               <h1 className="text-xl font-semibold">{name}</h1>
               <Pill tone={CONTACT_STATUS_TONE[c.status] ?? "neutral"}>{tv("status", c.status)}</Pill>
               {c.sector && (
-                <Pill tone="neutral">{SECTOR_LABELS[c.sector as keyof typeof SECTOR_LABELS]?.[lang === "en" ? "en" : "fr"] ?? c.sector}</Pill>
+                <Pill tone="neutral">{c.sector}</Pill>
               )}
             </div>
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">

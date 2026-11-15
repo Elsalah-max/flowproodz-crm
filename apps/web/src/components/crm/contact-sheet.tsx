@@ -14,7 +14,7 @@ import { CONTACT_STATUSES, Field, SelectNative, useAction } from "@/components/c
 import { useI18n } from "@/i18n"
 import { countryOptions, followPhone } from "@/lib/countries"
 import { saveContact } from "@/server/contacts"
-import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
+import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 
 export type ContactDraft = {
   id?: string
@@ -154,7 +154,7 @@ export function ContactSheet({
                 value={form.sector}
                 onChange={(v) => setForm((f) => ({ ...f, sector: v }))}
                 placeholder={t("kit.none")}
-                options={SECTORS.map((value) => ({ value, label: SECTOR_LABELS[value][lang === "en" ? "en" : "fr"] }))}
+                options={CONTACT_SECTORS.map((value) => ({ value, label: value }))}
               />
             </Field>
           </div>

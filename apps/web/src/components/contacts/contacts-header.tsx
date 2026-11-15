@@ -10,7 +10,7 @@ import { getCompanies } from "@/lib/legacy-api"
 import { useI18n } from "@/i18n"
 import { SelectNative } from "@/components/crm/kit"
 import { countryOptions, followPhone } from "@/lib/countries"
-import { SECTORS, SECTOR_LABELS } from "@/lib/agent-profile"
+import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 
 export function ContactsHeader({ onAddContact }: { onAddContact?: (c:any)=>void } = {}) {
   const { t, tv, lang } = useI18n()
@@ -95,7 +95,7 @@ export function ContactsHeader({ onAddContact }: { onAddContact?: (c:any)=>void 
                 value={form.sector}
                 onChange={(sector) => setForm((p) => ({ ...p, sector }))}
                 placeholder={t("kit.none")}
-                options={SECTORS.map((value) => ({ value, label: SECTOR_LABELS[value][lang === "en" ? "en" : "fr"] }))}
+                options={CONTACT_SECTORS.map((value) => ({ value, label: value }))}
               />
             </div>
             <div className="flex justify-end gap-2 border-t pt-4">

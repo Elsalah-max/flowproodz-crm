@@ -3,7 +3,7 @@ import { useTable } from "@tanstack/react-table"
 
 import { createContactsColumns, features } from "./contacts-columns"
 import { useI18n } from "@/i18n"
-import { SECTORS } from "@/lib/agent-profile"
+import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 import { setContactSector, setContactStatus } from "@/server/contacts"
 import { toast } from "@/components/toast"
 import { errorMessage } from "@/lib/format"
@@ -119,7 +119,7 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
     table.setPageIndex(0)
   }
 
-  const sectorOptions = React.useMemo(() => ["all", ...SECTORS] as string[], [])
+  const sectorOptions = React.useMemo(() => ["all", ...CONTACT_SECTORS] as string[], [])
 
   const handleSectorChange = (value: string) => {
     setSectorFilter(value)

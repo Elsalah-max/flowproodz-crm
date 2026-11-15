@@ -5,6 +5,7 @@ import { db } from "@/db"
 import { activity, apiRequestLog, company, contact, contactNote, conversation, deal, integrationApiKey, invoice, invoiceItem, invoicePayment, message, organization, agentProfile } from "@/db/schema"
 import { API_RATE_LIMIT_PER_MINUTE } from "@/lib/api-spec"
 import { countryFromPhone, isCountryCode } from "@/lib/countries"
+import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 import { subscriptionOf } from "@/lib/subscription"
 import { PAYMENT_METHODS, currencyDecimals, deriveStatus, netToPay, roundTo } from "@/lib/invoice-math"
 import { ACTIVITY_TYPES } from "./activities"
@@ -99,6 +100,7 @@ const contactOut = (c: typeof contact.$inferSelect) => ({
   companyId: c.companyId,
   tags: c.tags,
   website: c.website,
+  sector: c.sector ?? null,
   linkedin: c.linkedin,
   facebook: c.facebook,
   instagram: c.instagram,
@@ -127,6 +129,12 @@ const contactFields = {
   companyId: optStr(100),
   tags: optStr(300),
   website: optStr(200),
+  sector: z
+    .string()
+    .trim()
+    .nullish()
+    .transform((v) => (v === "" ? null : v ?? null))
+    .refine((v) => v === null || (CONTACT_SECTORS as readonly string[]).includes(v), "Secteur invalide. Valeurs acceptées : " + CONTACT_SECTORS.join(", ")),
   linkedin: optStr(200),
   facebook: optStr(200),
   instagram: optStr(200),
@@ -274,8 +282,20 @@ const archiveContact: Handler = async (ctx, params) => {
 }
 
 // ---------- entreprises ----------
-const companyOut = (c: typeof company.$inferSelect) => ({ id: c.id, name: c.name, website: c.website, email: c.email, phone: c.phone, address: c.address, createdAt: iso(c.createdAt), updatedAt: iso(c.updatedAt) })
-const companyFields = { name: z.string().trim().min(1, "Nom requis").max(150), website: optStr(200), email: optStr(150), phone: optStr(40), address: optStr(300) }
+const companyOut = (c: typeof company.$inferSelect) => ({ id: c.id, name: c.name, website: c.website, email: c.email, phone: c.phone, address: c.address, sector: c.sector ?? null, createdAt: iso(c.createdAt), updatedAt: iso(c.updatedAt) })
+const companyFields = {
+  name: z.string().trim().min(1, "Nom requis").max(150),
+  website: optStr(200),
+  email: optStr(150),
+  phone: optStr(40),
+  address: optStr(300),
+  sector: z
+    .string()
+    .trim()
+    .nullish()
+    .transform((v) => (v === "" ? null : v ?? null))
+    .refine((v) => v === null || (CONTACT_SECTORS as readonly string[]).includes(v), "Secteur invalide. Valeurs acceptées : " + CONTACT_SECTORS.join(", ")),
+}
 
 const listCompanies: Handler = async (ctx) => {
   const p = paging(ctx.url)
