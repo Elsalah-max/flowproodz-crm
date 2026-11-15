@@ -39,7 +39,7 @@ export const features = tableFeatures({
 })
 
 /** Colonnes proposées dans « Personnaliser les colonnes » (nom, sélection et actions restent fixes). */
-export const TOGGLEABLE_COLUMNS = ["company", "email", "phone", "country", "status", "sector", "lastContacted"] as const
+export const TOGGLEABLE_COLUMNS = ["company", "email", "phone", "country", "status", "sector", "lastContacted", "owner", "tags"] as const
 
 export function createContactsColumns(
   onDelete: (contact: Contact) => void,
@@ -177,6 +177,18 @@ export function createContactsColumns(
       meta: { className: "hidden md:table-cell" },
       header: () => t("contacts.col.last"),
       cell: (info: any) => <span className="text-muted-foreground">{info.getValue() || t("contacts.never")}</span>,
+    },
+    {
+      accessorKey: "owner",
+      meta: { className: "hidden lg:table-cell" },
+      header: () => t("contacts.col.owner"),
+      cell: (info: any) => <span className="text-muted-foreground">{info.getValue() || "-"}</span>,
+    },
+    {
+      accessorKey: "tags",
+      meta: { className: "hidden lg:table-cell" },
+      header: () => t("contacts.col.tags"),
+      cell: (info: any) => <span className="text-muted-foreground">{info.getValue() || "-"}</span>,
     },
     {
       id: "actions",

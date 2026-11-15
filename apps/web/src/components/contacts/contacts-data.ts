@@ -10,6 +10,8 @@ export type Contact = {
   country: string
   status: ContactStatus
   sector?: string
+  tags?: string
+  owner?: string
   lastContacted: string
    location?: string
   timezone?: string

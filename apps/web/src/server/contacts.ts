@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start"
-import { and, desc, eq, ilike, or } from "drizzle-orm"
+import { and, desc, eq, ilike, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { activity, company, contact, contactNote, conversation, deal } from "@/db/schema"
@@ -25,6 +25,8 @@ export type ContactRow = {
   campaign: string | null
   status: string
   sector: string | null
+  tags: string | null
+  ownerName: string | null
   companyId: string | null
   companyName: string | null
   createdAt: Date
@@ -66,6 +68,8 @@ export const listContacts = createServerFn({ method: "GET" })
         campaign: contact.campaign,
         status: contact.status,
         sector: contact.sector,
+        tags: contact.tags,
+        ownerName: sql<string | null>`(select u.name from "user" u where u.id = ${contact.ownerId})`,
         companyId: contact.companyId,
         companyName: company.name,
         createdAt: contact.createdAt,

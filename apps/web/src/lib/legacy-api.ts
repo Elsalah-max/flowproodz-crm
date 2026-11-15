@@ -22,6 +22,8 @@ function toLegacy(c: ContactRow) {
     country: c.country ?? "",
     status: c.status as Status,
     sector: c.sector ?? "",
+    tags: c.tags ?? "",
+    owner: c.ownerName ?? "",
     lastContacted: formatDate(c.createdAt),
   }
 }

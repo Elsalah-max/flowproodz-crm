@@ -65,7 +65,7 @@ export function ContactsTable({
           {(table.getRowModel()).rows.length > 0 ? (
             (table.getRowModel()).rows.map((row: any) => (
               <TableRow key={row.id}>
-                {(row.getAllCells() as any[]).map((cell: any) => (
+                {(row.getVisibleCells() as any[]).map((cell: any) => (
                   <TableCell key={cell.id} className={cell.column.columnDef.meta?.className}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
@@ -74,7 +74,7 @@ export function ContactsTable({
             ))
           ) : (
             <TableRow>
-              <TableCell colSpan={table.getAllColumns().length} className="h-24 text-center">
+              <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24 text-center">
                 {t("common.noResults")}
               </TableCell>
             </TableRow>

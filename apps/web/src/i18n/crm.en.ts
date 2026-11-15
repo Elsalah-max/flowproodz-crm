@@ -170,6 +170,8 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
   "contacts.col.phone": "Phone",
   "contacts.col.status": "Status",
   "contacts.col.sector": "Sector",
+  "contacts.col.owner": "Owner",
+  "contacts.col.tags": "Tags",
   "contacts.col.last": "Last contact",
   "contacts.col.actions": "Actions",
   "contacts.never": "Not contacted",

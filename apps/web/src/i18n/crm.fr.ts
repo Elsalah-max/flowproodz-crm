@@ -167,6 +167,8 @@ export const crmFr = {
   "contacts.col.phone": "Téléphone",
   "contacts.col.status": "Statut",
   "contacts.col.sector": "Secteur",
+  "contacts.col.owner": "Responsable",
+  "contacts.col.tags": "Étiquettes",
   "contacts.col.last": "Dernier contact",
   "contacts.col.actions": "Actions",
   "contacts.never": "Non contacté",
