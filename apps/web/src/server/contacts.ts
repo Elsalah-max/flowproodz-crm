@@ -8,7 +8,7 @@ import { emitEvent } from "./webhooks"
 import { onNewLead } from "./automations-core"
 import { normalizeUrl } from "@/lib/marketing"
 import { countryFromPhone, isCountryCode } from "@/lib/countries"
-import { SECTORS } from "@/lib/agent-profile"
+import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 import { auditS } from "./audit"
 import { idInput, likePattern, newId, optText } from "./util"
 
@@ -166,7 +166,7 @@ const saveInput = z.object({
     .string()
     .nullish()
     .transform((v) => v || null)
-    .refine((v) => v === null || (SECTORS as readonly string[]).includes(v), "Secteur invalide"),
+    .refine((v) => v === null || (CONTACT_SECTORS as readonly string[]).includes(v), "Secteur invalide"),
   tags: optText(200),
 })
 
@@ -239,7 +239,7 @@ export const setContactStatus = createServerFn({ method: "POST" })
 
 export const setContactSector = createServerFn({ method: "POST" })
   .middleware([authed])
-  .validator(z.object({ id: z.string().min(1), sector: z.string().nullable().refine((v) => v === null || (SECTORS as readonly string[]).includes(v), "Secteur invalide") }))
+  .validator(z.object({ id: z.string().min(1), sector: z.string().nullable().refine((v) => v === null || (CONTACT_SECTORS as readonly string[]).includes(v), "Secteur invalide") }))
   .handler(async ({ data, context }) => {
     const updated = await db
       .update(contact)
