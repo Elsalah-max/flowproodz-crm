@@ -25,6 +25,22 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
   const [statusFilter, setStatusFilter] = React.useState("all")
   const [sectorFilter, setSectorFilter] = React.useState("all")
 
+  const [columnVisibility, setColumnVisibility] = React.useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem("contacts-columns")
+      return raw ? JSON.parse(raw) : {}
+    } catch {
+      return {}
+    }
+  })
+  React.useEffect(() => {
+    try {
+      localStorage.setItem("contacts-columns", JSON.stringify(columnVisibility))
+    } catch {
+      /* stockage indisponible : le choix vaut pour cette visite */
+    }
+  }, [columnVisibility])
+
   const requestDelete = React.useCallback((contact: Contact) => {
     setDeleteTargets([contact])
     setDialogOpen(true)
@@ -64,6 +80,8 @@ export function useContactsTable(initialContacts: Contact[], onEdit?: (contact: 
     data,
     getRowId: (row: any) => row.id,
     autoResetPageIndex: false,
+    state: { columnVisibility },
+    onColumnVisibilityChange: setColumnVisibility,
     globalFilterFn: (row: any, _columnId: string, filterValue: any) => {
       const query = String(filterValue).toLowerCase().trim()
       const contact = row.original

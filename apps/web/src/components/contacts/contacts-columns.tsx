@@ -5,6 +5,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Link } from "@tanstack/react-router"
 import {
   columnFilteringFeature,
+  columnVisibilityFeature,
   createFilteredRowModel,
   createPaginatedRowModel,
   createSortedRowModel,
@@ -30,11 +31,15 @@ export const features = tableFeatures({
   rowSortingFeature,
   rowPaginationFeature,
   columnFilteringFeature,
+  columnVisibilityFeature,
   globalFilteringFeature,
   sortedRowModel: createSortedRowModel(),
   paginatedRowModel: createPaginatedRowModel(),
   filteredRowModel: createFilteredRowModel(),
 })
+
+/** Colonnes proposées dans « Personnaliser les colonnes » (nom, sélection et actions restent fixes). */
+export const TOGGLEABLE_COLUMNS = ["company", "email", "phone", "country", "status", "sector", "lastContacted"] as const
 
 export function createContactsColumns(
   onDelete: (contact: Contact) => void,

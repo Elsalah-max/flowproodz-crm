@@ -140,6 +140,7 @@ export function ContactsPage() {
         onSectorChange={contacts.sector.onChange}
         selectedCount={contacts.selectedCount}
         onBulkDelete={contacts.requestBulkDelete}
+        table={contacts.table}
       />
 
       <ContactsTable

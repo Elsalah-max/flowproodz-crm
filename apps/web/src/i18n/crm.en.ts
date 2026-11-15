@@ -164,6 +164,7 @@ export const crmEn: Record<keyof typeof crmFr, string> = {
   "contacts.selectAll": "Select all",
   "contacts.selectRow": "Select row",
   "contacts.col.name": "Name",
+  "contacts.customizeColumns": "Customize columns",
   "contacts.col.company": "Company",
   "contacts.col.email": "Email",
   "contacts.col.phone": "Phone",

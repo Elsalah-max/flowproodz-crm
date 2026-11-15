@@ -161,6 +161,7 @@ export const crmFr = {
   "contacts.selectAll": "Tout sélectionner",
   "contacts.selectRow": "Sélectionner la ligne",
   "contacts.col.name": "Nom",
+  "contacts.customizeColumns": "Personnaliser les colonnes",
   "contacts.col.company": "Entreprise",
   "contacts.col.email": "E-mail",
   "contacts.col.phone": "Téléphone",
