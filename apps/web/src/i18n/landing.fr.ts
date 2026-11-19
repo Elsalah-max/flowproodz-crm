@@ -154,4 +154,5 @@ export const landingFr = {
   "lp.footer.product": "Produit",
   "lp.footer.account": "Compte",
   "lp.footer.rights": "© {year} Flowproodz. Tous droits réservés.",
+  "lp.footer.operator": "Flowproodz est une solution CRM développée et exploitée par PROODZ, agence de transformation digitale.",
 } as const

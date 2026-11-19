@@ -85,6 +85,9 @@ export async function exchangeCode(origin: string, code: string) {
 
 type Found = { accountId: string; accountName: string; detail: string | null; extra: Record<string, string>; token: string }
 type RawPage = { id: string; name: string; access_token: string; instagram_business_account?: { id: string; username?: string } }
+type RawPhone = { id: string; display_phone_number: string; verified_name?: string }
+type RawWaba = { id: string; name?: string; phone_numbers?: { data?: RawPhone[] } }
+type RawAdAccount = { id: string; name?: string; account_status?: number; currency?: string }
 
 async function fetchPages(userToken: string): Promise<RawPage[]> {
   type Pages = { data?: RawPage[] }
@@ -92,58 +95,56 @@ async function fetchPages(userToken: string): Promise<RawPage[]> {
   return r.data ?? []
 }
 
-/** Cherche, sur le compte qui vient de se connecter, la Page, le compte Instagram ou le numéro WhatsApp à relier. */
-export async function discover(kind: MetaKind, userToken: string): Promise<Found | null> {
+async function fetchWabas(userToken: string): Promise<{ waba: RawWaba; businessId: string }[]> {
+  type Biz = { data?: { id: string; name?: string; owned_whatsapp_business_accounts?: { data?: RawWaba[] } }[] }
+  const r = await graph<Biz>("/me/businesses", { access_token: userToken, fields: "id,name,owned_whatsapp_business_accounts{id,name,phone_numbers{id,display_phone_number,verified_name}}" })
+  return (r.data ?? []).flatMap((b) => (b.owned_whatsapp_business_accounts?.data ?? []).map((waba) => ({ waba, businessId: b.id })))
+}
+
+async function fetchAdAccounts(userToken: string): Promise<RawAdAccount[]> {
+  type Accounts = { data?: RawAdAccount[] }
+  const r = await graph<Accounts>("/me/adaccounts", { access_token: userToken, fields: "id,name,account_status,currency", limit: "50" })
+  // Les comptes actifs d'abord (statut 1 chez Meta).
+  return (r.data ?? []).sort((a, b) => (a.account_status === 1 ? -1 : 0) - (b.account_status === 1 ? -1 : 0))
+}
+
+export type ChoiceOption = { id: string; label: string; sublabel: string | null }
+
+/** Pages Facebook/Instagram, numéros WhatsApp ou comptes publicitaires accessibles par ce compte : pour laisser choisir quand il y en a plusieurs (cas d'une agence qui gère plusieurs clients). */
+export async function listChoices(kind: MetaKind, userToken: string): Promise<ChoiceOption[]> {
+  if (kind === "ads") return (await fetchAdAccounts(userToken)).map((a) => ({ id: a.id, label: a.name ?? a.id, sublabel: a.currency ?? null }))
+  if (kind === "whatsapp")
+    return (await fetchWabas(userToken)).flatMap(({ waba }) => (waba.phone_numbers?.data ?? []).map((p) => ({ id: p.id, label: p.display_phone_number, sublabel: p.verified_name ?? waba.name ?? null })))
+  const pages = await fetchPages(userToken)
+  const relevant = kind === "instagram" ? pages.filter((p) => p.instagram_business_account) : pages
+  return relevant.map((p) =>
+    kind === "instagram" && p.instagram_business_account
+      ? { id: p.id, label: `@${p.instagram_business_account.username ?? p.name}`, sublabel: p.name }
+      : { id: p.id, label: p.name, sublabel: null },
+  )
+}
+
+/** Relie la Page, le compte Instagram, le numéro WhatsApp ou le compte publicitaire choisi (explicitement, ou le seul disponible). */
+export async function discoverChosen(kind: MetaKind, userToken: string, id: string): Promise<Found | null> {
   if (kind === "ads") {
-    type Accounts = { data?: { id: string; name?: string; account_status?: number; currency?: string }[] }
-    const r = await graph<Accounts>("/me/adaccounts", { access_token: userToken, fields: "id,name,account_status,currency", limit: "50" })
-    const list = r.data ?? []
-    // Le compte actif d'abord (statut 1 chez Meta).
-    const a = list.find((x) => x.account_status === 1) ?? list[0]
+    const a = (await fetchAdAccounts(userToken)).find((x) => x.id === id)
     return a ? { accountId: a.id, accountName: a.name ?? a.id, detail: a.currency ?? null, extra: { currency: a.currency ?? "" }, token: userToken } : null
   }
   if (kind === "whatsapp") {
-    type Biz = { data?: { id: string; name?: string; owned_whatsapp_business_accounts?: { data?: { id: string; name?: string; phone_numbers?: { data?: { id: string; display_phone_number: string; verified_name?: string }[] } }[] } }[] }
-    const r = await graph<Biz>("/me/businesses", { access_token: userToken, fields: "id,name,owned_whatsapp_business_accounts{id,name,phone_numbers{id,display_phone_number,verified_name}}" })
-    for (const b of r.data ?? []) {
-      for (const w of b.owned_whatsapp_business_accounts?.data ?? []) {
-        const p = w.phone_numbers?.data?.[0]
-        if (p) return { accountId: p.id, accountName: p.display_phone_number, detail: p.verified_name ?? w.name ?? null, extra: { wabaId: w.id, businessId: b.id }, token: userToken }
-      }
+    for (const { waba, businessId } of await fetchWabas(userToken)) {
+      const p = waba.phone_numbers?.data?.find((x) => x.id === id)
+      if (p) return { accountId: p.id, accountName: p.display_phone_number, detail: p.verified_name ?? waba.name ?? null, extra: { wabaId: waba.id, businessId }, token: userToken }
     }
     return null
   }
-  const pages = await fetchPages(userToken)
-  if (kind === "facebook") {
-    const p = pages[0]
-    return p ? { accountId: p.id, accountName: p.name, detail: null, extra: { pageId: p.id }, token: p.access_token } : null
-  }
-  const p = pages.find((x) => x.instagram_business_account)
-  return p?.instagram_business_account
-    ? { accountId: p.instagram_business_account.id, accountName: `@${p.instagram_business_account.username ?? p.name}`, detail: p.name, extra: { pageId: p.id }, token: p.access_token }
-    : null
-}
-
-export type PageChoice = { pageId: string; pageName: string; instagram: { id: string; username: string | null } | null }
-
-/** Pages (ou comptes Instagram) accessibles par ce compte Facebook, pour laisser l'utilisateur choisir quand il en gère plusieurs (cas d'une agence). */
-export async function listPageChoices(kind: "facebook" | "instagram", userToken: string): Promise<PageChoice[]> {
-  const pages = await fetchPages(userToken)
-  const relevant = kind === "instagram" ? pages.filter((p) => p.instagram_business_account) : pages
-  return relevant.map((p) => ({ pageId: p.id, pageName: p.name, instagram: p.instagram_business_account ? { id: p.instagram_business_account.id, username: p.instagram_business_account.username ?? null } : null }))
-}
-
-/** Relie la Page (ou son compte Instagram) explicitement choisie par l'utilisateur sur l'écran de sélection. */
-export async function discoverChosenPage(kind: "facebook" | "instagram", userToken: string, pageId: string): Promise<Found | null> {
-  const pages = await fetchPages(userToken)
-  const p = pages.find((x) => x.id === pageId)
+  const p = (await fetchPages(userToken)).find((x) => x.id === id)
   if (!p) return null
   if (kind === "facebook") return { accountId: p.id, accountName: p.name, detail: null, extra: { pageId: p.id }, token: p.access_token }
   if (!p.instagram_business_account) return null
   return { accountId: p.instagram_business_account.id, accountName: `@${p.instagram_business_account.username ?? p.name}`, detail: p.name, extra: { pageId: p.id }, token: p.access_token }
 }
 
-/** État du choix de Page : signé et chiffré (il transporte le jeton utilisateur Facebook, de courte durée). */
+/** État du choix (Page, numéro ou compte publicitaire) : signé et chiffré (il transporte le jeton utilisateur Facebook, de courte durée). */
 export function signPageChoice(orgId: string, userId: string, kind: MetaKind, userToken: string) {
   const body = `${orgId}.${userId}.${kind}.${Date.now() + STATE_TTL_MS}.${encryptSecret(userToken)}`
   return `${body}.${hmacHex(secret(), `meta-choice:${body}`)}`
