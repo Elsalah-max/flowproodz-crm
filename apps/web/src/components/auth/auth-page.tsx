@@ -17,18 +17,64 @@ import { verifyLoginCode } from "@/server/security"
 
 export type SignupStatus = { open: boolean; invite: boolean; firstUser: boolean; google: boolean }
 
-/** Panneau de marque à gauche (masqué sur mobile) : logo, promesse, 3 points clés, animation discrète. */
+/** Logo (petit) + nom de marque. `dark` = logo foncé, pour un fond clair. */
+function Wordmark({ className, dark }: { className?: string; dark?: boolean }) {
+  return (
+    <div className={`flex items-center gap-2 font-semibold tracking-tight ${className ?? ""}`}>
+      <img src={dark ? "/brand/logo-dark.png" : "/brand/logo-white.png"} alt="" className="h-5 w-auto" />
+      Flowproodz
+    </div>
+  )
+}
+
+/** Mini aperçu produit : colonnes de pipeline avec quelques cartes de deals, pour donner une vraie impression de CRM. */
+function PipelinePreview() {
+  const t = useT()
+  const columns = [
+    { label: t("stage.Qualification"), deals: [{ name: "Atelier Nour", amount: "3 200" }] },
+    { label: t("stage.Proposition"), deals: [{ name: "Société Kefi", amount: "7 800" }, { name: "Groupe Lassoued", amount: "2 100" }] },
+    { label: t("stage.Gagnée"), deals: [{ name: "Studio Amira", amount: "5 400" }] },
+  ]
+  return (
+    <div className="relative z-10 rounded-xl border border-white/10 bg-white/[0.04] p-4 shadow-2xl backdrop-blur-sm">
+      <div className="mb-3 flex items-center justify-between text-xs text-white/50">
+        <span>{t("nav.pipeline")}</span>
+        <span className="font-medium text-white/70">18 500 TND</span>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {columns.map((col) => (
+          <div key={col.label} className="grid gap-2">
+            <p className="truncate text-[10px] font-medium text-white/40 uppercase">{col.label}</p>
+            {col.deals.map((d) => (
+              <div key={d.name} className="rounded-lg border border-white/10 bg-white/[0.06] p-2">
+                <p className="truncate text-[11px] text-white/80">{d.name}</p>
+                <p className="text-[11px] font-medium text-[#FC5F00]">{d.amount} TND</p>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Panneau de marque à gauche (masqué sur mobile) : wordmark, promesse, aperçu produit, 3 points clés. */
 function HeroPanel() {
   const t = useT()
   const points = [t("login.heroPoint1"), t("login.heroPoint2"), t("login.heroPoint3")]
   return (
     <div className="relative hidden w-[45%] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#17212B] via-[#1c2733] to-[#0d1116] p-10 text-white md:flex">
-      <div aria-hidden className="pointer-events-none absolute -top-24 -left-24 size-72 animate-pulse rounded-full bg-[#FC5F00]/20 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute -right-20 bottom-10 size-96 rounded-full bg-[#FC5F00]/10 blur-3xl" />
-      <img src="/brand/logo-white.png" alt="Flowproodz" className="relative z-10 h-8 w-auto" />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.07]"
+        style={{ backgroundImage: "radial-gradient(white 1px, transparent 1px)", backgroundSize: "24px 24px" }}
+      />
+      <div aria-hidden className="pointer-events-none absolute -right-24 -bottom-24 size-96 rounded-full bg-[#FC5F00]/10 blur-3xl" />
+      <Wordmark className="relative z-10 text-xl" />
       <div className="relative z-10 grid max-w-md gap-6">
-        <h2 className="text-3xl leading-tight font-semibold">{t("login.heroTitle")}</h2>
-        <p className="text-white/70">{t("login.heroSub")}</p>
+        <h2 className="text-4xl leading-[1.1] font-bold">{t("login.heroTitle")}</h2>
+        <p className="text-base text-white/70">{t("login.heroSub")}</p>
+        <PipelinePreview />
         <ul className="grid gap-3 text-sm text-white/80">
           {points.map((p) => (
             <li key={p} className="flex items-start gap-2">
@@ -135,7 +181,7 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
       <AuthShell>
         <form onSubmit={submitCode} className="grid w-full max-w-sm gap-4 rounded-xl border bg-card p-6 shadow-sm" data-testid="twofa-step">
           <div>
-            <img src="/brand/logo-dark.png" alt="Flowproodz" className="mb-4 h-9 w-auto md:hidden" />
+            <Wordmark dark className="mb-4 text-lg md:hidden" />
             <h1 className="text-xl font-semibold tracking-tight">{t("twofa.loginTitle")}</h1>
             <p className="text-sm text-muted-foreground">{useBackup ? t("twofa.loginBackupHint") : t("twofa.loginHint")}</p>
           </div>
@@ -182,7 +228,7 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
     <AuthShell>
       <form onSubmit={submit} className="grid w-full max-w-sm gap-4 rounded-xl border bg-card p-6 shadow-sm">
         <div>
-          <img src="/brand/logo-dark.png" alt="Flowproodz" className="mb-4 h-9 w-auto md:hidden" />
+          <Wordmark dark className="mb-4 text-lg md:hidden" />
           <h1 className="text-xl font-semibold tracking-tight">
             {mode === "register" ? t("login.titleRegister") : t("login.titleLogin")}
           </h1>
