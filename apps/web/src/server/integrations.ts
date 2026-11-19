@@ -6,7 +6,7 @@ import { apiRequestLog, contact, integrationKonnect, integrationMeta, integratio
 import { googleEnabled } from "./auth"
 import { encryptSecret, randomToken, sha256 } from "./crypto"
 import { revokeGmail } from "./gmail-oauth"
-import { metaEnabled, removeConnection } from "./meta-oauth"
+import { discoverChosenPage, listPageChoices, metaEnabled, removeConnection, saveConnection, verifyPageChoice } from "./meta-oauth"
 import { publicBaseUrl, sendOrgMail } from "./mailer"
 import { syncMetaLeads } from "./meta-leads"
 import { authed, notDemo, ownerNotDemo } from "./session"
@@ -341,6 +341,35 @@ export const disableLeadForm = createServerFn({ method: "POST" })
   })
 
 // ---------- Meta (Facebook, Instagram, WhatsApp) ----------
+const choiceInput = z.object({ choice: z.string().min(1).max(4000) })
+
+/** Écran de choix de Page : relit l'état signé reçu du retour Facebook et liste les Pages de ce compte. */
+export const getMetaPageChoices = createServerFn({ method: "POST" })
+  .middleware([ownerNotDemo])
+  .validator(choiceInput)
+  .handler(async ({ data, context }) => {
+    const state = verifyPageChoice(data.choice)
+    if (!state || state.orgId !== context.session.organizationId || state.userId !== context.session.userId || (state.kind !== "facebook" && state.kind !== "instagram"))
+      throw new Error("Ce lien a expiré. Recommencez la connexion.")
+    const pages = await listPageChoices(state.kind, state.userToken)
+    return { kind: state.kind, pages }
+  })
+
+/** Relie la Page choisie par l'utilisateur sur l'écran de sélection. */
+export const confirmMetaPage = createServerFn({ method: "POST" })
+  .middleware([ownerNotDemo])
+  .validator(choiceInput.extend({ pageId: z.string().min(1).max(100) }))
+  .handler(async ({ data, context }) => {
+    const state = verifyPageChoice(data.choice)
+    if (!state || state.orgId !== context.session.organizationId || state.userId !== context.session.userId || (state.kind !== "facebook" && state.kind !== "instagram"))
+      throw new Error("Ce lien a expiré. Recommencez la connexion.")
+    const found = await discoverChosenPage(state.kind, state.userToken, data.pageId)
+    if (!found) throw new Error("Cette Page est introuvable. Recommencez la connexion.")
+    await saveConnection(context.session.organizationId, state.kind, found)
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.meta_connected", `${state.kind} connecté (${found.accountName})`)
+    return { ok: true, kind: state.kind, name: found.accountName }
+  })
+
 export const disconnectMeta = createServerFn({ method: "POST" })
   .middleware([ownerNotDemo])
   .validator(z.object({ kind: z.enum(META_KINDS) }))

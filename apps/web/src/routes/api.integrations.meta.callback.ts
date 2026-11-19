@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-const go = (status: string, kind: string) => new Response(null, { status: 302, headers: { Location: `/integrations?meta=${status}&kind=${kind}` } })
+const go = (status: string, kind: string, extra?: Record<string, string>) =>
+  new Response(null, { status: 302, headers: { Location: `/integrations?${new URLSearchParams({ meta: status, kind, ...extra }).toString()}` } })
 
 export const Route = createFileRoute("/api/integrations/meta/callback")({
   server: {
@@ -18,6 +19,12 @@ export const Route = createFileRoute("/api/integrations/meta/callback")({
         if (!session || session.user.id !== state.userId) return go("error", state.kind)
         try {
           const token = await meta.exchangeCode(url.origin, code)
+          // Facebook / Instagram : si le compte gère plusieurs Pages (cas d'une agence), on laisse choisir laquelle relier au lieu de prendre la première.
+          if (state.kind === "facebook" || state.kind === "instagram") {
+            const choices = await meta.listPageChoices(state.kind, token)
+            if (choices.length === 0) return go("noaccount", state.kind)
+            if (choices.length > 1) return go("choose", state.kind, { choice: meta.signPageChoice(state.orgId, state.userId, state.kind, token) })
+          }
           const found = await meta.discover(state.kind, token)
           if (!found) return go("noaccount", state.kind)
           await meta.saveConnection(state.orgId, state.kind, found)
