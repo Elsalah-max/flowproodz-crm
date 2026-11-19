@@ -10,7 +10,7 @@ import { REPLY_MODES } from "@/lib/agent-config"
 import type { ReplyMode } from "@/lib/agent-config"
 import { saveAgentSettings } from "@/server/agent-chat"
 
-type Settings = { inboxEnabled: boolean; replyMode: string; offHoursOnly: boolean; officeStart: string; officeEnd: string; officeDays: number[]; maxAutoReplies: number }
+type Settings = { inboxEnabled: boolean; replyMode: string; offHoursOnly: boolean; officeStart: string; officeEnd: string; officeDays: number[]; maxAutoReplies: number; agentName: string | null }
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const
 
@@ -18,7 +18,7 @@ const DAYS = [1, 2, 3, 4, 5, 6, 7] as const
 export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Settings; usage: { used: number; quota: number }; canEdit: boolean }) {
   const { t } = useI18n()
   const router = useRouter()
-  const [f, setF] = useState(settings)
+  const [f, setF] = useState({ ...settings, agentName: settings.agentName ?? "" })
   const [busy, setBusy] = useState(false)
   const pct = usage.quota ? Math.min(100, Math.round((usage.used / usage.quota) * 100)) : 0
   const save = async () => {
@@ -54,6 +54,11 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
               <span className="block text-xs text-muted-foreground">{t("agentSet.enabledHint")}</span>
             </span>
           </label>
+
+          <Field label={t("agentSet.name")} htmlFor="as-name">
+            <Input id="as-name" maxLength={40} placeholder={t("agentSet.namePlaceholder")} value={f.agentName} onChange={(e) => setF({ ...f, agentName: e.target.value })} />
+            <p className="text-xs text-muted-foreground">{t("agentSet.nameHint")}</p>
+          </Field>
 
           <fieldset className="grid gap-2" disabled={!f.inboxEnabled}>
             <legend className="mb-1 text-sm font-medium">{t("agentSet.mode")}</legend>

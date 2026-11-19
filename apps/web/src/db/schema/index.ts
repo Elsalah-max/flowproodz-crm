@@ -735,6 +735,8 @@ export const agentSettings = pgTable("agent_settings", {
   officeEnd: text("office_end").notNull().default("18:00"),
   officeDays: jsonb("office_days").$type<number[]>().notNull().default([1, 2, 3, 4, 5, 6]),
   maxAutoReplies: integer("max_auto_replies").notNull().default(3),
+  /** Prénom donné à l'Agent : il se présente ainsi au premier message du client (sinon reste anonyme, « l'équipe »). */
+  agentName: text("agent_name"),
   updatedAt: updatedAt(),
 })
 
