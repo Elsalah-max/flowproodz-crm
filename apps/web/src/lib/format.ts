@@ -62,6 +62,21 @@ export const fullName = (c: { firstName: string; lastName: string }) => `${c.fir
 
 /** Message lisible d'une erreur, dans la langue de l'interface. */
 export function errorMessage(e: unknown) {
-  const message = e instanceof Error && e.message ? e.message : "Une erreur est survenue. Réessayez."
+  let message = e instanceof Error && e.message ? e.message : "Une erreur est survenue. Réessayez."
+  // Une erreur de validation (zod) peut remonter comme un tableau JSON brut ([{ message, path, ... }]) : on n'en garde que les messages.
+  if (message.trimStart().startsWith("[")) {
+    try {
+      const issues = JSON.parse(message) as unknown
+      if (Array.isArray(issues) && issues.length && issues.every((i) => typeof (i as { message?: unknown })?.message === "string")) {
+        message = [...new Set(issues.map((i) => (i as { message: string }).message))].join(" ")
+      }
+    } catch {
+      /* pas un tableau JSON : message inchangé */
+    }
+  }
+  // Une page d'erreur brute (ex. 504 du serveur web) peut remonter telle quelle depuis le réseau : jamais affichée telle quelle.
+  if (/<html|<!doctype/i.test(message) || message.length > 500) {
+    message = locale.startsWith("en") ? "The server took too long to respond. Please try again." : "Le serveur a mis trop de temps à répondre. Réessayez."
+  }
   return translateError(message, locale.startsWith("en") ? "en" : "fr")
 }
