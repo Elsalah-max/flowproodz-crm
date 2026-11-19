@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, agentAction, agentSettings, contact, conversation, member, message, organization, user } from "@/db/schema"
 import { MODEL_FAST, isOfficeHours, isTrivialMessage } from "@/lib/agent-config"
-import { AgentUnavailable, agentQuota, businessContext, callClaude, textOf } from "./agent-llm"
+import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
 import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
 import { newId } from "./util"
@@ -57,7 +57,7 @@ export async function draftReply(orgId: string, convId: string, kind = "inbox"):
     .map((m) => `[${m.at.toISOString().slice(0, 16).replace("T", " ")}] ${m.fromCustomer ? "CLIENT" : m.byAgent ? "AGENT" : "ÉQUIPE"} : ${m.content.slice(0, 2000)}`)
     .join("\n")
   const biz = await businessContext(orgId, org?.name ?? "")
-  const res = await callClaude({
+  const res = await callModel({
     orgId,
     kind,
     model: MODEL_FAST,
@@ -74,10 +74,10 @@ export async function draftReply(orgId: string, convId: string, kind = "inbox"):
   })
   let d: Draft
   try {
-    const parsed = JSON.parse(textOf(res)) as Partial<Draft>
+    const parsed = JSON.parse(res.text) as Partial<Draft>
     d = { reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim() }
   } catch {
-    d = { reply: textOf(res), handoff: false, reason: "" }
+    d = { reply: res.text, handoff: false, reason: "" }
   }
   if (!d.handoff && !d.reply) d = { reply: "", handoff: true, reason: "Réponse impossible à préparer" }
   return { ...d, channel: conv.channel, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName }
@@ -98,7 +98,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string) {
     }
     const st = await settingsOf(orgId)
     if (!st.inboxEnabled || st.replyMode === "manual") return { skipped: "off" }
-    if (!process.env.ANTHROPIC_API_KEY) return { skipped: "nokey" }
+    if (!process.env.OPENAI_API_KEY) return { skipped: "nokey" }
     const [conv] = await db.select({ paused: conversation.agentPaused, streak: conversation.agentStreak, channel: conversation.channel, subject: conversation.subject }).from(conversation).where(eq(conversation.id, convId)).limit(1)
     if (!conv || conv.paused) return { skipped: "paused" }
     const [last] = await db.select({ content: message.content, fromCustomer: message.fromCustomer }).from(message).where(eq(message.conversationId, convId)).orderBy(desc(message.createdAt)).limit(1)

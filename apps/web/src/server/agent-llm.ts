@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk"
+import OpenAI from "openai"
 import { and, asc, count, eq, gte } from "drizzle-orm"
 import { db } from "@/db"
 import { agentDocument, agentProfile, agentUsage, organization } from "@/db/schema"
@@ -7,16 +7,16 @@ import type { Sector } from "@/lib/agent-profile"
 import { costUsd } from "@/lib/agent-config"
 import { newId } from "./util"
 
-// Appels à Claude pour l'Agent : clé, limite mensuelle par espace, journal de consommation, contexte de l'entreprise.
+// Appels à OpenAI pour l'Agent : clé, limite mensuelle par espace, journal de consommation, contexte de l'entreprise.
 
 export class AgentUnavailable extends Error {}
 
-let client: Anthropic | null = null
-function anthropic() {
-  const key = process.env.ANTHROPIC_API_KEY
-  if (!key) throw new AgentUnavailable("L'Agent n'est pas encore activé : la clé Anthropic n'est pas configurée.")
-  // ANTHROPIC_BASE_URL (facultatif) est lu par le SDK ; utilisé pour les tests.
-  client ??= new Anthropic({ apiKey: key, maxRetries: 2, timeout: 60_000 })
+let client: OpenAI | null = null
+function openai() {
+  const key = process.env.OPENAI_API_KEY
+  if (!key) throw new AgentUnavailable("L'Agent n'est pas encore activé : la clé OpenAI n'est pas configurée.")
+  // OPENAI_BASE_URL (facultatif) est lu par le SDK ; utilisé pour les tests.
+  client ??= new OpenAI({ apiKey: key, maxRetries: 2, timeout: 60_000 })
   return client
 }
 
@@ -35,44 +35,64 @@ export async function agentQuota(orgId: string) {
   return { used: n, quota: org?.quota ?? 0 }
 }
 
+/** Message échangé avec le modèle, dans un format indépendant du fournisseur. */
+export type ChatMessage = { role: "user" | "assistant" | "tool"; content: string | null; toolCalls?: ToolCall[]; toolCallId?: string }
+export type ToolCall = { id: string; name: string; input: Record<string, unknown> }
+export type ToolDef = { name: string; description: string; inputSchema: Record<string, unknown> }
+
 export type CallInput = {
   orgId: string
   kind: string
   model: string
   system: string
-  messages: Anthropic.MessageParam[]
-  tools?: Anthropic.Tool[]
+  messages: ChatMessage[]
+  tools?: ToolDef[]
   maxTokens?: number
   format?: { [key: string]: unknown }
   effort?: "low" | "medium" | "high"
 }
 
-/** Un appel à Claude : vérifie la limite du mois, met en cache le début stable du prompt, enregistre la consommation. */
-export async function callClaude(input: CallInput): Promise<Anthropic.Message> {
+export type CallResult = { text: string; toolCalls: ToolCall[]; stopReason: "tool_calls" | "stop" | "length" }
+
+function toOpenAIMessage(m: ChatMessage): OpenAI.Chat.Completions.ChatCompletionMessageParam {
+  if (m.role === "tool") return { role: "tool", tool_call_id: m.toolCallId!, content: m.content ?? "" }
+  if (m.role === "assistant" && m.toolCalls?.length)
+    return { role: "assistant", content: m.content, tool_calls: m.toolCalls.map((t) => ({ id: t.id, type: "function", function: { name: t.name, arguments: JSON.stringify(t.input) } })) }
+  return { role: m.role, content: m.content ?? "" }
+}
+
+const safeParse = (s: string): Record<string, unknown> => {
+  try {
+    return JSON.parse(s) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+/** Un appel au modèle : vérifie la limite du mois, enregistre la consommation. */
+export async function callModel(input: CallInput): Promise<CallResult> {
   const { used, quota } = await agentQuota(input.orgId)
   if (used >= quota) throw new AgentUnavailable("Limite mensuelle de l'Agent atteinte pour cet espace. Elle se renouvelle le 1er du mois.")
-  let res: Anthropic.Message
+  let res: OpenAI.Chat.Completions.ChatCompletion
   try {
-    res = await anthropic().messages.create({
+    res = await openai().chat.completions.create({
       model: input.model,
-      max_tokens: input.maxTokens ?? 2048,
-      // Le contexte de l'entreprise (identique d'un appel à l'autre) est relu depuis le cache : bien moins cher.
-      cache_control: { type: "ephemeral" },
-      system: input.system,
-      messages: input.messages,
-      ...(input.tools?.length ? { tools: input.tools } : {}),
-      ...(input.format || input.effort
-        ? { output_config: { ...(input.format ? { format: { type: "json_schema" as const, schema: input.format } } : {}), ...(input.effort ? { effort: input.effort } : {}) } }
-        : {}),
+      max_completion_tokens: input.maxTokens ?? 2048,
+      messages: [{ role: "system", content: input.system }, ...input.messages.map(toOpenAIMessage)],
+      ...(input.tools?.length ? { tools: input.tools.map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } })) } : {}),
+      ...(input.format ? { response_format: { type: "json_schema" as const, json_schema: { name: "response", schema: input.format, strict: true } } } : {}),
+      ...(input.effort ? { reasoning_effort: input.effort } : {}),
     })
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new AgentUnavailable("Clé Anthropic refusée : vérifiez la clé de l'Agent.")
-    if (e instanceof Anthropic.RateLimitError) throw new AgentUnavailable("L'Agent est très sollicité en ce moment : réessayez dans une minute.")
-    if (e instanceof Anthropic.APIError) throw new AgentUnavailable(`L'Agent n'a pas pu répondre (erreur ${e.status ?? "réseau"}). Réessayez.`)
+    if (e instanceof OpenAI.AuthenticationError) throw new AgentUnavailable("Clé OpenAI refusée : vérifiez la clé de l'Agent.")
+    if (e instanceof OpenAI.RateLimitError) throw new AgentUnavailable("L'Agent est très sollicité en ce moment : réessayez dans une minute.")
+    if (e instanceof OpenAI.APIError) throw new AgentUnavailable(`L'Agent n'a pas pu répondre (erreur ${e.status ?? "réseau"}). Réessayez.`)
     throw e
   }
+  const choice = res.choices[0]
+  const msg = choice?.message
   const u = res.usage
-  const usage = { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 }
+  const usage = { input: u?.prompt_tokens ?? 0, output: u?.completion_tokens ?? 0, cacheRead: u?.prompt_tokens_details?.cached_tokens ?? 0, cacheWrite: 0 }
   await db.insert(agentUsage).values({
     id: newId(),
     organizationId: input.orgId,
@@ -84,18 +104,18 @@ export async function callClaude(input: CallInput): Promise<Anthropic.Message> {
     cacheWriteTokens: usage.cacheWrite,
     costUsd: costUsd(input.model, usage).toFixed(6),
   })
-  if (res.stop_reason === "refusal") throw new AgentUnavailable("L'Agent a refusé de traiter cette demande.")
-  return res
+  if (msg?.refusal) throw new AgentUnavailable("L'Agent a refusé de traiter cette demande.")
+  const toolCalls: ToolCall[] = (msg?.tool_calls ?? [])
+    .filter((t): t is OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall => t.type === "function")
+    .map((t) => ({ id: t.id, name: t.function.name, input: safeParse(t.function.arguments) }))
+  return {
+    text: (msg?.content ?? "").trim(),
+    toolCalls,
+    stopReason: choice?.finish_reason === "tool_calls" ? "tool_calls" : choice?.finish_reason === "length" ? "length" : "stop",
+  }
 }
 
-export const textOf = (m: Anthropic.Message) =>
-  m.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("\n")
-    .trim()
-
-/** Ce que l'Agent sait de l'entreprise (fiche validée, offres, FAQ, documents texte). Stable : mis en cache. */
+/** Ce que l'Agent sait de l'entreprise (fiche validée, offres, FAQ, documents texte). Stable : placé en tête du prompt (mis en cache automatiquement côté fournisseur). */
 export async function businessContext(orgId: string, orgName: string) {
   const [p] = await db.select().from(agentProfile).where(eq(agentProfile.organizationId, orgId)).limit(1)
   const docs = await db

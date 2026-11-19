@@ -1,14 +1,13 @@
 // Agent : modèles, tarifs, modes d'autonomie, heures de bureau. Aucun code serveur ici (utilisé aussi par l'interface).
 
 /** Modèle rapide et peu coûteux pour l'essentiel ; modèle plus puissant pour le travail difficile (devis, analyses). */
-export const MODEL_FAST = "claude-haiku-5-5"
-export const MODEL_SMART = "claude-sonnet-5-5"
+export const MODEL_FAST = "gpt-5-mini"
+export const MODEL_SMART = "gpt-5"
 
-/** Tarifs Anthropic en dollars par million de jetons (documentation officielle, novembre 2026). */
+/** Tarifs OpenAI en dollars par million de jetons (estimation à vérifier sur platform.openai.com/docs/pricing). OpenAI ne facture pas l'écriture du cache : cacheWrite reste à 0. */
 const PRICES: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
-  // Haiku 5.5 : 0,10 $ / 0,50 $ (prompt ≤ 100K jetons) ; cache estimé à 0,1× (lecture) et 1,25× (écriture) du prix d'entrée.
-  [MODEL_FAST]: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
-  [MODEL_SMART]: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
+  [MODEL_FAST]: { input: 0.25, output: 2, cacheRead: 0.025, cacheWrite: 0 },
+  [MODEL_SMART]: { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 0 },
 }
 
 export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number }

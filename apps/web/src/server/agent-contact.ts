@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { MODEL_FAST } from "@/lib/agent-config"
-import { AgentUnavailable, businessContext, callClaude, textOf } from "./agent-llm"
+import { AgentUnavailable, businessContext, callModel } from "./agent-llm"
 import { runChatTool } from "./agent-tools"
 import { authed } from "./session"
 
@@ -20,7 +20,7 @@ export const summarizeContact = createServerFn({ method: "POST" })
     const biz = await businessContext(s.organizationId, s.organizationName)
     const fr = data.lang === "fr"
     try {
-      const res = await callClaude({
+      const res = await callModel({
         orgId: s.organizationId,
         kind: "summary",
         model: MODEL_FAST,
@@ -34,7 +34,7 @@ export const summarizeContact = createServerFn({ method: "POST" })
           },
         ],
       })
-      return { summary: textOf(res) }
+      return { summary: res.text }
     } catch (e) {
       if (e instanceof AgentUnavailable) throw new Error(e.message)
       throw e
