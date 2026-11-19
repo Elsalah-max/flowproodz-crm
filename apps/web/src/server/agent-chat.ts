@@ -227,7 +227,7 @@ export const saveAgentSettings = createServerFn({ method: "POST" })
       officeStart: hhmm,
       officeEnd: hhmm,
       officeDays: z.array(z.number().int().min(1).max(7)).max(7),
-      maxAutoReplies: z.number().int().min(1, "Au moins 1").max(10, "10 au plus"),
+      maxAutoReplies: z.number().int().min(1, "Au moins 1").max(30, "30 au plus"),
       agentName: z.string().trim().max(40, "40 caractères au plus").optional(),
     }),
   )
