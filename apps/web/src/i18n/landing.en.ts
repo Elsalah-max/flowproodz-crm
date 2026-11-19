@@ -155,4 +155,5 @@ export const landingEn: Record<keyof typeof landingFr, string> = {
   "lp.footer.product": "Product",
   "lp.footer.account": "Account",
   "lp.footer.rights": "© {year} Flowproodz. All rights reserved.",
+  "lp.footer.operator": "Flowproodz is a CRM solution developed and operated by PROODZ, a digital transformation agency.",
 }

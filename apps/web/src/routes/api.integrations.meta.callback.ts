@@ -19,13 +19,11 @@ export const Route = createFileRoute("/api/integrations/meta/callback")({
         if (!session || session.user.id !== state.userId) return go("error", state.kind)
         try {
           const token = await meta.exchangeCode(url.origin, code)
-          // Facebook / Instagram : si le compte gère plusieurs Pages (cas d'une agence), on laisse choisir laquelle relier au lieu de prendre la première.
-          if (state.kind === "facebook" || state.kind === "instagram") {
-            const choices = await meta.listPageChoices(state.kind, token)
-            if (choices.length === 0) return go("noaccount", state.kind)
-            if (choices.length > 1) return go("choose", state.kind, { choice: meta.signPageChoice(state.orgId, state.userId, state.kind, token) })
-          }
-          const found = await meta.discover(state.kind, token)
+          // Si le compte gère plusieurs Pages / numéros / comptes publicitaires (cas d'une agence), on laisse choisir lequel relier au lieu de prendre le premier.
+          const choices = await meta.listChoices(state.kind, token)
+          if (choices.length === 0) return go("noaccount", state.kind)
+          if (choices.length > 1) return go("choose", state.kind, { choice: meta.signPageChoice(state.orgId, state.userId, state.kind, token) })
+          const found = await meta.discoverChosen(state.kind, token, choices[0]!.id)
           if (!found) return go("noaccount", state.kind)
           await meta.saveConnection(state.orgId, state.kind, found)
           return go("connected", state.kind)

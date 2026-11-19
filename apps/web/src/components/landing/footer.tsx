@@ -33,7 +33,8 @@ export function Footer() {
         </nav>
       </div>
       <div className="border-t border-white/10 py-5 text-center text-xs text-[#D5DBE0]/70">
-        {t("lp.footer.rights", { year: new Date().getFullYear() })}
+        <p>{t("lp.footer.operator")}</p>
+        <p>{t("lp.footer.rights", { year: new Date().getFullYear() })}</p>
       </div>
     </footer>
   )

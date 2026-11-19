@@ -14,7 +14,7 @@ import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
 import { errorMessage } from "@/lib/format"
 import {
-  confirmMetaPage,
+  confirmMetaChoice,
   connectAgent,
   createApiKey,
   createWebhook,
@@ -25,7 +25,7 @@ import {
   disableLeadForm,
   enableCalendar,
   enableLeadForm,
-  getMetaPageChoices,
+  getMetaChoices,
   importContactsCsv,
   importMetaLeads,
   removeEmailSettings,
@@ -246,11 +246,11 @@ export function Integrations({
   const { session } = useRouteContext({ from: "/_app" })
   const [q, setQ] = useState("")
   const [open, setOpen] = useState<CatalogItem | null>(null)
-  const [choosing, setChoosing] = useState<Awaited<ReturnType<typeof getMetaPageChoices>> & { choice: string }>()
+  const [choosing, setChoosing] = useState<Awaited<ReturnType<typeof getMetaChoices>> & { choice: string }>()
 
   // Retour de la page de connexion Google : message, puis on ouvre Gmail pour montrer le résultat.
   // Retour de la page de connexion de Meta : message, puis on ouvre la fenêtre de la plateforme concernée.
-  // Si le compte gère plusieurs Pages, Meta ne choisit rien : on affiche la liste pour que l'utilisateur choisisse la bonne.
+  // Si le compte gère plusieurs Pages / numéros / comptes publicitaires, Meta ne choisit rien : on affiche la liste pour que l'utilisateur choisisse le bon.
   const metaHandled = useRef<string | null>(null)
   useEffect(() => {
     const key = metaStatus ? `${metaStatus}:${metaKind}` : null
@@ -260,7 +260,7 @@ export function Integrations({
     const name = META_LABEL[kind]
     if (metaStatus === "choose" && metaChoice) {
       const choice = metaChoice
-      getMetaPageChoices({ data: { choice } })
+      getMetaChoices({ data: { choice } })
         .then((r) => setChoosing({ ...r, choice }))
         .catch(() => toast.error(t("int.meta.choose.error")))
     } else {
@@ -356,8 +356,8 @@ export function Integrations({
   )
 }
 
-/** Écran affiché quand le compte Facebook qui vient de se connecter gère plusieurs Pages (cas d'une agence) : il faut choisir laquelle relier à cet espace. */
-function MetaChooseDialog({ choosing, onClose }: { choosing?: Awaited<ReturnType<typeof getMetaPageChoices>> & { choice: string }; onClose: () => void }) {
+/** Écran affiché quand le compte qui vient de se connecter gère plusieurs Pages / numéros / comptes publicitaires (cas d'une agence) : il faut choisir lequel relier à cet espace. */
+function MetaChooseDialog({ choosing, onClose }: { choosing?: Awaited<ReturnType<typeof getMetaChoices>> & { choice: string }; onClose: () => void }) {
   const { t } = useI18n()
   const { run, busy } = useAction()
   const name = choosing ? META_LABEL[choosing.kind] : ""
@@ -366,26 +366,26 @@ function MetaChooseDialog({ choosing, onClose }: { choosing?: Awaited<ReturnType
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("int.meta.choose.title")}</DialogTitle>
-          <DialogDescription>{t("int.meta.choose.desc")}</DialogDescription>
+          <DialogDescription>{choosing ? t(`int.meta.choose.desc.${choosing.kind}`) : ""}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2">
-          {choosing?.pages.map((p) => (
+          {choosing?.options.map((o) => (
             <Button
-              key={p.pageId}
+              key={o.id}
               type="button"
               variant="outline"
               className="h-auto justify-between gap-3 py-2.5 text-left"
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  await confirmMetaPage({ data: { choice: choosing.choice, pageId: p.pageId } })
+                  await confirmMetaChoice({ data: { choice: choosing.choice, id: o.id } })
                   onClose()
                 }, t("int.meta.connected", { name }))
               }
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{p.pageName}</span>
-                {p.instagram && <span className="block truncate text-xs text-muted-foreground">@{p.instagram.username ?? p.pageName}</span>}
+                <span className="block truncate font-medium">{o.label}</span>
+                {o.sublabel && <span className="block truncate text-xs text-muted-foreground">{o.sublabel}</span>}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">{t("int.meta.choose.pick")}</span>
             </Button>
@@ -595,9 +595,12 @@ function EmailCard({ data }: { data: Data }) {
       status={<Pill tone={e ? "green" : "neutral"}>{e ? t("int.connected") : t("int.notConnected")}</Pill>}
     >
       <form onSubmit={submit} className="grid gap-4">
-        <div>
+        <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" disabled={dis} onClick={() => setF((x) => ({ ...x, host: "smtp.gmail.com", port: "587", secure: false }))}>
             {t("int.email.gmailPreset")}
+          </Button>
+          <Button type="button" variant="outline" size="sm" disabled={dis} onClick={() => setF((x) => ({ ...x, host: "smtp.office365.com", port: "587", secure: false }))}>
+            {t("int.email.outlookPreset")}
           </Button>
         </div>
         <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
