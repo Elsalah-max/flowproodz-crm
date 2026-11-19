@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { DemoButton } from "@/components/demo-button"
-import type { FormEvent } from "react"
+import type { FormEvent, ReactNode } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
+import { CheckIcon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Analytics } from "@/components/analytics"
@@ -15,6 +16,46 @@ import { register, signIn } from "@/server/session"
 import { verifyLoginCode } from "@/server/security"
 
 export type SignupStatus = { open: boolean; invite: boolean; firstUser: boolean; google: boolean }
+
+/** Panneau de marque à gauche (masqué sur mobile) : logo, promesse, 3 points clés, animation discrète. */
+function HeroPanel() {
+  const t = useT()
+  const points = [t("login.heroPoint1"), t("login.heroPoint2"), t("login.heroPoint3")]
+  return (
+    <div className="relative hidden w-[45%] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#17212B] via-[#1c2733] to-[#0d1116] p-10 text-white md:flex">
+      <div aria-hidden className="pointer-events-none absolute -top-24 -left-24 size-72 animate-pulse rounded-full bg-[#FC5F00]/20 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -right-20 bottom-10 size-96 rounded-full bg-[#FC5F00]/10 blur-3xl" />
+      <img src="/brand/logo-white.png" alt="Flowproodz" className="relative z-10 h-8 w-auto" />
+      <div className="relative z-10 grid max-w-md gap-6">
+        <h2 className="text-3xl leading-tight font-semibold">{t("login.heroTitle")}</h2>
+        <p className="text-white/70">{t("login.heroSub")}</p>
+        <ul className="grid gap-3 text-sm text-white/80">
+          {points.map((p) => (
+            <li key={p} className="flex items-start gap-2">
+              <CheckIcon className="mt-0.5 size-4 shrink-0 text-[#FC5F00]" />
+              {p}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="relative z-10 text-xs text-white/40">© {new Date().getFullYear()} Flowproodz</p>
+    </div>
+  )
+}
+
+/** Coquille commune : panneau de marque + zone de formulaire centrée, pour les écrans de connexion/inscription/2FA. */
+function AuthShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-svh">
+      <HeroPanel />
+      <div className="relative flex w-full flex-1 items-center justify-center bg-muted/30 p-4">
+        <LanguageSwitcher className="absolute top-4 right-4" />
+        {children}
+      </div>
+      <Analytics />
+    </div>
+  )
+}
 
 export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStatus; initialMode: "login" | "register"; urlError?: string }) {
   const navigate = useNavigate()
@@ -91,11 +132,10 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
 
   if (twoFactor)
     return (
-      <div className="relative flex min-h-svh items-center justify-center bg-muted/30 p-4">
-        <LanguageSwitcher className="absolute top-4 right-4" />
+      <AuthShell>
         <form onSubmit={submitCode} className="grid w-full max-w-sm gap-4 rounded-xl border bg-card p-6 shadow-sm" data-testid="twofa-step">
           <div>
-            <img src="/brand/logo-dark.png" alt="Flowproodz" className="mb-4 h-9 w-auto" />
+            <img src="/brand/logo-dark.png" alt="Flowproodz" className="mb-4 h-9 w-auto md:hidden" />
             <h1 className="text-xl font-semibold tracking-tight">{t("twofa.loginTitle")}</h1>
             <p className="text-sm text-muted-foreground">{useBackup ? t("twofa.loginBackupHint") : t("twofa.loginHint")}</p>
           </div>
@@ -135,15 +175,14 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
             {useBackup ? t("twofa.useApp") : t("twofa.useBackup")}
           </button>
         </form>
-      </div>
+      </AuthShell>
     )
 
   return (
-    <div className="relative flex min-h-svh items-center justify-center bg-muted/30 p-4">
-      <LanguageSwitcher className="absolute top-4 right-4" />
+    <AuthShell>
       <form onSubmit={submit} className="grid w-full max-w-sm gap-4 rounded-xl border bg-card p-6 shadow-sm">
         <div>
-          <img src="/brand/logo-dark.png" alt="Flowproodz" className="mb-4 h-9 w-auto" />
+          <img src="/brand/logo-dark.png" alt="Flowproodz" className="mb-4 h-9 w-auto md:hidden" />
           <h1 className="text-xl font-semibold tracking-tight">
             {mode === "register" ? t("login.titleRegister") : t("login.titleLogin")}
           </h1>
@@ -265,7 +304,6 @@ export function AuthPage({ signup, initialMode, urlError }: { signup: SignupStat
           </div>
         )}
       </form>
-      <Analytics />
-    </div>
+    </AuthShell>
   )
 }

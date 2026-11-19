@@ -229,6 +229,7 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
 export function Integrations({ data, gmailStatus, metaStatus, metaKind }: { data: Data; gmailStatus?: string; metaStatus?: string; metaKind?: string }) {
   const { t } = useI18n()
   const navigate = useNavigate()
+  const { session } = useRouteContext({ from: "/_app" })
   const [q, setQ] = useState("")
   const [open, setOpen] = useState<CatalogItem | null>(null)
 
@@ -264,6 +265,7 @@ export function Integrations({ data, gmailStatus, metaStatus, metaKind }: { data
   }, [gmailStatus])
 
   const groups = buildCatalog(data)
+    .filter((g) => g.title !== "cat.group.ai" || session.platformAdmin)
     .map((g) => ({ ...g, items: g.items.filter((i) => !q.trim() || `${i.name} ${t(i.desc)}`.toLowerCase().includes(q.trim().toLowerCase())) }))
     .filter((g) => g.items.length > 0)
 

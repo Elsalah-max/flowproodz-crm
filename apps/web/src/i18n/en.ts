@@ -195,6 +195,11 @@ const core: Record<CoreKey, string> = {
   "analytics.refuse": "Decline",
   "login.closed": "Sign-ups are closed for now. Sign in, or ask the administrator for access.",
   "login.googleError": "Google sign-in failed or sign-ups are closed.",
+  "login.heroTitle": "The simple CRM to sell more",
+  "login.heroSub": "Centralize your contacts, deals and invoicing — without the complexity.",
+  "login.heroPoint1": "Track leads and your pipeline at a glance",
+  "login.heroPoint2": "Quotes and invoices generated in a few clicks",
+  "login.heroPoint3": "An AI Agent that helps you every day",
   "settings.currency": "Currency",
 
   // Stages and statuses
