@@ -84,6 +84,13 @@ export async function exchangeCode(origin: string, code: string) {
 }
 
 type Found = { accountId: string; accountName: string; detail: string | null; extra: Record<string, string>; token: string }
+type RawPage = { id: string; name: string; access_token: string; instagram_business_account?: { id: string; username?: string } }
+
+async function fetchPages(userToken: string): Promise<RawPage[]> {
+  type Pages = { data?: RawPage[] }
+  const r = await graph<Pages>("/me/accounts", { access_token: userToken, fields: "id,name,access_token,instagram_business_account{id,username}" })
+  return r.data ?? []
+}
 
 /** Cherche, sur le compte qui vient de se connecter, la Page, le compte Instagram ou le numéro WhatsApp à relier. */
 export async function discover(kind: MetaKind, userToken: string): Promise<Found | null> {
@@ -106,9 +113,7 @@ export async function discover(kind: MetaKind, userToken: string): Promise<Found
     }
     return null
   }
-  type Pages = { data?: { id: string; name: string; access_token: string; instagram_business_account?: { id: string; username?: string } }[] }
-  const r = await graph<Pages>("/me/accounts", { access_token: userToken, fields: "id,name,access_token,instagram_business_account{id,username}" })
-  const pages = r.data ?? []
+  const pages = await fetchPages(userToken)
   if (kind === "facebook") {
     const p = pages[0]
     return p ? { accountId: p.id, accountName: p.name, detail: null, extra: { pageId: p.id }, token: p.access_token } : null
@@ -117,6 +122,45 @@ export async function discover(kind: MetaKind, userToken: string): Promise<Found
   return p?.instagram_business_account
     ? { accountId: p.instagram_business_account.id, accountName: `@${p.instagram_business_account.username ?? p.name}`, detail: p.name, extra: { pageId: p.id }, token: p.access_token }
     : null
+}
+
+export type PageChoice = { pageId: string; pageName: string; instagram: { id: string; username: string | null } | null }
+
+/** Pages (ou comptes Instagram) accessibles par ce compte Facebook, pour laisser l'utilisateur choisir quand il en gère plusieurs (cas d'une agence). */
+export async function listPageChoices(kind: "facebook" | "instagram", userToken: string): Promise<PageChoice[]> {
+  const pages = await fetchPages(userToken)
+  const relevant = kind === "instagram" ? pages.filter((p) => p.instagram_business_account) : pages
+  return relevant.map((p) => ({ pageId: p.id, pageName: p.name, instagram: p.instagram_business_account ? { id: p.instagram_business_account.id, username: p.instagram_business_account.username ?? null } : null }))
+}
+
+/** Relie la Page (ou son compte Instagram) explicitement choisie par l'utilisateur sur l'écran de sélection. */
+export async function discoverChosenPage(kind: "facebook" | "instagram", userToken: string, pageId: string): Promise<Found | null> {
+  const pages = await fetchPages(userToken)
+  const p = pages.find((x) => x.id === pageId)
+  if (!p) return null
+  if (kind === "facebook") return { accountId: p.id, accountName: p.name, detail: null, extra: { pageId: p.id }, token: p.access_token }
+  if (!p.instagram_business_account) return null
+  return { accountId: p.instagram_business_account.id, accountName: `@${p.instagram_business_account.username ?? p.name}`, detail: p.name, extra: { pageId: p.id }, token: p.access_token }
+}
+
+/** État du choix de Page : signé et chiffré (il transporte le jeton utilisateur Facebook, de courte durée). */
+export function signPageChoice(orgId: string, userId: string, kind: MetaKind, userToken: string) {
+  const body = `${orgId}.${userId}.${kind}.${Date.now() + STATE_TTL_MS}.${encryptSecret(userToken)}`
+  return `${body}.${hmacHex(secret(), `meta-choice:${body}`)}`
+}
+
+export function verifyPageChoice(state: string | null) {
+  if (!state) return null
+  const i = state.lastIndexOf(".")
+  const body = state.slice(0, i)
+  if (!safeEqual(state.slice(i + 1), hmacHex(secret(), `meta-choice:${body}`))) return null
+  const [orgId, userId, kind, exp, tokenEnc] = body.split(".")
+  if (!orgId || !userId || !isKind(kind ?? null) || !tokenEnc || Number(exp) < Date.now()) return null
+  try {
+    return { orgId, userId, kind: kind as MetaKind, userToken: decryptSecret(tokenEnc) }
+  } catch {
+    return null
+  }
 }
 
 export async function saveConnection(orgId: string, kind: MetaKind, f: Found) {

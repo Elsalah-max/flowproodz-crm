@@ -5,7 +5,7 @@ import { RouteError, RoutePending } from "@/components/crm/kit"
 import { getIntegrations } from "@/server/integrations"
 
 export const Route = createFileRoute("/_app/integrations")({
-  validateSearch: z.object({ gmail: z.string().optional(), meta: z.string().optional(), kind: z.string().optional() }),
+  validateSearch: z.object({ gmail: z.string().optional(), meta: z.string().optional(), kind: z.string().optional(), choice: z.string().optional() }),
   loader: () => getIntegrations(),
   pendingComponent: RoutePending,
   errorComponent: RouteError,
@@ -13,5 +13,6 @@ export const Route = createFileRoute("/_app/integrations")({
 })
 
 function IntegrationsPage() {
-  return <Integrations data={Route.useLoaderData()} gmailStatus={Route.useSearch().gmail} metaStatus={Route.useSearch().meta} metaKind={Route.useSearch().kind} />
+  const search = Route.useSearch()
+  return <Integrations data={Route.useLoaderData()} gmailStatus={search.gmail} metaStatus={search.meta} metaKind={search.kind} metaChoice={search.choice} />
 }

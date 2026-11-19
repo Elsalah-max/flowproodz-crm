@@ -14,6 +14,7 @@ import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
 import { errorMessage } from "@/lib/format"
 import {
+  confirmMetaPage,
   connectAgent,
   createApiKey,
   createWebhook,
@@ -24,6 +25,7 @@ import {
   disableLeadForm,
   enableCalendar,
   enableLeadForm,
+  getMetaPageChoices,
   importContactsCsv,
   importMetaLeads,
   removeEmailSettings,
@@ -226,15 +228,29 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
   }
 }
 
-export function Integrations({ data, gmailStatus, metaStatus, metaKind }: { data: Data; gmailStatus?: string; metaStatus?: string; metaKind?: string }) {
+export function Integrations({
+  data,
+  gmailStatus,
+  metaStatus,
+  metaKind,
+  metaChoice,
+}: {
+  data: Data
+  gmailStatus?: string
+  metaStatus?: string
+  metaKind?: string
+  metaChoice?: string
+}) {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { session } = useRouteContext({ from: "/_app" })
   const [q, setQ] = useState("")
   const [open, setOpen] = useState<CatalogItem | null>(null)
+  const [choosing, setChoosing] = useState<Awaited<ReturnType<typeof getMetaPageChoices>> & { choice: string }>()
 
   // Retour de la page de connexion Google : message, puis on ouvre Gmail pour montrer le résultat.
   // Retour de la page de connexion de Meta : message, puis on ouvre la fenêtre de la plateforme concernée.
+  // Si le compte gère plusieurs Pages, Meta ne choisit rien : on affiche la liste pour que l'utilisateur choisisse la bonne.
   const metaHandled = useRef<string | null>(null)
   useEffect(() => {
     const key = metaStatus ? `${metaStatus}:${metaKind}` : null
@@ -242,10 +258,17 @@ export function Integrations({ data, gmailStatus, metaStatus, metaKind }: { data
     metaHandled.current = key
     const kind = (metaKind && metaKind in META_LABEL ? metaKind : "facebook") as MetaKind
     const name = META_LABEL[kind]
-    const msg: Record<string, TKey> = { connected: "int.meta.connected", denied: "int.meta.denied", error: "int.meta.error", noaccount: "int.meta.noAccount", unavailable: "int.meta.unavailable", forbidden: "int.ownerOnly" }
-    const k = msg[metaStatus]
-    if (k) (metaStatus === "connected" ? toast.ok : toast.error)(t(k, { name }))
-    if (metaStatus === "connected") setOpen(buildCatalog(data).flatMap((g) => g.items).find((i) => i.id === kind) ?? null)
+    if (metaStatus === "choose" && metaChoice) {
+      const choice = metaChoice
+      getMetaPageChoices({ data: { choice } })
+        .then((r) => setChoosing({ ...r, choice }))
+        .catch(() => toast.error(t("int.meta.choose.error")))
+    } else {
+      const msg: Record<string, TKey> = { connected: "int.meta.connected", denied: "int.meta.denied", error: "int.meta.error", noaccount: "int.meta.noAccount", unavailable: "int.meta.unavailable", forbidden: "int.ownerOnly" }
+      const k = msg[metaStatus]
+      if (k) (metaStatus === "connected" ? toast.ok : toast.error)(t(k, { name }))
+      if (metaStatus === "connected") setOpen(buildCatalog(data).flatMap((g) => g.items).find((i) => i.id === kind) ?? null)
+    }
     void navigate({ to: "/integrations", search: {}, replace: true }).then(() => {
       metaHandled.current = null
     })
@@ -327,7 +350,49 @@ export function Integrations({ data, gmailStatus, metaStatus, metaKind }: { data
           )}
         </DialogContent>
       </Dialog>
+
+      <MetaChooseDialog choosing={choosing} onClose={() => setChoosing(undefined)} />
     </div>
+  )
+}
+
+/** Écran affiché quand le compte Facebook qui vient de se connecter gère plusieurs Pages (cas d'une agence) : il faut choisir laquelle relier à cet espace. */
+function MetaChooseDialog({ choosing, onClose }: { choosing?: Awaited<ReturnType<typeof getMetaPageChoices>> & { choice: string }; onClose: () => void }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const name = choosing ? META_LABEL[choosing.kind] : ""
+  return (
+    <Dialog open={!!choosing} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t("int.meta.choose.title")}</DialogTitle>
+          <DialogDescription>{t("int.meta.choose.desc")}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-2">
+          {choosing?.pages.map((p) => (
+            <Button
+              key={p.pageId}
+              type="button"
+              variant="outline"
+              className="h-auto justify-between gap-3 py-2.5 text-left"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await confirmMetaPage({ data: { choice: choosing.choice, pageId: p.pageId } })
+                  onClose()
+                }, t("int.meta.connected", { name }))
+              }
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{p.pageName}</span>
+                {p.instagram && <span className="block truncate text-xs text-muted-foreground">@{p.instagram.username ?? p.pageName}</span>}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">{t("int.meta.choose.pick")}</span>
+            </Button>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
