@@ -187,6 +187,11 @@ const core = {
   "analytics.refuse": "Refuser",
   "login.closed": "Les inscriptions sont fermées pour le moment. Connectez-vous, ou demandez un accès à l'administrateur.",
   "login.googleError": "La connexion avec Google a échoué ou les inscriptions sont fermées.",
+  "login.heroTitle": "Le CRM simple pour vendre plus",
+  "login.heroSub": "Centralisez vos contacts, vos opportunités et votre facturation — sans complexité.",
+  "login.heroPoint1": "Suivi des prospects et du pipeline en un coup d'œil",
+  "login.heroPoint2": "Devis et factures générés en quelques clics",
+  "login.heroPoint3": "Un Agent IA qui vous aide au quotidien",
   "settings.currency": "Monnaie",
 
   // Étapes et statuts
