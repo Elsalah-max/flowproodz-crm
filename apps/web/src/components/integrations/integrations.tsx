@@ -1056,6 +1056,7 @@ function GoogleAdsCard({ data }: { data: Data }) {
       icon={<MegaphoneIcon className="size-4" />}
       status={<Pill tone={data.leadToken ? "green" : "neutral"}>{data.leadToken ? t("int.active") : t("int.notConnected")}</Pill>}
     >
+      <p className="mb-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">{t("mkt.lead.shared")}</p>
       {data.leadToken ? (
         <div className="grid gap-3" data-testid="gads-ready">
           <Field label={t("gads.url")} htmlFor="gads-url">
@@ -1102,6 +1103,7 @@ function LeadFormCard({ data }: { data: Data }) {
       icon={<MegaphoneIcon className="size-4" />}
       status={<Pill tone={data.leadToken ? "green" : "neutral"}>{data.leadToken ? t("int.active") : t("int.notConnected")}</Pill>}
     >
+      <p className="mb-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">{t("mkt.lead.shared")}</p>
       {data.leadToken ? (
         <div className="grid gap-3">
           <Field label={t("mkt.lead.snippet")} htmlFor="lead-snippet">

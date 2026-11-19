@@ -199,6 +199,7 @@ export const integrationsFr = {
   "mkt.lead.disabled": "Formulaire désactivé",
   "mkt.lead.snippet": "Code à coller dans votre site",
   "mkt.lead.warn": "Ce code est public : il ne permet que d'ajouter des contacts. Générez un nouveau code s'il est détourné.",
+  "mkt.lead.shared": "Ce même code sert pour LinkedIn, TikTok et Google Ads : l'activer une fois les connecte tous les trois en même temps. Ce n'est pas une connexion séparée par réseau.",
   "mkt.ads.title": "Suivi des campagnes (Google Ads, Facebook, Instagram, TikTok)",
   "mkt.ads.hint": "L'origine de chaque lead est reconnue grâce aux paramètres de l'adresse de votre annonce. Elle s'affiche sur la fiche du contact.",
   "mkt.ads.google": "Google Ads : activez le suivi automatique (gclid), ou ajoutez à l'URL finale : ?utm_source=google&utm_medium=cpc&utm_campaign={campaignid}",

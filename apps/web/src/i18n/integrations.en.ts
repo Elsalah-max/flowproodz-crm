@@ -201,6 +201,7 @@ export const integrationsEn: Record<keyof typeof integrationsFr, string> = {
   "mkt.lead.disabled": "Form turned off",
   "mkt.lead.snippet": "Code to paste into your website",
   "mkt.lead.warn": "This code is public: it can only add contacts. Generate a new code if it gets abused.",
+  "mkt.lead.shared": "This same code is used for LinkedIn, TikTok and Google Ads: activating it once connects all three at the same time. It isn't a separate connection per network.",
   "mkt.ads.title": "Campaign tracking (Google Ads, Facebook, Instagram, TikTok)",
   "mkt.ads.hint": "The origin of each lead is recognised from the parameters of your ad link. It shows on the contact's page.",
   "mkt.ads.google": "Google Ads: turn on auto-tagging (gclid), or add to the final URL: ?utm_source=google&utm_medium=cpc&utm_campaign={campaignid}",
