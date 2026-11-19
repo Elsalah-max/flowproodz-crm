@@ -1,4 +1,3 @@
-import type Anthropic from "@anthropic-ai/sdk"
 import { and, asc, desc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm"
 import { db } from "@/db"
 import {
@@ -24,6 +23,7 @@ import { onDealWon } from "./automations-core"
 import { ensureSettings } from "./billing-core"
 import { DEAL_STAGES, STAGE_PROBABILITY, newId } from "./util"
 import type { DealStage } from "./util"
+import type { ToolDef } from "./agent-llm"
 
 // Outils de l'Agent dans la discussion : lecture du CRM, et actions proposées (exécutées après confirmation).
 
@@ -32,23 +32,23 @@ export type ToolCtx = { orgId: string; userId: string; userName: string; currenc
 const s = (props: Record<string, unknown>, required: string[] = []) => ({ type: "object" as const, properties: props, required })
 const str = (description: string) => ({ type: "string", description })
 
-export const CHAT_TOOLS: Anthropic.Tool[] = [
-  { name: "search_contacts", description: "Cherche des contacts (nom, e-mail, téléphone, entreprise). Sans texte : les plus récents.", input_schema: s({ query: str("Texte à chercher"), status: { type: "string", enum: ["prospect", "actif", "inactif"] } }) },
-  { name: "get_contact", description: "Fiche complète d'un contact : coordonnées, notes, opportunités, tâches, factures, devis, derniers messages.", input_schema: s({ contact_id: str("Identifiant du contact") }, ["contact_id"]) },
-  { name: "search_deals", description: "Opportunités de vente (pipeline), filtrables par étape ou texte.", input_schema: s({ query: str("Texte à chercher"), stage: { type: "string", enum: [...DEAL_STAGES] } }) },
-  { name: "list_tasks", description: "Tâches et rendez-vous : en retard, aujourd'hui ou à venir.", input_schema: s({ when: { type: "string", enum: ["overdue", "today", "upcoming"] } }, ["when"]) },
-  { name: "billing_overview", description: "Chiffres de facturation : facturé et encaissé ce mois et cette année, reste à encaisser, factures en retard (liste).", input_schema: s({}) },
-  { name: "list_open_conversations", description: "Conversations ouvertes de l'Inbox avec le dernier message.", input_schema: s({}) },
-  { name: "stale_prospects", description: "Prospects sans activité (tâche, note ou message) depuis N jours.", input_schema: s({ days: { type: "integer", minimum: 1, maximum: 365 } }, ["days"]) },
+export const CHAT_TOOLS: ToolDef[] = [
+  { name: "search_contacts", description: "Cherche des contacts (nom, e-mail, téléphone, entreprise). Sans texte : les plus récents.", inputSchema: s({ query: str("Texte à chercher"), status: { type: "string", enum: ["prospect", "actif", "inactif"] } }) },
+  { name: "get_contact", description: "Fiche complète d'un contact : coordonnées, notes, opportunités, tâches, factures, devis, derniers messages.", inputSchema: s({ contact_id: str("Identifiant du contact") }, ["contact_id"]) },
+  { name: "search_deals", description: "Opportunités de vente (pipeline), filtrables par étape ou texte.", inputSchema: s({ query: str("Texte à chercher"), stage: { type: "string", enum: [...DEAL_STAGES] } }) },
+  { name: "list_tasks", description: "Tâches et rendez-vous : en retard, aujourd'hui ou à venir.", inputSchema: s({ when: { type: "string", enum: ["overdue", "today", "upcoming"] } }, ["when"]) },
+  { name: "billing_overview", description: "Chiffres de facturation : facturé et encaissé ce mois et cette année, reste à encaisser, factures en retard (liste).", inputSchema: s({}) },
+  { name: "list_open_conversations", description: "Conversations ouvertes de l'Inbox avec le dernier message.", inputSchema: s({}) },
+  { name: "stale_prospects", description: "Prospects sans activité (tâche, note ou message) depuis N jours.", inputSchema: s({ days: { type: "integer", minimum: 1, maximum: 365 } }, ["days"]) },
   // --- actions : jamais exécutées directement, l'utilisateur confirme ---
-  { name: "propose_create_task", description: "PROPOSE de créer une tâche (l'utilisateur confirme ensuite).", input_schema: s({ title: str("Titre"), due_date: str("Échéance AAAA-MM-JJ"), contact_id: str("Contact lié (facultatif)"), type: { type: "string", enum: ["Tâche", "Appel", "Rendez-vous"] } }, ["title"]) },
-  { name: "propose_add_note", description: "PROPOSE d'ajouter une note sur la fiche d'un contact.", input_schema: s({ contact_id: str("Contact"), text: str("Contenu de la note") }, ["contact_id", "text"]) },
-  { name: "propose_create_contact", description: "PROPOSE de créer un contact (prospect).", input_schema: s({ first_name: str("Prénom"), last_name: str("Nom"), email: str("E-mail"), phone: str("Téléphone") }, ["first_name"]) },
-  { name: "propose_move_deal", description: "PROPOSE de changer l'étape d'une opportunité.", input_schema: s({ deal_id: str("Opportunité"), stage: { type: "string", enum: [...DEAL_STAGES] } }, ["deal_id", "stage"]) },
+  { name: "propose_create_task", description: "PROPOSE de créer une tâche (l'utilisateur confirme ensuite).", inputSchema: s({ title: str("Titre"), due_date: str("Échéance AAAA-MM-JJ"), contact_id: str("Contact lié (facultatif)"), type: { type: "string", enum: ["Tâche", "Appel", "Rendez-vous"] } }, ["title"]) },
+  { name: "propose_add_note", description: "PROPOSE d'ajouter une note sur la fiche d'un contact.", inputSchema: s({ contact_id: str("Contact"), text: str("Contenu de la note") }, ["contact_id", "text"]) },
+  { name: "propose_create_contact", description: "PROPOSE de créer un contact (prospect).", inputSchema: s({ first_name: str("Prénom"), last_name: str("Nom"), email: str("E-mail"), phone: str("Téléphone") }, ["first_name"]) },
+  { name: "propose_move_deal", description: "PROPOSE de changer l'étape d'une opportunité.", inputSchema: s({ deal_id: str("Opportunité"), stage: { type: "string", enum: [...DEAL_STAGES] } }, ["deal_id", "stage"]) },
   {
     name: "propose_quote_draft",
     description: "PROPOSE de préparer un devis en BROUILLON pour un contact, avec les prix des offres de l'entreprise. Il n'est pas envoyé au client.",
-    input_schema: s(
+    inputSchema: s(
       {
         contact_id: str("Contact"),
         lines: { type: "array", items: s({ description: str("Ligne"), quantity: { type: "number" }, unit_price: { type: "number", description: "Prix unitaire HT" }, tax_rate: { type: "number", description: "TVA en %" } }, ["description", "quantity", "unit_price"]) },

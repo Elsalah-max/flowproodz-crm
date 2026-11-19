@@ -15,7 +15,6 @@
     "admin:reset-password": "node scripts/reset-password.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.7.0",
     "@tailwindcss/vite": "^4",
     "@tanstack/react-devtools": "^0.10.14",
     "@tanstack/react-form": "^1.33.5",
@@ -32,6 +31,7 @@
     "motion": "^12.42.2",
     "nitro": "^3.0.261029-rc",
     "nodemailer": "^10.5.0",
+    "openai": "^7.60.0",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.2.6",

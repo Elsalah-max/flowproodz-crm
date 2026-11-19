@@ -5,7 +5,7 @@ import { db } from "@/db"
 import { agentDocument, agentProfile, organization } from "@/db/schema"
 import { DOCUMENT_TYPES, LANGUAGES, MAX_DOCUMENTS, MAX_DOCUMENT_BYTES, SECTORS, TONES, buildSummary, completeness } from "@/lib/agent-profile"
 import type { AgentProfileData, Sector } from "@/lib/agent-profile"
-import { callClaude, textOf } from "./agent-llm"
+import { callModel } from "./agent-llm"
 import { MODEL_SMART } from "@/lib/agent-config"
 import { fetchPublicPage, UnsafeUrl } from "./safe-fetch"
 import { authed } from "./session"
@@ -151,7 +151,7 @@ export const scanAgentWebsite = createServerFn({ method: "POST" })
       throw new Error("Impossible de lire ce site.")
     }
     if (page.text.length < 30) throw new Error("La page ne contient pas assez de texte lisible.")
-    const res = await callClaude({
+    const res = await callModel({
       orgId: s.organizationId,
       kind: "website_scan",
       model: MODEL_SMART,
@@ -163,7 +163,7 @@ export const scanAgentWebsite = createServerFn({ method: "POST" })
     })
     let scanned: ScanResult
     try {
-      scanned = JSON.parse(textOf(res)) as ScanResult
+      scanned = JSON.parse(res.text) as ScanResult
     } catch {
       throw new Error("Le site n'a pas pu être compris automatiquement.")
     }

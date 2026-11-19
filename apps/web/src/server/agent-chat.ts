@@ -1,4 +1,3 @@
-import type Anthropic from "@anthropic-ai/sdk"
 import { createServerFn } from "@tanstack/react-start"
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm"
 import { z } from "zod"
@@ -6,7 +5,8 @@ import { db } from "@/db"
 import { agentAction, agentChat, agentChatMessage, agentSettings } from "@/db/schema"
 import { MODEL_FAST, MODEL_SMART, REPLY_MODES } from "@/lib/agent-config"
 import { todayTunis } from "@/lib/subscription"
-import { AgentUnavailable, agentQuota, businessContext, callClaude, textOf } from "./agent-llm"
+import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
+import type { ChatMessage } from "./agent-llm"
 import { settingsOf } from "./agent-inbox-core"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
 import { authed } from "./session"
@@ -114,7 +114,7 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
 
     // Historique en texte seulement (court et stable) : les 12 derniers messages.
     const history = (await db.select({ role: agentChatMessage.role, content: agentChatMessage.content }).from(agentChatMessage).where(eq(agentChatMessage.chatId, chatId)).orderBy(desc(agentChatMessage.createdAt)).limit(12)).reverse()
-    const messages: Anthropic.MessageParam[] = history.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))
+    const messages: ChatMessage[] = history.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))
     while (messages.length && messages[0]!.role !== "user") messages.shift()
 
     const biz = await businessContext(s.organizationId, s.organizationName)
@@ -124,23 +124,20 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     let answer = ""
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
-        const res = await callClaude({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 4096 })
-        const uses = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")
-        if (res.stop_reason !== "tool_use" || uses.length === 0) {
-          answer = textOf(res)
+        const res = await callModel({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 4096 })
+        if (res.stopReason !== "tool_calls" || res.toolCalls.length === 0) {
+          answer = res.text
           break
         }
-        messages.push({ role: "assistant", content: res.content })
-        const results: Anthropic.ToolResultBlockParam[] = []
-        for (const u of uses) {
+        messages.push({ role: "assistant", content: res.text || null, toolCalls: res.toolCalls })
+        for (const tc of res.toolCalls) {
           try {
-            const r = await runChatTool(ctx, u.name, (u.input ?? {}) as Record<string, unknown>)
-            results.push({ type: "tool_result", tool_use_id: u.id, content: r.text })
+            const r = await runChatTool(ctx, tc.name, tc.input)
+            messages.push({ role: "tool", toolCallId: tc.id, content: r.text })
           } catch (e) {
-            results.push({ type: "tool_result", tool_use_id: u.id, content: `Erreur : ${e instanceof Error ? e.message : "inconnue"}`, is_error: true })
+            messages.push({ role: "tool", toolCallId: tc.id, content: `Erreur : ${e instanceof Error ? e.message : "inconnue"}` })
           }
         }
-        messages.push({ role: "user", content: results })
         if (step === MAX_STEPS - 1) answer = "J'ai besoin de plus d'étapes pour répondre : pouvez-vous préciser votre demande ?"
       }
     } catch (e) {
@@ -213,7 +210,7 @@ export const getAgentSettings = createServerFn({ method: "GET" })
       settings: await settingsOf(s.organizationId),
       usage: await agentQuota(s.organizationId),
       canEdit: s.role === "owner" || s.demo,
-      keyReady: !!process.env.ANTHROPIC_API_KEY,
+      keyReady: !!process.env.OPENAI_API_KEY,
       pendingReplies: pending[0]?.n ?? 0,
       demoLeft,
     }

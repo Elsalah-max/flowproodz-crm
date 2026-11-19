@@ -63,15 +63,15 @@ function HeroPanel() {
   const t = useT()
   const points = [t("login.heroPoint1"), t("login.heroPoint2"), t("login.heroPoint3")]
   return (
-    <div className="relative hidden w-[45%] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#17212B] via-[#1c2733] to-[#0d1116] p-10 text-white md:flex">
+    <div className="relative hidden w-[45%] flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-[#17212B] via-[#1c2733] to-[#0d1116] p-10 text-white md:flex">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-[0.07]"
         style={{ backgroundImage: "radial-gradient(white 1px, transparent 1px)", backgroundSize: "24px 24px" }}
       />
       <div aria-hidden className="pointer-events-none absolute -right-24 -bottom-24 size-96 rounded-full bg-[#FC5F00]/10 blur-3xl" />
-      <Wordmark className="relative z-10 text-xl" />
-      <div className="relative z-10 grid max-w-md gap-6">
+      <div className="relative z-10 grid w-full max-w-md gap-6">
+        <img src="/brand/logo-white.png" alt="Flowproodz" className="h-8 w-auto" />
         <h2 className="text-4xl leading-[1.1] font-bold">{t("login.heroTitle")}</h2>
         <p className="text-base text-white/70">{t("login.heroSub")}</p>
         <PipelinePreview />
@@ -84,7 +84,7 @@ function HeroPanel() {
           ))}
         </ul>
       </div>
-      <p className="relative z-10 text-xs text-white/40">© {new Date().getFullYear()} Flowproodz</p>
+      <p className="absolute bottom-10 left-10 z-10 text-xs text-white/40">© {new Date().getFullYear()} Flowproodz</p>
     </div>
   )
 }
