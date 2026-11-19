@@ -21,6 +21,8 @@ import { addDays, computeTotals, currencyDecimals, netToPay, roundTo } from "@/l
 import { todayTunis } from "@/lib/subscription"
 import { onDealWon } from "./automations-core"
 import { ensureSettings } from "./billing-core"
+import { sendOrgMail } from "./mailer"
+import { sendWhatsAppText } from "./meta-messaging"
 import { DEAL_STAGES, STAGE_PROBABILITY, newId } from "./util"
 import type { DealStage } from "./util"
 import type { ToolDef } from "./agent-llm"
@@ -56,6 +58,17 @@ export const CHAT_TOOLS: ToolDef[] = [
       },
       ["contact_id", "lines"],
     ),
+  },
+  {
+    name: "propose_send_email",
+    description: "PROPOSE d'envoyer un e-mail à un contact. Rédige l'objet et le corps complets, prêts à envoyer (utilise les offres/prix/ton de l'entreprise, n'invente rien qui n'y figure pas).",
+    inputSchema: s({ contact_id: str("Contact destinataire"), subject: str("Objet de l'e-mail"), body: str("Corps complet du message, prêt à envoyer") }, ["contact_id", "subject", "body"]),
+  },
+  {
+    name: "propose_send_whatsapp",
+    description:
+      "PROPOSE d'envoyer un message WhatsApp à un contact. Rédige un message complet, court (style WhatsApp), prêt à envoyer. Impossible si le contact n'a pas écrit depuis plus de 24h (règle WhatsApp) : l'envoi échouera alors et le dira clairement.",
+    inputSchema: s({ contact_id: str("Contact destinataire"), text: str("Message complet, court, prêt à envoyer") }, ["contact_id", "text"]),
   },
 ]
 
@@ -214,6 +227,16 @@ async function proposeAction(ctx: ToolCtx, kind: string, input: In): Promise<{ t
     const lines = Array.isArray(input.lines) ? input.lines : []
     if (!lines.length) return { text: json({ erreur: "Le devis doit avoir au moins une ligne" }) }
     summary = `Préparer un devis en brouillon pour ${name(c)} (${lines.length} ligne${lines.length > 1 ? "s" : ""})`
+  } else if (kind === "send_email") {
+    const c = await contactOf(ctx.orgId, txt(input.contact_id, 64))
+    if (!c) return { text: json({ erreur: "Contact introuvable" }) }
+    if (!c.email) return { text: json({ erreur: "Ce contact n'a pas d'adresse e-mail" }) }
+    summary = `Envoyer un e-mail à ${name(c)} (${c.email}) — objet : « ${txt(input.subject, 150)} »`
+  } else if (kind === "send_whatsapp") {
+    const c = await contactOf(ctx.orgId, txt(input.contact_id, 64))
+    if (!c) return { text: json({ erreur: "Contact introuvable" }) }
+    if (!c.phone) return { text: json({ erreur: "Ce contact n'a pas de numéro de téléphone" }) }
+    summary = `Envoyer un message WhatsApp à ${name(c)} : « ${txt(input.text, 150)} »`
   } else return { text: json({ erreur: "Action inconnue" }) }
   const id = newId()
   await db.insert(agentAction).values({ id, organizationId: ctx.orgId, source: "chat", chatId: ctx.chatId, kind, payload: input, summary })
@@ -294,6 +317,42 @@ export async function executeAction(orgId: string, actor: { id: string; name: st
     })
     return { result: "Devis préparé en brouillon (à vérifier avant envoi)", link: `/billing/quotes/${id}` }
   }
+  if (a.kind === "send_email") {
+    const c = await contactOf(orgId, txt(p.contact_id, 64))
+    if (!c?.email) throw new Error("Contact introuvable ou sans e-mail")
+    const subject = txt(p.subject, 200) || "Message"
+    const body = txt(p.body, 10_000)
+    await sendOrgMail(orgId, { to: c.email, subject, text: body })
+    const convId = await findOrCreateConversation(orgId, c.id, "E-mail", subject)
+    await db.insert(message).values({ id: newId(), conversationId: convId, content: body, authorName: `${actor.name} (Agent)`, byAgent: true, delivery: "email", sentTo: c.email })
+    return { result: `E-mail envoyé à ${c.email}`, link: `/contacts/${c.id}` }
+  }
+  if (a.kind === "send_whatsapp") {
+    const c = await contactOf(orgId, txt(p.contact_id, 64))
+    if (!c?.phone) throw new Error("Contact introuvable ou sans téléphone")
+    const text = txt(p.text, 4000)
+    const wamid = await sendWhatsAppText(orgId, c.phone, text)
+    const convId = await findOrCreateConversation(orgId, c.id, "WhatsApp", `WhatsApp — ${name(c)}`)
+    await db.insert(message).values({ id: newId(), conversationId: convId, content: text, authorName: `${actor.name} (Agent)`, byAgent: true, delivery: "whatsapp", sentTo: c.phone, externalId: wamid, deliveryStatus: "sent" })
+    return { result: `Message WhatsApp envoyé à ${c.phone}`, link: `/contacts/${c.id}` }
+  }
   throw new Error("Action inconnue")
+}
+
+/** Retrouve la conversation ouverte la plus récente avec ce contact sur ce canal, ou en crée une. */
+async function findOrCreateConversation(orgId: string, contactId: string, channel: string, subject: string) {
+  const [existing] = await db
+    .select({ id: conversation.id })
+    .from(conversation)
+    .where(and(eq(conversation.organizationId, orgId), eq(conversation.contactId, contactId), eq(conversation.channel, channel)))
+    .orderBy(desc(conversation.updatedAt))
+    .limit(1)
+  if (existing) {
+    await db.update(conversation).set({ status: "open", updatedAt: new Date() }).where(eq(conversation.id, existing.id))
+    return existing.id
+  }
+  const id = newId()
+  await db.insert(conversation).values({ id, organizationId: orgId, contactId, channel, subject: subject.slice(0, 200) })
+  return id
 }
 
