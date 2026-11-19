@@ -94,6 +94,7 @@ export const integrationsEn: Record<keyof typeof integrationsFr, string> = {
   "cat.group.social": "Social networks",
   "cat.group.analytics": "Audience measurement",
   "cat.desc.gmail": "Send your invoices and reminders from your Gmail address.",
+  "cat.desc.outlook": "Send your invoices and reminders from your Outlook address.",
   "cat.desc.facebook": "Track the leads from your Facebook ads and pages.",
   "cat.desc.instagram": "Track the leads coming from Instagram.",
   "int.email.gmailPreset": "Prefill for Gmail",

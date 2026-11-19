@@ -92,6 +92,7 @@ export const integrationsFr = {
   "cat.group.social": "Réseaux sociaux",
   "cat.group.analytics": "Mesure d'audience",
   "cat.desc.gmail": "Envoyez vos factures et vos relances depuis votre adresse Gmail.",
+  "cat.desc.outlook": "Envoyez vos factures et vos relances depuis votre adresse Outlook.",
   "cat.desc.facebook": "Suivez les leads de vos publicités et de vos pages Facebook.",
   "cat.desc.instagram": "Suivez les leads qui viennent d'Instagram.",
   "int.email.gmailPreset": "Préremplir pour Gmail",
