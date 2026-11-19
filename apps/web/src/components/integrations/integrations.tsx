@@ -83,7 +83,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds"
+type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds"
 
 type CatalogItem = {
   id: string
@@ -106,6 +106,7 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
       items: [
         { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: data.meta.enabled ? "connect" : "included", connected: !!data.meta.connections.whatsapp, panel: data.meta.enabled ? "metaWhatsapp" : "whatsapp" },
         { id: "gmail", name: "Gmail", desc: "cat.desc.gmail", icon: <Logo><SiGmail /></Logo>, color: "bg-[#EA4335]", kind: "connect", connected: !!data.email, panel: "email" },
+        { id: "outlook", name: "Outlook", desc: "cat.desc.outlook", icon: <Logo><MailIcon /></Logo>, color: "bg-[#0078D4]", kind: "connect", connected: !!data.email, panel: "outlook" },
       ],
     },
     {
@@ -161,6 +162,8 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
   switch (id) {
     case "email":
       return <GmailPanel data={data} />
+    case "outlook":
+      return <EmailCard data={data} />
     case "calendar":
       return <CalendarCard data={data} />
     case "webhooks":

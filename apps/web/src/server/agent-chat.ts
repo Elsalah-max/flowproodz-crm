@@ -124,7 +124,7 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     let answer = ""
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
-        const res = await callModel({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 4096 })
+        const res = await callModel({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 4096, effort: "low" })
         if (res.stopReason !== "tool_calls" || res.toolCalls.length === 0) {
           answer = res.text
           break
@@ -228,6 +228,7 @@ export const saveAgentSettings = createServerFn({ method: "POST" })
       officeEnd: hhmm,
       officeDays: z.array(z.number().int().min(1).max(7)).max(7),
       maxAutoReplies: z.number().int().min(1, "Au moins 1").max(10, "10 au plus"),
+      agentName: z.string().trim().max(40, "40 caractères au plus").optional(),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -235,7 +236,7 @@ export const saveAgentSettings = createServerFn({ method: "POST" })
     assertAccess(s)
     if (s.role !== "owner" && !s.demo) throw new Error("Seul le propriétaire de l'espace peut régler l'Agent.")
     if (data.officeEnd <= data.officeStart) throw new Error("La fin des heures de bureau doit être après le début.")
-    const set = { ...data, updatedAt: new Date() }
+    const set = { ...data, agentName: data.agentName || null, updatedAt: new Date() }
     await db.insert(agentSettings).values({ organizationId: s.organizationId, ...set }).onConflictDoUpdate({ target: agentSettings.organizationId, set })
     await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "settings.agent", `Réglages de l'Agent : ${data.inboxEnabled ? `réponses ${data.replyMode}` : "désactivé dans l'Inbox"}`)
     return { ok: true }
