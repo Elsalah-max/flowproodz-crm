@@ -106,7 +106,7 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
           )}
 
           <Field label={t("agentSet.maxAuto")} htmlFor="as-max">
-            <Input id="as-max" type="number" min={1} max={10} className="w-24" value={f.maxAutoReplies} onChange={(e) => setF({ ...f, maxAutoReplies: Number(e.target.value) })} />
+            <Input id="as-max" type="number" min={1} max={30} className="w-24" value={f.maxAutoReplies} onChange={(e) => setF({ ...f, maxAutoReplies: Number(e.target.value) })} />
             <p className="text-xs text-muted-foreground">{t("agentSet.maxAutoHint")}</p>
           </Field>
         </fieldset>
