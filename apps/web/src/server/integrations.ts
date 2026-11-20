@@ -2,10 +2,11 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { apiRequestLog, contact, integrationKonnect, integrationMeta, integrationApiKey, integrationLeadForm, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
+import { apiRequestLog, contact, integrationKonnect, integrationMeta, integrationApiKey, integrationKapso, integrationLeadForm, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery, organization } from "@/db/schema"
 import { googleEnabled } from "./auth"
 import { encryptSecret, randomToken, sha256 } from "./crypto"
 import { revokeGmail } from "./gmail-oauth"
+import { createKapsoSetupLink } from "./kapso-messaging"
 import { discoverChosen, listChoices, metaEnabled, removeConnection, saveConnection, verifyPageChoice } from "./meta-oauth"
 import { publicBaseUrl, sendOrgMail } from "./mailer"
 import { syncMetaLeads } from "./meta-leads"
@@ -57,6 +58,10 @@ export const getIntegrations = createServerFn({ method: "GET" })
       calendarToken: cal?.token ?? null,
       leadToken: lead?.token ?? null,
       konnect: (await db.select({ id: integrationKonnect.organizationId }).from(integrationKonnect).where(eq(integrationKonnect.organizationId, orgId)).limit(1)).length > 0,
+      kapso: await (async () => {
+        const [row] = await db.select({ status: integrationKapso.status, phoneNumber: integrationKapso.phoneNumber }).from(integrationKapso).where(eq(integrationKapso.organizationId, orgId)).limit(1)
+        return row ?? null
+      })(),
       googleLogin: googleEnabled(),
       webhooks: hooks.map((h) => ({ id: h.id, url: h.url, events: h.events.split(",").filter(Boolean), active: h.active, secret: owner ? h.secret : null, createdAt: h.createdAt })),
       deliveries: deliveries.map((d) => ({ id: d.id, webhookId: d.webhookId, event: d.event, statusCode: d.statusCode, ok: d.ok, error: d.error, createdAt: d.createdAt })),
@@ -374,5 +379,24 @@ export const disconnectMeta = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await removeConnection(context.session.organizationId, data.kind)
     await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.meta_disconnected", `${data.kind} déconnecté`)
+    return { ok: true }
+  })
+
+// ---------- Kapso (WhatsApp multi-clients) ----------
+/** Génère le lien à envoyer pour que le client connecte lui-même son numéro WhatsApp via Kapso. */
+export const connectKapsoWhatsApp = createServerFn({ method: "POST" })
+  .middleware([ownerNotDemo])
+  .handler(async ({ context }) => {
+    const orgId = context.session.organizationId
+    const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1)
+    const url = await createKapsoSetupLink(orgId, org?.name ?? "Client")
+    return { url }
+  })
+
+export const disconnectKapsoWhatsApp = createServerFn({ method: "POST" })
+  .middleware([ownerNotDemo])
+  .handler(async ({ context }) => {
+    await db.delete(integrationKapso).where(eq(integrationKapso.organizationId, context.session.organizationId))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.kapso_disconnected", "WhatsApp (Kapso) déconnecté")
     return { ok: true }
   })
