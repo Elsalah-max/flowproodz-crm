@@ -16,7 +16,9 @@ function openai() {
   const key = process.env.OPENAI_API_KEY
   if (!key) throw new AgentUnavailable("L'Agent n'est pas encore activé : la clé OpenAI n'est pas configurée.")
   // OPENAI_BASE_URL (facultatif) est lu par le SDK ; utilisé pour les tests.
-  client ??= new OpenAI({ apiKey: key, maxRetries: 2, timeout: 60_000 })
+  // Délai court et peu de tentatives : plusieurs appels s'enchaînent dans une même requête (discussion avec outils),
+  // mieux vaut échouer proprement (message clair) que de laisser le serveur web couper la connexion (erreur 504 brute).
+  client ??= new OpenAI({ apiKey: key, maxRetries: 1, timeout: 25_000 })
   return client
 }
 

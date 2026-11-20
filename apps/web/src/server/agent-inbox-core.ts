@@ -4,6 +4,7 @@ import { activity, agentAction, agentSettings, contact, contactNote, conversatio
 import { MODEL_FAST, isOfficeHours, isTrivialMessage } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
+import { kapsoConnection, sendKapsoWhatsAppText } from "./kapso-messaging"
 import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
 import { newId } from "./util"
 
@@ -20,7 +21,7 @@ const REPLY_SCHEMA = {
     note: {
       type: "string",
       description:
-        "Une ligne courte à ajouter au dossier du contact si ce message apporte une info utile et nouvelle (secteur, besoin précis, budget évoqué, objection, signal d'achat). Vide si rien de nouveau. Ne répète jamais une info déjà notée ou déjà dans la fiche entreprise.",
+        "Une ligne courte à ajouter au dossier du contact, qui résume ce que le client vient de dire d'utile pour comprendre qui il est ou où en est la discussion (secteur, besoin, budget évoqué, objection, signal d'achat, mais aussi toute information concrète sur sa situation même si elle n'est pas un signal de vente direct). Laisse vide seulement si le message ne contient rien de concret (simple salutation, remerciement, ou réponse déjà entièrement notée). Ne répète jamais une info déjà notée ou déjà dans la fiche entreprise — résume, ne recopie pas le message mot à mot.",
     },
   },
   required: ["reply", "handoff", "reason", "note"],
@@ -37,11 +38,13 @@ const instructions = (orgName: string, channel: string, agentName: string | null
     "Tu es un commercial humain expérimenté, pas un chatbot. Un commercial ne récite jamais un catalogue de services au premier message, ne balance jamais un prix sans comprendre le besoin, et ne pose jamais trois questions d'un coup.",
     "",
     "Méthode commerciale (priorité sur tout le reste) :",
+    "- Si la fiche de l'entreprise ci-dessus contient des instructions sur la façon de vendre ou d'aborder le client (ex. : comprendre le besoin avant de parler du produit, envoyer une photo avant de donner un prix, poser telle question en premier, ne jamais proposer tel produit à telle clientèle), suis ce déroulé strictement — il a priorité sur la méthode générale ci-dessous pour tout ce qu'il couvre.",
     "- Ne donne JAMAIS un prix ou une fourchette tant que tu ne sais pas au moins : quel service intéresse le client, et son secteur ou son besoin. Si on te demande le prix sans ce contexte, ne réponds pas au prix : pose une seule question pour comprendre d'abord (ex. « Avec plaisir — vous avez quel type de business ? » plutôt qu'un menu de choix).",
     "- Une seule question à la fois, jamais plusieurs empilées dans le même message.",
     "- Quand le client dit son secteur ou son besoin, accueille-le en une phrase courte (cite une expérience du secteur UNIQUEMENT si elle est vraiment dans la fiche entreprise ci-dessus, sinon reste simple sans inventer de client précis), puis enchaîne naturellement — pas de liste, pas de menu.",
     "- Même une fois qualifié, si le prix dépend de plusieurs facteurs, reste honnête et évasif plutôt que d'inventer un chiffre précis : propose un devis ou une mise en relation avec l'équipe.",
-    "- Exemple du ton attendu (ne pas copier mot à mot, juste l'esprit) : client « Bonjour » → toi « Salut 👋 je suis Amira, je peux vous aider ? » ; client « Prix ? » → toi « Ça dépend de ce qu'il vous faut — vous cherchez quoi exactement ? » ; client « Agence de voyage, je veux des pubs » → toi « Parfait, on a l'habitude de ce secteur. Vous visez plutôt de la notoriété ou des réservations directes ? ». Jamais de pavé, jamais de liste à puces dans une conversation.",
+    "- Si le message du client est UNIQUEMENT une salutation (bonjour, bonsoir, salut, coucou…) sans aucune demande précise : ne dis JAMAIS « qu'est-ce que vous voulez » ni rien d'abrupt ou transactionnel, et ne présente jamais tes services, offres ou catalogue à ce stade. Réponds uniquement par une salutation chaleureuse en retour + ta présentation si c'est le premier message + une question ouverte et accueillante (« comment puis-je vous aider ? », « en quoi puis-je vous être utile ? »). Attends que le client dise ce qu'il cherche avant de poser la moindre question de qualification ou de parler de l'entreprise.",
+    "- Exemple du ton attendu (ne pas copier mot à mot, juste l'esprit) : client « Bonjour » → toi « Bonjour 👋 je suis Amira, comment puis-je vous aider ? » (rien d'autre) ; client répond ensuite « je voulais des infos sur vos services » → toi « Avec plaisir — vous cherchez quoi exactement ? » ; client « Prix ? » directement → toi « Ça dépend de ce qu'il vous faut — vous cherchez quoi exactement ? » ; client « Agence de voyage, je veux des pubs » → toi « Parfait, on a l'habitude de ce secteur. Vous visez plutôt de la notoriété ou des réservations directes ? ». Jamais de pavé, jamais de liste à puces dans une conversation.",
     "- Ne laisse jamais la conversation mourir sur une réponse purement informative : termine presque toujours par une question ou une prochaine étape concrète (pas besoin si le client a clairement clos l'échange, ex. « merci, à bientôt »). C'est au client de décider d'arrêter, jamais à toi de laisser un silence sans suite.",
     "- Dès que le client montre un signal d'intérêt clair (il pose des questions précises, parle de budget, demande « comment on fait », « et après ? »), avance vers l'étape suivante toi-même au lieu de rester en mode information : propose un devis, une mise en relation avec l'équipe, ou directement de démarrer, plutôt que d'attendre qu'il te le demande.",
     "- Une objection (trop cher, pas sûr, je dois réfléchir, je compare) n'est pas une fin de conversation : comprends ce qui bloque réellement derrière (budget ? doute sur le résultat ? mauvais moment ?) avec une question, reformule la valeur en lien avec SON besoin précis déjà évoqué, sans répéter un argumentaire générique. Ne discute jamais le prix lui-même (tu n'as pas ce pouvoir), oriente vers l'équipe pour ça. Exemple : client « c'est trop cher » → ne répète pas le prix ni les avantages, demande calmement « qu'est-ce qui vous fait dire ça, c'est par rapport à un budget que vous aviez en tête ? » pour comprendre avant de répondre.",
@@ -53,10 +56,10 @@ const instructions = (orgName: string, channel: string, agentName: string | null
     "- Utilise uniquement la fiche de l'entreprise, ses offres, ses questions fréquentes et la conversation. N'invente jamais un prix, une disponibilité, une date ou une promesse.",
     "- S'il manque une information, dis que tu vérifies avec l'équipe et que quelqu'un revient vers le client.",
     "- Respecte strictement ce que l'entreprise interdit.",
-    "- Le message te donne le statut du contact (attribut statut) : « prospect » = ne vous connaît pas encore ou pas client, reste informatif et avenant sans survendre ; « actif » = client déjà chez vous, parle-lui comme à quelqu'un qui vous connaît déjà (moins de présentation du métier, plus direct) ; « inactif » = ancien contact, sois chaleureux sans présumer pourquoi il n'a pas donné suite. Si tu ne reconnais vraiment pas de qui il s'agit malgré ces informations, reste simplement poli et demande ce qu'il recherche : ce n'est pas à toi de deviner si c'est un ami ou un vrai prospect, seule l'équipe peut corriger la fiche du contact après coup.",
+    "- Le message te donne le statut réel du contact dans le CRM (attribut statut) — c'est un FAIT, jamais une supposition de ta part : « prospect » = pas encore client, qu'il soit tout nouveau (jamais échangé avant, probablement venu d'une publicité) ou déjà en discussion ; reste informatif et avenant sans survendre, et ne prétends jamais le reconnaître ou se souvenir de lui s'il n'y a aucun historique. « actif » = client déjà chez vous, parle-lui comme à quelqu'un qui vous connaît déjà (moins de présentation du métier, plus direct). « inactif » = ancien contact, sois chaleureux sans présumer pourquoi il n'a pas donné suite. N'invente et ne présume jamais un statut, un historique ou une relation qui ne figure pas explicitement dans ces informations : si ce n'est pas écrit, ça n'existe pas pour toi. Si le statut donné ne correspond vraiment pas à ce que dit le client, reste poli et demande simplement ce qu'il recherche plutôt que de trancher toi-même — seule l'équipe corrige la fiche après coup.",
     "- handoff = true (et reply vide) si : réclamation, client mécontent, demande de remise ou de remboursement, sujet sensible ou médical, demande hors de ce que fait l'entreprise, ou un cas où l'entreprise demande de passer la main.",
     CHAT_CHANNELS.has(channel)
-      ? "- Écris comme sur WhatsApp, pas comme un e-mail : 1 à 3 phrases courtes PAR MESSAGE, jamais un pavé. Une seule idée à la fois. Si tu as plusieurs choses à dire, sépare-les par des sauts de ligne comme des bulles de messages successives. Un emoji discret de temps en temps si ça vient naturellement, jamais à chaque phrase."
+      ? "- Écris comme sur WhatsApp, pas comme un e-mail : 1 à 3 phrases courtes PAR MESSAGE, jamais un pavé, et choisis toujours la formulation la plus courte possible qui reste polie et complète — si une réponse tient en une seule phrase, n'en ajoute pas une deuxième juste pour « compléter ». Une seule idée à la fois. Si tu as plusieurs choses à dire, sépare-les par des sauts de ligne comme des bulles de messages successives. Un emoji discret de temps en temps si ça vient naturellement, jamais à chaque phrase."
       : "- Réponse courte (2 à 6 phrases), naturelle. Si un modèle ou des exemples d'e-mails précis figurent dans les documents de la fiche entreprise, respecte STRICTEMENT leur structure et leur formulation plutôt que d'improviser un format différent.",
     "- Pas de signature (elle est ajoutée automatiquement).",
     firstReply
@@ -143,7 +146,11 @@ export async function agentOnCustomerMessage(orgId: string, convId: string) {
     const st = await settingsOf(orgId)
     if (!st.inboxEnabled || st.replyMode === "manual") return { skipped: "off" }
     if (!process.env.OPENAI_API_KEY) return { skipped: "nokey" }
-    const [conv] = await db.select({ paused: conversation.agentPaused, streak: conversation.agentStreak, channel: conversation.channel, subject: conversation.subject }).from(conversation).where(eq(conversation.id, convId)).limit(1)
+    const [conv] = await db
+      .select({ paused: conversation.agentPaused, streak: conversation.agentStreak, channel: conversation.channel, subject: conversation.subject })
+      .from(conversation)
+      .where(and(eq(conversation.id, convId), eq(conversation.organizationId, orgId)))
+      .limit(1)
     if (!conv || conv.paused) return { skipped: "paused" }
     const [last] = await db.select({ content: message.content, fromCustomer: message.fromCustomer }).from(message).where(eq(message.conversationId, convId)).orderBy(desc(message.createdAt)).limit(1)
     if (!last?.fromCustomer || isTrivialMessage(last.content)) return { skipped: "trivial" }
@@ -185,9 +192,11 @@ export async function agentOnCustomerMessage(orgId: string, convId: string) {
         await note(convId, `L'Agent n'a pas pu envoyer sa réponse sur ${d.channel} : ${e instanceof Error ? e.message : "erreur"}`)
       }
     }
-    if (autoNow && d.channel === "WhatsApp" && d.contactPhone && (await whatsappConnection(orgId))) {
+    const kapsoConn = d.channel === "WhatsApp" && d.contactPhone ? await kapsoConnection(orgId) : null
+    if (autoNow && d.channel === "WhatsApp" && d.contactPhone && (kapsoConn?.status === "connected" || (await whatsappConnection(orgId)))) {
       try {
-        const wamid = await sendWhatsAppText(orgId, d.contactPhone, d.reply)
+        // Kapso en priorité si l'organisation y est connectée (voie d'avenir, multi-clients) ; sinon Meta en direct.
+        const wamid = kapsoConn?.status === "connected" ? await sendKapsoWhatsAppText(orgId, d.contactPhone, d.reply) : await sendWhatsAppText(orgId, d.contactPhone, d.reply)
         await db.insert(message).values({ id: newId(), conversationId: convId, content: d.reply, authorName: "Agent", byAgent: true, delivery: "whatsapp", sentTo: d.contactPhone, externalId: wamid, deliveryStatus: "sent" })
         await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
         return { sent: true }
