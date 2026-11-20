@@ -4,7 +4,6 @@ import { activity, agentAction, agentSettings, contact, contactNote, conversatio
 import { MODEL_FAST, isOfficeHours, isTrivialMessage } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
-import { kapsoConnection, sendKapsoWhatsAppText } from "./kapso-messaging"
 import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
 import { newId } from "./util"
 
@@ -192,11 +191,9 @@ export async function agentOnCustomerMessage(orgId: string, convId: string) {
         await note(convId, `L'Agent n'a pas pu envoyer sa réponse sur ${d.channel} : ${e instanceof Error ? e.message : "erreur"}`)
       }
     }
-    const kapsoConn = d.channel === "WhatsApp" && d.contactPhone ? await kapsoConnection(orgId) : null
-    if (autoNow && d.channel === "WhatsApp" && d.contactPhone && (kapsoConn?.status === "connected" || (await whatsappConnection(orgId)))) {
+    if (autoNow && d.channel === "WhatsApp" && d.contactPhone && (await whatsappConnection(orgId))) {
       try {
-        // Kapso en priorité si l'organisation y est connectée (voie d'avenir, multi-clients) ; sinon Meta en direct.
-        const wamid = kapsoConn?.status === "connected" ? await sendKapsoWhatsAppText(orgId, d.contactPhone, d.reply) : await sendWhatsAppText(orgId, d.contactPhone, d.reply)
+        const wamid = await sendWhatsAppText(orgId, d.contactPhone, d.reply)
         await db.insert(message).values({ id: newId(), conversationId: convId, content: d.reply, authorName: "Agent", byAgent: true, delivery: "whatsapp", sentTo: d.contactPhone, externalId: wamid, deliveryStatus: "sent" })
         await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
         return { sent: true }

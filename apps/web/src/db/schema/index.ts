@@ -457,19 +457,6 @@ export const integrationMeta = pgTable(
   (t) => [primaryKey({ columns: [t.organizationId, t.kind] })],
 )
 
-// Connexion WhatsApp d'une organisation via Kapso (un « customer » Kapso par organisation).
-export const integrationKapso = pgTable("integration_kapso", {
-  organizationId: text("organization_id")
-    .primaryKey()
-    .references(() => organization.id, { onDelete: "cascade" }),
-  customerId: text("customer_id").notNull(),
-  phoneNumberId: text("phone_number_id").unique(),
-  phoneNumber: text("phone_number"),
-  status: text("status").notNull().default("pending"), // pending | connected | error
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-})
-
 export const apiRequestLog = pgTable("api_request_log", {
   id: text("id").primaryKey(),
   organizationId: text("organization_id")
