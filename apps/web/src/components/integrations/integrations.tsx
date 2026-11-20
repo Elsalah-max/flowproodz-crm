@@ -106,7 +106,7 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
     {
       title: "cat.group.communication",
       items: [
-        { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "connect", connected: data.kapso?.status === "connected", panel: "kapsoWhatsapp" },
+        { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: data.meta.enabled ? "connect" : "included", connected: !!data.meta.connections.whatsapp, panel: data.meta.enabled ? "metaWhatsapp" : "whatsapp" },
         { id: "gmail", name: "Gmail", desc: "cat.desc.gmail", icon: <Logo><SiGmail /></Logo>, color: "bg-[#EA4335]", kind: "connect", connected: !!data.email, panel: "email" },
         { id: "outlook", name: "Outlook", desc: "cat.desc.outlook", icon: <Logo><MailIcon /></Logo>, color: "bg-[#0078D4]", kind: "connect", connected: !!data.email, panel: "outlook" },
       ],
