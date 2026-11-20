@@ -3,9 +3,12 @@ dist/
 .output/
 .env
 .env.*
+!.env.production.example
 !.env.example
 !.env.supabase.example
 *.bak
 *.log
 .tanstack/
 .vercel/
+
+.vercel
