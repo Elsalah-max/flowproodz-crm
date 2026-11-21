@@ -577,6 +577,8 @@ export const extraEn: Record<keyof typeof extraFr, string> = {
   "agentSet.autoChannels": "Automatic sending: by email, and on WhatsApp, Messenger and Instagram when those accounts are connected. On other channels, the reply is prepared for approval.",
   "agentSet.maxAuto": "Automatic replies in a row, at most",
   "agentSet.maxAutoHint": "Beyond that, the Agent hands the conversation over to the team (prevents loops).",
+  "agentSet.ownerWhatsapp": "Your WhatsApp number (chat with the Agent)",
+  "agentSet.ownerWhatsappHint": "Message it from this number: it replies, looks things up in the CRM, and proposes actions for you to confirm (YES/NO). It also alerts you there when a client shows an important signal.",
   "agentSet.ownerOnly": "Only the workspace owner can set up the Agent.",
   "agentSet.saved": "Agent settings saved",
   "agentSet.usage": "Usage this month",

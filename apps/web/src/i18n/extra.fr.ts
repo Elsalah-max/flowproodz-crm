@@ -583,6 +583,8 @@ export const extraFr = {
   "agentSet.autoChannels": "Envoi automatique : par e-mail, et sur WhatsApp, Messenger et Instagram quand ces comptes sont connectés. Sur les autres canaux, la réponse est préparée pour validation.",
   "agentSet.maxAuto": "Réponses automatiques de suite, au plus",
   "agentSet.maxAutoHint": "Au-delà, l'Agent laisse la main à l'équipe dans la conversation (évite qu'il tourne en boucle).",
+  "agentSet.ownerWhatsapp": "Ton numéro WhatsApp (discuter avec l'Agent)",
+  "agentSet.ownerWhatsappHint": "Écris-lui depuis ce numéro : il répond, cherche dans le CRM, et te propose des actions à confirmer (OUI/NON). Il t'y alerte aussi quand un client montre un signal important.",
   "agentSet.ownerOnly": "Seul le propriétaire de l'espace peut régler l'Agent.",
   "agentSet.saved": "Réglages de l'Agent enregistrés",
   "agentSet.usage": "Consommation ce mois-ci",

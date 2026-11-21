@@ -1,8 +1,9 @@
 import { and, eq } from "drizzle-orm"
 import { db } from "@/db"
-import { integrationMeta, message } from "@/db/schema"
+import { agentSettings, integrationMeta, message } from "@/db/schema"
 import { decryptSecret, hmacHex, safeEqual } from "./crypto"
 import { receiveMessage } from "./inbound"
+import { handleOwnerWhatsAppMessage, matchesOwnerNumber } from "./agent-owner-chat"
 
 // Messagerie Meta côté serveur : réception (webhook) et envoi des messages WhatsApp (Cloud API),
 // Messenger (Page Facebook) et Instagram (messages privés du compte professionnel relié à la Page).
@@ -209,8 +210,15 @@ export async function handleMetaWebhook(payload: Payload) {
         try {
           const [dup] = await db.select({ id: message.id }).from(message).where(eq(message.externalId, m.id)).limit(1)
           if (dup) continue
-          const name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name
           const text = waText(m).trim() || "[Message vide]"
+          // Message venant du numéro WhatsApp du propriétaire : discussion avec l'Agent (CRM), jamais traité comme un prospect.
+          const [st] = await db.select({ ownerWhatsapp: agentSettings.ownerWhatsapp }).from(agentSettings).where(eq(agentSettings.organizationId, conn.orgId)).limit(1)
+          if (matchesOwnerNumber(st?.ownerWhatsapp, m.from)) {
+            await handleOwnerWhatsAppMessage(conn.orgId, `+${m.from}`, text)
+            received++
+            continue
+          }
+          const name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name
           await receiveMessage(conn.orgId, { channel: "WhatsApp", phone: `+${m.from}`, name, text, externalId: m.id })
           received++
         } catch (e) {

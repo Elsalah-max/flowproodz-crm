@@ -10,7 +10,7 @@ import { REPLY_MODES } from "@/lib/agent-config"
 import type { ReplyMode } from "@/lib/agent-config"
 import { saveAgentSettings } from "@/server/agent-chat"
 
-type Settings = { inboxEnabled: boolean; replyMode: string; offHoursOnly: boolean; officeStart: string; officeEnd: string; officeDays: number[]; maxAutoReplies: number; agentName: string | null }
+type Settings = { inboxEnabled: boolean; replyMode: string; offHoursOnly: boolean; officeStart: string; officeEnd: string; officeDays: number[]; maxAutoReplies: number; agentName: string | null; ownerWhatsapp: string | null }
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const
 
@@ -18,7 +18,7 @@ const DAYS = [1, 2, 3, 4, 5, 6, 7] as const
 export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Settings; usage: { used: number; quota: number }; canEdit: boolean }) {
   const { t } = useI18n()
   const router = useRouter()
-  const [f, setF] = useState({ ...settings, agentName: settings.agentName ?? "" })
+  const [f, setF] = useState({ ...settings, agentName: settings.agentName ?? "", ownerWhatsapp: settings.ownerWhatsapp ?? "" })
   const [busy, setBusy] = useState(false)
   const pct = usage.quota ? Math.min(100, Math.round((usage.used / usage.quota) * 100)) : 0
   const save = async () => {
@@ -108,6 +108,11 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
           <Field label={t("agentSet.maxAuto")} htmlFor="as-max">
             <Input id="as-max" type="number" min={1} max={50} className="w-24" value={f.maxAutoReplies} onChange={(e) => setF({ ...f, maxAutoReplies: Number(e.target.value) })} />
             <p className="text-xs text-muted-foreground">{t("agentSet.maxAutoHint")}</p>
+          </Field>
+
+          <Field label={t("agentSet.ownerWhatsapp")} htmlFor="as-owner-wa">
+            <Input id="as-owner-wa" placeholder="+216 XX XXX XXX" value={f.ownerWhatsapp} onChange={(e) => setF({ ...f, ownerWhatsapp: e.target.value })} />
+            <p className="text-xs text-muted-foreground">{t("agentSet.ownerWhatsappHint")}</p>
           </Field>
         </fieldset>
         {canEdit ? (

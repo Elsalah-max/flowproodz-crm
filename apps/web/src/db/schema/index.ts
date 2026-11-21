@@ -737,6 +737,8 @@ export const agentSettings = pgTable("agent_settings", {
   maxAutoReplies: integer("max_auto_replies").notNull().default(3),
   /** Prénom donné à l'Agent : il se présente ainsi au premier message du client (sinon reste anonyme, « l'équipe »). */
   agentName: text("agent_name"),
+  /** Numéro WhatsApp du propriétaire : les messages reçus de ce numéro vont à la discussion Agent (CRM), pas aux clients ; l'Agent y notifie aussi les signaux importants. */
+  ownerWhatsapp: text("owner_whatsapp"),
   updatedAt: updatedAt(),
 })
 

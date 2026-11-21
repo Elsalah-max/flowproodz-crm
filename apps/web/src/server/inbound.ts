@@ -1,6 +1,6 @@
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, notInArray, sql } from "drizzle-orm"
 import { db } from "@/db"
-import { contact, conversation, message } from "@/db/schema"
+import { contact, conversation, deal, message } from "@/db/schema"
 import { newId } from "./util"
 import { emitEvent } from "./webhooks"
 import { onMessageReceived } from "./automations-core"
@@ -73,6 +73,9 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
     else await tx.insert(conversation).values({ id: convId, organizationId: orgId, contactId: c.id, channel, subject: (input.subject?.trim() || `${channel} — ${author}`).slice(0, 200) })
     await tx.insert(message).values({ id: newId(), conversationId: convId, content: input.text, authorId: null, authorName: author, fromCustomer: true, externalId: input.externalId ?? null })
   })
+
+  // Le prospect a répondu (sur n'importe quel canal) : ses opportunités ouvertes ne sont plus « en silence ».
+  await db.update(deal).set({ updatedAt: new Date() }).where(and(eq(deal.contactId, c.id), eq(deal.archived, false), notInArray(deal.stage, ["Gagnée", "Perdue"])))
 
   await onMessageReceived(orgId, convId, c.id, channel)
   // L'Agent (pack Agent) prépare ou envoie sa réponse selon les réglages ; ne bloque jamais la réception.
