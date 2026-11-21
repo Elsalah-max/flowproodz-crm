@@ -51,6 +51,12 @@ const UpcomingTasksCard = lazy(() =>
   })),
 )
 
+const StaleProspectsCard = lazy(() =>
+  import("@/components/dashboard/stale-prospects-card").then((module) => ({
+    default: module.StaleProspectsCard,
+  })),
+)
+
 // -----------------------------------------------------------------------------
 // Loading component
 // -----------------------------------------------------------------------------
@@ -134,6 +140,12 @@ export function DashboardPage() {
         <div className="col-span-12 xl:col-span-4">
           <Suspense fallback={<DashboardCardLoader />}>
             <UpcomingTasksCard />
+          </Suspense>
+        </div>
+
+        <div className="col-span-12 xl:col-span-4">
+          <Suspense fallback={<DashboardCardLoader />}>
+            <StaleProspectsCard />
           </Suspense>
         </div>
 
