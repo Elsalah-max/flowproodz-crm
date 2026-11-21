@@ -43,7 +43,6 @@ export const Route = createFileRoute("/")({
 function HomePage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {/* eslint-disable-next-line react/no-danger -- JSON-LD statique, aucune donnée utilisateur */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ORG_JSON_LD) }} />
       <Navbar />
       <main>

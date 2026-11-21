@@ -7,6 +7,7 @@ import { AUTO_ORIGINS, renderTemplate } from "@/lib/automations"
 import type { AutomationKind, TemplateVars } from "@/lib/automations"
 import { addDays } from "@/lib/invoice-math"
 import { todayTunis } from "@/lib/subscription"
+import { orgHasAgent } from "./agent-llm"
 import { sendOrgMail } from "./mailer"
 import { newId } from "./util"
 
@@ -102,27 +103,75 @@ export function onNewLead(orgId: string, contactId: string, origin: string) {
   })
 }
 
-/** Message écrit reçu d'un contact : accusé de réception (au plus un par conversation et par jour), gardé dans l'Inbox. */
+/** Automatisation « accusé de réception » active, sans exiger l'e-mail connecté (peut n'envoyer que par WhatsApp). */
+async function activeMessageAutoreply(orgId: string): Promise<ActiveAutomation | null> {
+  const [row] = await db
+    .select({ a: automation, orgName: organization.name })
+    .from(automation)
+    .innerJoin(organization, eq(organization.id, automation.organizationId))
+    .where(and(eq(automation.organizationId, orgId), eq(automation.kind, "message_autoreply"), eq(automation.enabled, true), eq(organization.isDemo, false), isNull(organization.suspendedAt)))
+    .limit(1)
+  return row ? { ...row.a, orgName: row.orgName } : null
+}
+
+/** L'Agent (pack ia) est déjà réglé pour répondre lui-même automatiquement sur ce canal : l'accusé de réception générique ferait doublon. */
+async function agentWillAutoReply(orgId: string, channel: string) {
+  if (channel !== "E-mail" && channel !== "WhatsApp") return false
+  if (!(await orgHasAgent(orgId))) return false
+  // Import dynamique : agent-inbox-core importe meta-messaging, qui importe inbound, qui importe ce module.
+  const { settingsOf } = await import("./agent-inbox-core")
+  const st = await settingsOf(orgId)
+  return st.inboxEnabled && st.replyMode === "auto"
+}
+
+/** Message écrit reçu d'un contact : accusé de réception par e-mail ou WhatsApp (au plus un par conversation et par jour), gardé dans l'Inbox. Jamais si l'Agent va déjà répondre lui-même automatiquement (pas de double réponse). */
 export function onMessageReceived(orgId: string, conversationId: string, contactId: string, channel: string) {
   return safe("message_autoreply", async () => {
-    // Réponse par e-mail seulement aux messages écrits (pas à un WhatsApp ni à un appel).
-    if (channel === "WhatsApp" || channel === "Téléphone") return
-    const a = await activeAutomation(orgId, "message_autoreply")
+    if (channel !== "E-mail" && channel !== "WhatsApp") return
+    const a = await activeMessageAutoreply(orgId)
     if (!a) return
-    const c = await contactFor(orgId, contactId)
-    if (!c) return
-    const sent = await sendOnce(a, `${conversationId}:${todayTunis()}`, c)
-    if (!sent) return
-    await db.insert(message).values({
-      id: newId(),
-      conversationId,
-      content: sent.text,
-      authorId: null,
-      authorName: "Réponse automatique",
-      fromCustomer: false,
-      delivery: "email",
-      sentTo: c.email,
-    })
+    if (await agentWillAutoReply(orgId, channel)) return
+    const [c] = await db
+      .select({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName })
+      .from(contact)
+      .where(and(eq(contact.id, contactId), eq(contact.organizationId, orgId), eq(contact.archived, false)))
+      .limit(1)
+    const dest = channel === "WhatsApp" ? c?.phone : c?.email
+    if (!c || !dest) return
+    const vars = varsOf(c, a.orgName)
+    const subject = renderTemplate(a.subject, vars).slice(0, 250)
+    const text = renderTemplate(a.body, vars)
+    const id = newId()
+    const claimed = await db
+      .insert(automationLog)
+      .values({ id, organizationId: a.organizationId, kind: a.kind, ref: `${conversationId}:${todayTunis()}`, contactId: c.id, sentTo: dest, subject })
+      .onConflictDoNothing()
+      .returning({ id: automationLog.id })
+    if (claimed.length === 0) return
+    try {
+      if (channel === "WhatsApp") {
+        const { sendWhatsAppText } = await import("./meta-messaging")
+        await sendWhatsAppText(orgId, dest, text)
+      } else {
+        await sendOrgMail(orgId, { to: dest, subject, text, html: automationHtml(text) })
+      }
+      await db.update(automationLog).set({ status: "sent" }).where(eq(automationLog.id, id))
+      await db.insert(message).values({
+        id: newId(),
+        conversationId,
+        content: text,
+        authorId: null,
+        authorName: "Réponse automatique",
+        fromCustomer: false,
+        delivery: channel === "WhatsApp" ? "whatsapp" : "email",
+        sentTo: dest,
+      })
+    } catch (e) {
+      await db
+        .update(automationLog)
+        .set({ status: "failed", error: e instanceof Error ? e.message.slice(0, 300) : "erreur" })
+        .where(eq(automationLog.id, id))
+    }
   })
 }
 
