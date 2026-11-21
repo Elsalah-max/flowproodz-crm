@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm"
 import { db } from "@/db"
-import { agentSettings, integrationMeta, message } from "@/db/schema"
+import { agentSettings, contact, conversation, integrationMeta, message } from "@/db/schema"
 import { orgHasAgent, transcribeAudio } from "./agent-llm"
 import { decryptSecret, hmacHex, safeEqual } from "./crypto"
 import { receiveMessage } from "./inbound"
@@ -201,6 +201,23 @@ function waText(m: WaMessage) {
 
 const STATUS_RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 }
 
+/** Prévient le propriétaire qu'un message envoyé par l'Agent n'est en fait jamais arrivé. Ne lève jamais d'erreur. */
+async function notifyFailedAgentSend(orgId: string, conversationId: string) {
+  try {
+    const [st] = await db.select({ ownerWhatsapp: agentSettings.ownerWhatsapp }).from(agentSettings).where(eq(agentSettings.organizationId, orgId)).limit(1)
+    if (!st?.ownerWhatsapp) return
+    const [conv] = await db.select({ contactId: conversation.contactId }).from(conversation).where(eq(conversation.id, conversationId)).limit(1)
+    let name = "un contact"
+    if (conv?.contactId) {
+      const [c] = await db.select({ firstName: contact.firstName, lastName: contact.lastName }).from(contact).where(eq(contact.id, conv.contactId)).limit(1)
+      if (c) name = `${c.firstName} ${c.lastName}`.trim() || name
+    }
+    await sendWhatsAppText(orgId, st.ownerWhatsapp, `⚠️ Le message WhatsApp envoyé à ${name} n'est en fait jamais arrivé (refusé par WhatsApp après coup). Vérifie dans l'Inbox et recontacte-le autrement si besoin.`)
+  } catch (e) {
+    console.error("[whatsapp] notification échec de remise", e)
+  }
+}
+
 const MAX_AUDIO_BYTES = 24 * 1024 * 1024 // limite de l'API audio d'OpenAI (25 Mo)
 
 /** Télécharge puis transcrit une note vocale WhatsApp. Ne lève jamais d'erreur : null si indisponible (pack sans Agent, échec réseau, fichier trop lourd…). */
@@ -264,11 +281,14 @@ export async function handleMetaWebhook(payload: Payload) {
       }
       for (const s of v.statuses ?? []) {
         if (!STATUS_RANK[s.status]) continue
-        const [row] = await db.select({ id: message.id, status: message.deliveryStatus }).from(message).where(eq(message.externalId, s.id)).limit(1)
+        const [row] = await db.select({ id: message.id, status: message.deliveryStatus, byAgent: message.byAgent, conversationId: message.conversationId }).from(message).where(eq(message.externalId, s.id)).limit(1)
         // Les alertes peuvent arriver dans le désordre : on ne revient jamais en arrière (sauf échec).
         if (!row || (STATUS_RANK[row.status ?? ""] ?? 0) >= STATUS_RANK[s.status]!) continue
         await db.update(message).set({ deliveryStatus: s.status }).where(eq(message.id, row.id))
         statuses++
+        // L'Agent avait annoncé « message envoyé » en se fiant à l'acceptation initiale de Meta : si la remise échoue
+        // ensuite, le propriétaire doit le savoir, plutôt que de croire à tort que le client a bien reçu le message.
+        if (s.status === "failed" && row.byAgent) await notifyFailedAgentSend(conn.orgId, row.conversationId)
       }
     }
   }
