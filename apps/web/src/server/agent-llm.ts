@@ -1,7 +1,7 @@
-import OpenAI from "openai"
+import OpenAI, { toFile } from "openai"
 import { and, asc, count, eq, gte } from "drizzle-orm"
 import { db } from "@/db"
-import { agentDocument, agentProfile, agentUsage, organization } from "@/db/schema"
+import { agentDocument, agentProfile, agentUsage, member, organization, user } from "@/db/schema"
 import { LANGUAGE_LABELS, SECTOR_LABELS, TONE_LABELS } from "@/lib/agent-profile"
 import type { Sector } from "@/lib/agent-profile"
 import { costUsd } from "@/lib/agent-config"
@@ -35,6 +35,23 @@ export async function agentQuota(orgId: string) {
     .from(agentUsage)
     .where(and(eq(agentUsage.organizationId, orgId), gte(agentUsage.createdAt, monthStart())))
   return { used: n, quota: org?.quota ?? 0 }
+}
+
+/** Un espace a l'Agent IA (pack avec Agent, ou espace de l'éditeur) : sert à ne jamais facturer d'appel IA (transcription…) à un espace qui n'a pas ce pack. */
+export async function orgHasAgent(orgId: string): Promise<boolean> {
+  const [org] = await db.select({ plan: organization.plan }).from(organization).where(eq(organization.id, orgId)).limit(1)
+  if (!org) return false
+  if (org.plan === "ia") return true
+  const [admin] = await db.select({ id: user.id }).from(member).innerJoin(user, eq(user.id, member.userId)).where(and(eq(member.organizationId, orgId), eq(member.role, "owner"), eq(user.platformAdmin, true))).limit(1)
+  return !!admin
+}
+
+/** Transcrit un message vocal (note vocale WhatsApp…) en texte, via l'API audio d'OpenAI. Renvoie "" si l'Agent n'est pas configuré. */
+export async function transcribeAudio(buffer: ArrayBuffer, mimeType: string): Promise<string> {
+  if (!process.env.OPENAI_API_KEY) return ""
+  const file = await toFile(buffer, "voice.ogg", { type: mimeType || "audio/ogg" })
+  const res = await openai().audio.transcriptions.create({ file, model: "whisper-1" })
+  return res.text.trim()
 }
 
 /** Message échangé avec le modèle, dans un format indépendant du fournisseur. */
