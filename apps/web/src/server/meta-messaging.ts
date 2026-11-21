@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { agentSettings, integrationMeta, message } from "@/db/schema"
+import { orgHasAgent, transcribeAudio } from "./agent-llm"
 import { decryptSecret, hmacHex, safeEqual } from "./crypto"
 import { receiveMessage } from "./inbound"
 import { handleOwnerWhatsAppMessage, matchesOwnerNumber } from "./agent-owner-chat"
@@ -170,7 +171,18 @@ export async function subscribeWaba(wabaId: string, token: string) {
   }
 }
 
-type WaMessage = { id: string; from: string; type: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } }; image?: { caption?: string }; document?: { filename?: string; caption?: string }; location?: { latitude?: number; longitude?: number; name?: string } }
+type WaMessage = {
+  id: string
+  from: string
+  type: string
+  text?: { body?: string }
+  button?: { text?: string }
+  interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } }
+  image?: { caption?: string }
+  document?: { filename?: string; caption?: string }
+  location?: { latitude?: number; longitude?: number; name?: string }
+  audio?: { id: string; mime_type?: string }
+}
 type WaValue = { metadata?: { phone_number_id?: string }; contacts?: { wa_id?: string; profile?: { name?: string } }[]; messages?: WaMessage[]; statuses?: { id: string; status: string }[] }
 type Payload = { object?: string; entry?: { id?: string; changes?: { field?: string; value?: WaValue }[] }[] }
 
@@ -188,6 +200,30 @@ function waText(m: WaMessage) {
 }
 
 const STATUS_RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 }
+
+const MAX_AUDIO_BYTES = 24 * 1024 * 1024 // limite de l'API audio d'OpenAI (25 Mo)
+
+/** Télécharge puis transcrit une note vocale WhatsApp. Ne lève jamais d'erreur : null si indisponible (pack sans Agent, échec réseau, fichier trop lourd…). */
+async function transcribeIncomingAudio(orgId: string, mediaId: string): Promise<string | null> {
+  try {
+    if (!(await orgHasAgent(orgId))) return null
+    const conn = await whatsappConnection(orgId)
+    if (!conn) return null
+    const metaRes = await fetch(`${graphBase()}/${mediaId}`, { headers: { authorization: `Bearer ${conn.token}` }, signal: AbortSignal.timeout(10_000) })
+    const meta = (await metaRes.json().catch(() => ({}))) as { url?: string; mime_type?: string; file_size?: number }
+    if (!metaRes.ok || !meta.url) return null
+    if (meta.file_size && meta.file_size > MAX_AUDIO_BYTES) return null
+    const fileRes = await fetch(meta.url, { headers: { authorization: `Bearer ${conn.token}` }, signal: AbortSignal.timeout(20_000) })
+    if (!fileRes.ok) return null
+    const buffer = await fileRes.arrayBuffer()
+    if (buffer.byteLength > MAX_AUDIO_BYTES) return null
+    const text = await transcribeAudio(buffer, meta.mime_type ?? "audio/ogg")
+    return text || null
+  } catch (e) {
+    console.error("[whatsapp] transcription audio", e)
+    return null
+  }
+}
 
 /** Traite une alerte de Meta. Ne lève pas d'erreur : Meta doit toujours recevoir une réponse 200. */
 export async function handleMetaWebhook(payload: Payload) {
@@ -210,7 +246,8 @@ export async function handleMetaWebhook(payload: Payload) {
         try {
           const [dup] = await db.select({ id: message.id }).from(message).where(eq(message.externalId, m.id)).limit(1)
           if (dup) continue
-          const text = waText(m).trim() || "[Message vide]"
+          const transcribed = m.type === "audio" && m.audio?.id ? await transcribeIncomingAudio(conn.orgId, m.audio.id) : null
+          const text = transcribed ?? (waText(m).trim() || "[Message vide]")
           // Message venant du numéro WhatsApp du propriétaire : discussion avec l'Agent (CRM), jamais traité comme un prospect.
           const [st] = await db.select({ ownerWhatsapp: agentSettings.ownerWhatsapp }).from(agentSettings).where(eq(agentSettings.organizationId, conn.orgId)).limit(1)
           if (matchesOwnerNumber(st?.ownerWhatsapp, m.from)) {
