@@ -46,7 +46,12 @@ export const CHAT_TOOLS: ToolDef[] = [
   { name: "propose_create_task", description: "PROPOSE de créer une tâche (l'utilisateur confirme ensuite).", inputSchema: s({ title: str("Titre"), due_date: str("Échéance AAAA-MM-JJ"), contact_id: str("Contact lié (facultatif)"), type: { type: "string", enum: ["Tâche", "Appel", "Rendez-vous"] } }, ["title"]) },
   { name: "propose_add_note", description: "PROPOSE d'ajouter une note sur la fiche d'un contact.", inputSchema: s({ contact_id: str("Contact"), text: str("Contenu de la note") }, ["contact_id", "text"]) },
   { name: "propose_create_contact", description: "PROPOSE de créer un contact (prospect).", inputSchema: s({ first_name: str("Prénom"), last_name: str("Nom"), email: str("E-mail"), phone: str("Téléphone") }, ["first_name"]) },
-  { name: "propose_move_deal", description: "PROPOSE de changer l'étape d'une opportunité.", inputSchema: s({ deal_id: str("Opportunité"), stage: { type: "string", enum: [...DEAL_STAGES] } }, ["deal_id", "stage"]) },
+  {
+    name: "propose_move_deal",
+    description:
+      "PROPOSE de changer l'étape d'une opportunité, ou de remettre à jour la date de dernier contact d'une opportunité qui n'a pas changé d'étape (même étape qu'avant) : utile quand l'utilisateur rapporte une action réelle (appel fait, relance) sur une opportunité déjà ouverte.",
+    inputSchema: s({ deal_id: str("Opportunité"), stage: { type: "string", enum: [...DEAL_STAGES] } }, ["deal_id", "stage"]),
+  },
   {
     name: "propose_quote_draft",
     description: "PROPOSE de préparer un devis en BROUILLON pour un contact, avec les prix des offres de l'entreprise. Il n'est pas envoyé au client.",
@@ -69,6 +74,12 @@ export const CHAT_TOOLS: ToolDef[] = [
     description:
       "PROPOSE d'envoyer un message WhatsApp à un contact. Rédige un message complet, court (style WhatsApp), prêt à envoyer. Impossible si le contact n'a pas écrit depuis plus de 24h (règle WhatsApp) : l'envoi échouera alors et le dira clairement.",
     inputSchema: s({ contact_id: str("Contact destinataire"), text: str("Message complet, court, prêt à envoyer") }, ["contact_id", "text"]),
+  },
+  {
+    name: "propose_create_deal",
+    description:
+      "PROPOSE de créer une opportunité (pipeline de vente) pour un contact qu'on vient d'engager réellement (appel fait, présentation envoyée, rendez-vous pris). À utiliser quand l'utilisateur rapporte une action concrète sur un contact et qu'aucune opportunité ouverte n'existe déjà pour lui (vérifie avec search_deals avant).",
+    inputSchema: s({ contact_id: str("Contact"), name: str("Nom de l'opportunité (ex. « Présentation envoyée »)"), stage: { type: "string", enum: [...DEAL_STAGES] } }, ["contact_id", "stage"]),
   },
 ]
 
@@ -237,6 +248,12 @@ async function proposeAction(ctx: ToolCtx, kind: string, input: In): Promise<{ t
     if (!c) return { text: json({ erreur: "Contact introuvable" }) }
     if (!c.phone) return { text: json({ erreur: "Ce contact n'a pas de numéro de téléphone" }) }
     summary = `Envoyer un message WhatsApp à ${name(c)} : « ${txt(input.text, 150)} »`
+  } else if (kind === "create_deal") {
+    const c = await contactOf(ctx.orgId, txt(input.contact_id, 64))
+    if (!c) return { text: json({ erreur: "Contact introuvable" }) }
+    const stage = txt(input.stage, 30)
+    if (!DEAL_STAGES.includes(stage as DealStage)) return { text: json({ erreur: "Étape inconnue" }) }
+    summary = `Créer l'opportunité « ${txt(input.name, 200) || `Opportunité — ${name(c)}`} » pour ${name(c)} à l'étape ${stage}`
   } else return { text: json({ erreur: "Action inconnue" }) }
   const id = newId()
   await db.insert(agentAction).values({ id, organizationId: ctx.orgId, source: "chat", chatId: ctx.chatId, kind, payload: input, summary })
@@ -335,6 +352,14 @@ export async function executeAction(orgId: string, actor: { id: string; name: st
     const convId = await findOrCreateConversation(orgId, c.id, "WhatsApp", `WhatsApp — ${name(c)}`)
     await db.insert(message).values({ id: newId(), conversationId: convId, content: text, authorName: `${actor.name} (Agent)`, byAgent: true, delivery: "whatsapp", sentTo: c.phone, externalId: wamid, deliveryStatus: "sent" })
     return { result: `Message WhatsApp envoyé à ${c.phone}`, link: `/contacts/${c.id}` }
+  }
+  if (a.kind === "create_deal") {
+    const c = await contactOf(orgId, txt(p.contact_id, 64))
+    if (!c) throw new Error("Contact introuvable")
+    const stage = (DEAL_STAGES.includes(txt(p.stage, 30) as DealStage) ? txt(p.stage, 30) : "Qualification") as DealStage
+    const id = newId()
+    await db.insert(deal).values({ id, organizationId: orgId, name: txt(p.name, 200) || `Opportunité — ${name(c)}`, stage, probability: STAGE_PROBABILITY[stage], contactId: c.id, ownerId: actor.id })
+    return { result: `Opportunité créée pour ${name(c)} à l'étape ${stage}`, link: "/deals" }
   }
   throw new Error("Action inconnue")
 }

@@ -16,11 +16,9 @@ import { errorMessage } from "@/lib/format"
 import {
   confirmMetaChoice,
   connectAgent,
-  connectKapsoWhatsApp,
   createApiKey,
   createWebhook,
   deleteApiKey,
-  disconnectKapsoWhatsApp,
   disconnectMeta,
   deleteWebhook,
   disableCalendar,
@@ -85,7 +83,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "kapsoWhatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds"
+type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds"
 
 type CatalogItem = {
   id: string
@@ -106,7 +104,7 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
     {
       title: "cat.group.communication",
       items: [
-        { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "connect", connected: data.kapso?.status === "connected", panel: "kapsoWhatsapp" },
+        { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: data.meta.enabled ? "connect" : "included", connected: !!data.meta.connections.whatsapp, panel: data.meta.enabled ? "metaWhatsapp" : "whatsapp" },
         { id: "gmail", name: "Gmail", desc: "cat.desc.gmail", icon: <Logo><SiGmail /></Logo>, color: "bg-[#EA4335]", kind: "connect", connected: !!data.email, panel: "email" },
         { id: "outlook", name: "Outlook", desc: "cat.desc.outlook", icon: <Logo><MailIcon /></Logo>, color: "bg-[#0078D4]", kind: "connect", connected: !!data.email, panel: "outlook" },
       ],
@@ -224,8 +222,6 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
       )
     case "whatsapp":
       return <InfoPanel title={t("mkt.wa.title")} lines={[t("cat.directSoon.wa"), t("mkt.wa.hint"), t("mkt.wa.where")]} />
-    case "kapsoWhatsapp":
-      return <KapsoPanel data={data} />
     case "social":
       return <InfoPanel title={t("mkt.social.title")} lines={[t("mkt.social.hint")]} />
     case "analytics":
@@ -241,14 +237,12 @@ export function Integrations({
   metaStatus,
   metaKind,
   metaChoice,
-  kapsoStatus,
 }: {
   data: Data
   gmailStatus?: string
   metaStatus?: string
   metaKind?: string
   metaChoice?: string
-  kapsoStatus?: string
 }) {
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -295,20 +289,6 @@ export function Integrations({
       handled.current = null
     })
   }, [gmailStatus])
-
-  // Retour du client après la connexion de son numéro WhatsApp via Kapso.
-  const kapsoHandled = useRef<string | null>(null)
-  useEffect(() => {
-    if (!kapsoStatus || kapsoHandled.current === kapsoStatus) return
-    kapsoHandled.current = kapsoStatus
-    const msg: Record<string, TKey> = { connected: "int.kapso.connected", pending: "int.kapso.pending", error: "int.kapso.error" }
-    const key = msg[kapsoStatus]
-    if (key) (kapsoStatus === "connected" ? toast.ok : kapsoStatus === "pending" ? toast.ok : toast.error)(t(key))
-    setOpen(buildCatalog(data).flatMap((g) => g.items).find((i) => i.id === "whatsapp") ?? null)
-    void navigate({ to: "/integrations", search: {}, replace: true }).then(() => {
-      kapsoHandled.current = null
-    })
-  }, [kapsoStatus])
 
   // Lancement : seules WhatsApp et Gmail sont prêtes à être proposées aux clients.
   // Les autres restent dans le catalogue (rien n'est supprimé) mais cachées de cette page jusqu'à ce que
@@ -497,48 +477,6 @@ function MetaPanel({ kind, data }: { kind: MetaKind; data: Data }) {
       </Card>
       {!conn && !data.meta.enabled && session.platformAdmin && <MetaSetupGuide />}
     </div>
-  )
-}
-
-function KapsoPanel({ data }: { data: Data }) {
-  const { t } = useI18n()
-  const { run, busy: disBusy } = useAction()
-  const [connecting, setConnecting] = useState(false)
-  const connected = data.kapso?.status === "connected"
-  const pending = !!data.kapso && !connected
-  const dis = !data.owner || disBusy || connecting
-  const connect = async () => {
-    setConnecting(true)
-    try {
-      const res = await connectKapsoWhatsApp()
-      window.location.href = res.url
-    } catch (e) {
-      toast.error(errorMessage(e))
-      setConnecting(false)
-    }
-  }
-  return (
-    <Card title={t("int.kapso.title")} hint={t("int.kapso.how")} icon={<Logo><SiWhatsapp /></Logo>} status={<Pill tone={connected ? "green" : "neutral"}>{connected ? t("int.connected") : t("int.notConnected")}</Pill>}>
-      {connected ? (
-        <div className="grid gap-3">
-          <p className="text-sm font-medium">{t("int.kapso.connectedAs", { phone: data.kapso?.phoneNumber ?? "" })}</p>
-          <div>
-            <Button type="button" variant="outline" disabled={dis} onClick={() => run(() => disconnectKapsoWhatsApp(), t("int.kapso.disconnected"))}>
-              {t("int.kapso.disconnect")}
-            </Button>
-          </div>
-        </div>
-      ) : !data.owner ? (
-        <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
-      ) : (
-        <div className="grid gap-3">
-          {pending && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">{t("int.kapso.pending")}</p>}
-          <Button type="button" size="lg" className="w-fit" disabled={dis} onClick={connect}>
-            {t("int.kapso.connectCta")}
-          </Button>
-        </div>
-      )}
-    </Card>
   )
 }
 

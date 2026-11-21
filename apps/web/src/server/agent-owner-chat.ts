@@ -1,0 +1,117 @@
+import { and, desc, eq } from "drizzle-orm"
+import { db } from "@/db"
+import { agentAction, agentChat, agentChatMessage, member, organization, user } from "@/db/schema"
+import { AgentUnavailable, businessContext, callModel } from "./agent-llm"
+import type { ChatMessage } from "./agent-llm"
+import { chatInstructions, MAX_STEPS, pickModel } from "./agent-chat"
+import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
+import { sendWhatsAppText } from "./meta-messaging"
+import { newId } from "./util"
+
+// Discussion WhatsApp du propriétaire avec l'Agent : même cerveau que la discussion « Agent » de la CRM
+// (lecture du CRM, actions proposées confirmées par OUI/NON), mais côté canal WhatsApp.
+
+const digits = (v: string) => v.replace(/\D/g, "")
+
+/** Les 8 derniers chiffres suffisent à reconnaître un numéro, avec ou sans indicatif (+216…). */
+export function matchesOwnerNumber(ownerWhatsapp: string | null | undefined, fromPhone: string) {
+  if (!ownerWhatsapp) return false
+  const a = digits(ownerWhatsapp)
+  const b = digits(fromPhone)
+  return a.length >= 8 && b.length >= 8 && a.slice(-8) === b.slice(-8)
+}
+
+/** Une seule discussion WhatsApp par espace (aussi visible dans la discussion Agent de la CRM). */
+const ownerChatId = (orgId: string) => `wa-owner-${orgId}`
+
+const YES = /^(oui|ok|okay|d'accord|daccord|confirme|confirmer|vas-y|vasy|go|yes|yep)[.!]*$/i
+const NO = /^(non|annule|annuler|stop|cancel|no)[.!]*$/i
+
+/** Message WhatsApp reçu du numéro du propriétaire : jamais traité comme un prospect. Ne lève jamais d'erreur. */
+export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: string, text: string) {
+  try {
+    if (!process.env.OPENAI_API_KEY) return
+    const [org] = await db.select({ name: organization.name, currency: organization.currency }).from(organization).where(eq(organization.id, orgId)).limit(1)
+    if (!org) return
+    const [owner] = await db
+      .select({ userId: member.userId, name: user.name })
+      .from(member)
+      .innerJoin(user, eq(user.id, member.userId))
+      .where(and(eq(member.organizationId, orgId), eq(member.role, "owner")))
+      .limit(1)
+    if (!owner) return
+
+    const chatId = ownerChatId(orgId)
+    await db.insert(agentChat).values({ id: chatId, organizationId: orgId, userId: owner.userId, title: "WhatsApp" }).onConflictDoNothing()
+
+    // Une action en attente de confirmation : un oui/non la tranche directement, sans repasser par le modèle.
+    const [pending] = await db
+      .select()
+      .from(agentAction)
+      .where(and(eq(agentAction.chatId, chatId), eq(agentAction.status, "pending")))
+      .orderBy(desc(agentAction.createdAt))
+      .limit(1)
+    const clean = text.trim()
+    if (pending && YES.test(clean)) {
+      const claimed = await db.update(agentAction).set({ status: "running" }).where(and(eq(agentAction.id, pending.id), eq(agentAction.status, "pending"))).returning({ id: agentAction.id })
+      let reply = "Déjà traité."
+      if (claimed.length) {
+        try {
+          const r = await executeAction(orgId, { id: owner.userId, name: owner.name, currency: org.currency }, pending)
+          await db.update(agentAction).set({ status: "done", result: JSON.stringify(r), decidedBy: owner.userId, decidedAt: new Date() }).where(eq(agentAction.id, pending.id))
+          reply = r.result
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "Erreur"
+          await db.update(agentAction).set({ status: "failed", result: JSON.stringify({ result: msg }), decidedBy: owner.userId, decidedAt: new Date() }).where(eq(agentAction.id, pending.id))
+          reply = `Échec : ${msg}`
+        }
+      }
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
+      await sendWhatsAppText(orgId, fromPhone, reply)
+      return
+    }
+    if (pending && NO.test(clean)) {
+      await db.update(agentAction).set({ status: "cancelled", decidedBy: owner.userId, decidedAt: new Date() }).where(and(eq(agentAction.id, pending.id), eq(agentAction.status, "pending")))
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: "Annulé." })
+      await sendWhatsAppText(orgId, fromPhone, "Annulé.")
+      return
+    }
+
+    await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
+    const history = (await db.select({ role: agentChatMessage.role, content: agentChatMessage.content }).from(agentChatMessage).where(eq(agentChatMessage.chatId, chatId)).orderBy(desc(agentChatMessage.createdAt)).limit(12)).reverse()
+    const messages: ChatMessage[] = history.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))
+    while (messages.length && messages[0]!.role !== "user") messages.shift()
+
+    const biz = await businessContext(orgId, org.name)
+    const system = `${biz.text}\n\n${chatInstructions({ organizationName: org.name, name: owner.name, currency: org.currency })}\n\nTu réponds par WhatsApp : reste très court (3-4 lignes au plus), sans mise en forme markdown. Pour toute action proposée, termine par « Réponds OUI pour confirmer, ou NON pour annuler. »`
+    const model = pickModel(text)
+    const ctx = { orgId, userId: owner.userId, userName: owner.name, currency: org.currency, chatId }
+    let answer = ""
+    try {
+      for (let step = 0; step < MAX_STEPS; step++) {
+        const res = await callModel({ orgId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 1024, effort: "low" })
+        if (res.stopReason !== "tool_calls" || res.toolCalls.length === 0) {
+          answer = res.text
+          break
+        }
+        messages.push({ role: "assistant", content: res.text || null, toolCalls: res.toolCalls })
+        for (const tc of res.toolCalls) {
+          try {
+            const r = await runChatTool(ctx, tc.name, tc.input)
+            messages.push({ role: "tool", toolCallId: tc.id, content: r.text })
+          } catch (e) {
+            messages.push({ role: "tool", toolCallId: tc.id, content: `Erreur : ${e instanceof Error ? e.message : "inconnue"}` })
+          }
+        }
+        if (step === MAX_STEPS - 1) answer = "J'ai besoin de précisions pour continuer."
+      }
+    } catch (e) {
+      answer = e instanceof AgentUnavailable ? e.message : "L'Agent n'a pas pu répondre, réessaie dans un instant."
+    }
+    await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: answer || "…" })
+    await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
+    await sendWhatsAppText(orgId, fromPhone, answer || "…")
+  } catch (e) {
+    console.error("[agent] discussion WhatsApp propriétaire", e)
+  }
+}

@@ -457,19 +457,6 @@ export const integrationMeta = pgTable(
   (t) => [primaryKey({ columns: [t.organizationId, t.kind] })],
 )
 
-// Connexion WhatsApp d'une organisation via Kapso (un « customer » Kapso par organisation).
-export const integrationKapso = pgTable("integration_kapso", {
-  organizationId: text("organization_id")
-    .primaryKey()
-    .references(() => organization.id, { onDelete: "cascade" }),
-  customerId: text("customer_id").notNull(),
-  phoneNumberId: text("phone_number_id").unique(),
-  phoneNumber: text("phone_number"),
-  status: text("status").notNull().default("pending"), // pending | connected | error
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-})
-
 export const apiRequestLog = pgTable("api_request_log", {
   id: text("id").primaryKey(),
   organizationId: text("organization_id")
@@ -750,6 +737,8 @@ export const agentSettings = pgTable("agent_settings", {
   maxAutoReplies: integer("max_auto_replies").notNull().default(3),
   /** Prénom donné à l'Agent : il se présente ainsi au premier message du client (sinon reste anonyme, « l'équipe »). */
   agentName: text("agent_name"),
+  /** Numéro WhatsApp du propriétaire : les messages reçus de ce numéro vont à la discussion Agent (CRM), pas aux clients ; l'Agent y notifie aussi les signaux importants. */
+  ownerWhatsapp: text("owner_whatsapp"),
   updatedAt: updatedAt(),
 })
 

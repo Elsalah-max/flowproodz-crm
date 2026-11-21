@@ -56,7 +56,6 @@ import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$tok
 import { Route as ApiCronDailyRouteImport } from './routes/api.cron.daily'
 import { Route as ApiExportKindRouteImport } from './routes/api.export.$kind'
 import { Route as ApiGoogleAdsTokenRouteImport } from './routes/api.google-ads.$token'
-import { Route as ApiKapsoWebhookRouteImport } from './routes/api.kapso.webhook'
 import { Route as ApiKonnectWebhookRouteImport } from './routes/api.konnect.webhook'
 import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
 import { Route as ApiMetaWebhookRouteImport } from './routes/api.meta.webhook'
@@ -72,7 +71,6 @@ import { Route as ApiAgentDocumentIdRouteImport } from './routes/api.agent.docum
 import { Route as ApiContactDocumentIdRouteImport } from './routes/api.contact.document.$id'
 import { Route as ApiIntegrationsGmailCallbackRouteImport } from './routes/api.integrations.gmail.callback'
 import { Route as ApiIntegrationsGmailStartRouteImport } from './routes/api.integrations.gmail.start'
-import { Route as ApiIntegrationsKapsoCallbackRouteImport } from './routes/api.integrations.kapso.callback'
 import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api.integrations.meta.callback'
 import { Route as ApiIntegrationsMetaStartRouteImport } from './routes/api.integrations.meta.start'
 import { Route as AppBillingQuotesEditQuoteIdRouteImport } from './routes/_app.billing.quotes.edit.$quoteId'
@@ -312,11 +310,6 @@ const ApiGoogleAdsTokenRoute = ApiGoogleAdsTokenRouteImport.update({
   path: '/api/google-ads/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiKapsoWebhookRoute = ApiKapsoWebhookRouteImport.update({
-  id: '/api/kapso/webhook',
-  path: '/api/kapso/webhook',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiKonnectWebhookRoute = ApiKonnectWebhookRouteImport.update({
   id: '/api/konnect/webhook',
   path: '/api/konnect/webhook',
@@ -396,12 +389,6 @@ const ApiIntegrationsGmailStartRoute =
     path: '/api/integrations/gmail/start',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiIntegrationsKapsoCallbackRoute =
-  ApiIntegrationsKapsoCallbackRouteImport.update({
-    id: '/api/integrations/kapso/callback',
-    path: '/api/integrations/kapso/callback',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiIntegrationsMetaCallbackRoute =
   ApiIntegrationsMetaCallbackRouteImport.update({
     id: '/api/integrations/meta/callback',
@@ -468,7 +455,6 @@ export interface FileRoutesByFullPath {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
-  '/api/kapso/webhook': typeof ApiKapsoWebhookRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
@@ -488,7 +474,6 @@ export interface FileRoutesByFullPath {
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
-  '/api/integrations/kapso/callback': typeof ApiIntegrationsKapsoCallbackRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/billing/quotes/': typeof AppBillingQuotesIndexRoute
@@ -537,7 +522,6 @@ export interface FileRoutesByTo {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
-  '/api/kapso/webhook': typeof ApiKapsoWebhookRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
@@ -557,7 +541,6 @@ export interface FileRoutesByTo {
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
-  '/api/integrations/kapso/callback': typeof ApiIntegrationsKapsoCallbackRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/billing/quotes': typeof AppBillingQuotesIndexRoute
@@ -608,7 +591,6 @@ export interface FileRoutesById {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
-  '/api/kapso/webhook': typeof ApiKapsoWebhookRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
@@ -628,7 +610,6 @@ export interface FileRoutesById {
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
-  '/api/integrations/kapso/callback': typeof ApiIntegrationsKapsoCallbackRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/_app/billing/quotes/': typeof AppBillingQuotesIndexRoute
@@ -679,7 +660,6 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/export/$kind'
     | '/api/google-ads/$token'
-    | '/api/kapso/webhook'
     | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
@@ -699,7 +679,6 @@ export interface FileRouteTypes {
     | '/api/contact/document/$id'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
-    | '/api/integrations/kapso/callback'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/billing/quotes/'
@@ -748,7 +727,6 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/export/$kind'
     | '/api/google-ads/$token'
-    | '/api/kapso/webhook'
     | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
@@ -768,7 +746,6 @@ export interface FileRouteTypes {
     | '/api/contact/document/$id'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
-    | '/api/integrations/kapso/callback'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/billing/quotes'
@@ -818,7 +795,6 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/export/$kind'
     | '/api/google-ads/$token'
-    | '/api/kapso/webhook'
     | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
@@ -838,7 +814,6 @@ export interface FileRouteTypes {
     | '/api/contact/document/$id'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
-    | '/api/integrations/kapso/callback'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/_app/billing/quotes/'
@@ -869,7 +844,6 @@ export interface RootRouteChildren {
   ApiCronDailyRoute: typeof ApiCronDailyRoute
   ApiExportKindRoute: typeof ApiExportKindRoute
   ApiGoogleAdsTokenRoute: typeof ApiGoogleAdsTokenRoute
-  ApiKapsoWebhookRoute: typeof ApiKapsoWebhookRoute
   ApiKonnectWebhookRoute: typeof ApiKonnectWebhookRoute
   ApiLeadTokenRoute: typeof ApiLeadTokenRoute
   ApiMetaWebhookRoute: typeof ApiMetaWebhookRoute
@@ -878,7 +852,6 @@ export interface RootRouteChildren {
   ApiContactDocumentIdRoute: typeof ApiContactDocumentIdRoute
   ApiIntegrationsGmailCallbackRoute: typeof ApiIntegrationsGmailCallbackRoute
   ApiIntegrationsGmailStartRoute: typeof ApiIntegrationsGmailStartRoute
-  ApiIntegrationsKapsoCallbackRoute: typeof ApiIntegrationsKapsoCallbackRoute
   ApiIntegrationsMetaCallbackRoute: typeof ApiIntegrationsMetaCallbackRoute
   ApiIntegrationsMetaStartRoute: typeof ApiIntegrationsMetaStartRoute
 }
@@ -1214,13 +1187,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGoogleAdsTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/kapso/webhook': {
-      id: '/api/kapso/webhook'
-      path: '/api/kapso/webhook'
-      fullPath: '/api/kapso/webhook'
-      preLoaderRoute: typeof ApiKapsoWebhookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/konnect/webhook': {
       id: '/api/konnect/webhook'
       path: '/api/konnect/webhook'
@@ -1324,13 +1290,6 @@ declare module '@tanstack/react-router' {
       path: '/api/integrations/gmail/start'
       fullPath: '/api/integrations/gmail/start'
       preLoaderRoute: typeof ApiIntegrationsGmailStartRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/kapso/callback': {
-      id: '/api/integrations/kapso/callback'
-      path: '/api/integrations/kapso/callback'
-      fullPath: '/api/integrations/kapso/callback'
-      preLoaderRoute: typeof ApiIntegrationsKapsoCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/integrations/meta/callback': {
@@ -1465,7 +1424,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronDailyRoute: ApiCronDailyRoute,
   ApiExportKindRoute: ApiExportKindRoute,
   ApiGoogleAdsTokenRoute: ApiGoogleAdsTokenRoute,
-  ApiKapsoWebhookRoute: ApiKapsoWebhookRoute,
   ApiKonnectWebhookRoute: ApiKonnectWebhookRoute,
   ApiLeadTokenRoute: ApiLeadTokenRoute,
   ApiMetaWebhookRoute: ApiMetaWebhookRoute,
@@ -1474,7 +1432,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiContactDocumentIdRoute: ApiContactDocumentIdRoute,
   ApiIntegrationsGmailCallbackRoute: ApiIntegrationsGmailCallbackRoute,
   ApiIntegrationsGmailStartRoute: ApiIntegrationsGmailStartRoute,
-  ApiIntegrationsKapsoCallbackRoute: ApiIntegrationsKapsoCallbackRoute,
   ApiIntegrationsMetaCallbackRoute: ApiIntegrationsMetaCallbackRoute,
   ApiIntegrationsMetaStartRoute: ApiIntegrationsMetaStartRoute,
 }

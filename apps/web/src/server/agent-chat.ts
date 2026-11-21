@@ -24,12 +24,12 @@ function assertAccess(s: Session) {
 
 /** Questions offertes dans la démo. */
 const DEMO_QUESTIONS = 5
-const MAX_STEPS = 6
+export const MAX_STEPS = 6
 
 /** Travail difficile (devis, analyses) : modèle plus puissant ; le reste : modèle rapide et économique. */
-const pickModel = (text: string) => (/devis|analy|strat[ée]g|compar|rapport|pr[ée]vision|plan d'action|proposition commerciale/i.test(text) ? MODEL_SMART : MODEL_FAST)
+export const pickModel = (text: string) => (/devis|analy|strat[ée]g|compar|rapport|pr[ée]vision|plan d'action|proposition commerciale/i.test(text) ? MODEL_SMART : MODEL_FAST)
 
-function chatInstructions(s: Session) {
+export function chatInstructions(s: { organizationName: string; name: string; currency: string }) {
   return [
     `Tu es l'Agent de ${s.organizationName}, intégré au CRM Flowproodz. Tu aides ${s.name}, membre de l'équipe.`,
     `Date du jour : ${todayTunis()} (heure de Tunis). Monnaie : ${s.currency}.`,
@@ -39,6 +39,7 @@ function chatInstructions(s: Session) {
     "- Cherche dans le CRM avec les outils avant de répondre. N'invente jamais un chiffre, un nom, un prix ou un identifiant.",
     "- Pour toute modification (tâche, note, contact, étape d'une vente, devis) ou tout envoi (e-mail, WhatsApp), utilise un outil propose_… : l'utilisateur voit le message complet et confirme avant qu'il parte. Ne dis jamais qu'un envoi est fait avant confirmation : dis qu'il attend sa confirmation.",
     "- Pour envoyer un e-mail ou un WhatsApp, rédige le message en entier (objet + corps, ou texte complet) : ne demande jamais à l'utilisateur de l'écrire à ta place.",
+    "- Quand l'utilisateur rapporte une action réelle avec un contact (appel fait, présentation envoyée, rendez-vous pris) : cherche avec search_deals s'il existe déjà une opportunité ouverte pour ce contact. Si oui, propose_move_deal (même étape si elle n'a pas changé : ça remet simplement à jour la date de dernier contact, pour que le suivi des relances reste juste). Si non, propose_create_deal à l'étape qui correspond.",
     "- Un WhatsApp ne peut partir que si le contact a écrit dans les 24 dernières heures (règle de WhatsApp, pas du CRM) : si l'envoi échoue pour cette raison, explique-le clairement, ne réessaie pas en boucle.",
     "- Tu ne peux pas supprimer ni modifier une facture.",
     "- Pour un devis, utilise les prix des offres de l'entreprise ; si un prix manque, demande-le.",
@@ -231,6 +232,7 @@ export const saveAgentSettings = createServerFn({ method: "POST" })
       officeDays: z.array(z.number().int().min(1).max(7)).max(7),
       maxAutoReplies: z.number().int().min(1, "Au moins 1").max(50, "50 au plus"),
       agentName: z.string().trim().max(40, "40 caractères au plus").optional(),
+      ownerWhatsapp: z.string().trim().max(30, "Numéro trop long").optional(),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -238,7 +240,7 @@ export const saveAgentSettings = createServerFn({ method: "POST" })
     assertAccess(s)
     if (s.role !== "owner" && !s.demo) throw new Error("Seul le propriétaire de l'espace peut régler l'Agent.")
     if (data.officeEnd <= data.officeStart) throw new Error("La fin des heures de bureau doit être après le début.")
-    const set = { ...data, agentName: data.agentName || null, updatedAt: new Date() }
+    const set = { ...data, agentName: data.agentName || null, ownerWhatsapp: data.ownerWhatsapp || null, updatedAt: new Date() }
     await db.insert(agentSettings).values({ organizationId: s.organizationId, ...set }).onConflictDoUpdate({ target: agentSettings.organizationId, set })
     await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "settings.agent", `Réglages de l'Agent : ${data.inboxEnabled ? `réponses ${data.replyMode}` : "désactivé dans l'Inbox"}`)
     return { ok: true }
