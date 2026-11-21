@@ -42,6 +42,12 @@ export const CHAT_TOOLS: ToolDef[] = [
   { name: "billing_overview", description: "Chiffres de facturation : facturé et encaissé ce mois et cette année, reste à encaisser, factures en retard (liste).", inputSchema: s({}) },
   { name: "list_open_conversations", description: "Conversations ouvertes de l'Inbox avec le dernier message.", inputSchema: s({}) },
   { name: "stale_prospects", description: "Prospects sans activité (tâche, note ou message) depuis N jours.", inputSchema: s({ days: { type: "integer", minimum: 1, maximum: 365 } }, ["days"]) },
+  {
+    name: "find_prospect_to_call",
+    description:
+      "Trouve le MEILLEUR prospect à appeler maintenant : classe tous les prospects par informations réelles disponibles (notes, documents, campagne, messages échangés) et renvoie le plus qualifié avec son contexte complet (notes, documents, campagne). À utiliser à chaque fois qu'on te demande « donne-moi un prospect à appeler » (jamais search_contacts pour ça, qui ne donne aucun contexte). Si aucun prospect n'a d'information exploitable, le dit clairement au lieu d'en proposer un au hasard : ne fabrique jamais une raison d'appeler qui ne figure pas dans ses notes/documents/campagne.",
+    inputSchema: s({}),
+  },
   // --- actions : jamais exécutées directement, l'utilisateur confirme ---
   { name: "propose_create_task", description: "PROPOSE de créer une tâche (l'utilisateur confirme ensuite).", inputSchema: s({ title: str("Titre"), due_date: str("Échéance AAAA-MM-JJ"), contact_id: str("Contact lié (facultatif)"), type: { type: "string", enum: ["Tâche", "Appel", "Rendez-vous"] } }, ["title"]) },
   { name: "propose_add_note", description: "PROPOSE d'ajouter une note sur la fiche d'un contact.", inputSchema: s({ contact_id: str("Contact"), text: str("Contenu de la note") }, ["contact_id", "text"]) },
@@ -213,6 +219,52 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
           and not exists (select 1 from conversation v join message m on m.conversation_id = v.id where v.contact_id = c.id and m.created_at >= ${since})
         order by c.created_at desc limit 25`)
       return { text: json(rows.rows.map((r) => ({ id: r.id, nom: `${r.first_name} ${r.last_name}`.trim(), email: r.email, telephone: r.phone }))) }
+    }
+    case "find_prospect_to_call": {
+      const ranked = await db.execute(sql`
+        with p as (
+          select c.id, c.first_name, c.last_name, c.phone, c.email, c.source, c.created_at,
+            (select count(*) from contact_note n where n.contact_id = c.id)::int as notes_count,
+            (select count(*) from contact_document d where d.contact_id = c.id)::int as docs_count,
+            (select count(*) from contact_campaign cc where cc.contact_id = c.id)::int as campaigns_count,
+            (select count(*) from conversation v join message m on m.conversation_id = v.id where v.contact_id = c.id)::int as messages_count
+          from contact c
+          where c.organization_id = ${orgId} and c.archived = false and c.status = 'prospect'
+        )
+        select *, (notes_count + docs_count + campaigns_count + messages_count) as signal
+        from p
+        order by signal desc, created_at desc
+        limit 8`)
+      const rows = ranked.rows as Array<{ id: string; first_name: string; last_name: string; phone: string | null; email: string | null; source: string | null; signal: number }>
+      if (!rows.length) return { text: json({ info: "Aucun prospect dans le CRM pour l'instant." }) }
+      const qualified = rows.filter((r) => Number(r.signal) > 0)
+      if (!qualified.length) {
+        return {
+          text: json({
+            info: `Aucun prospect n'a encore d'information exploitable (ni note, ni document, ni campagne, ni message échangé). ${rows.length} prospect(s) existent mais sans contexte — ne pas en proposer un comme s'il y avait une raison de l'appeler.`,
+            prospects_sans_contexte: rows.slice(0, 5).map((r) => ({ id: r.id, nom: `${r.first_name} ${r.last_name}`.trim(), telephone: r.phone })),
+          }),
+        }
+      }
+      const top = qualified[0]!
+      const [notes, docs, campaigns] = await Promise.all([
+        db.select({ content: contactNote.content, at: contactNote.createdAt }).from(contactNote).where(eq(contactNote.contactId, top.id)).orderBy(desc(contactNote.createdAt)).limit(5),
+        db.select({ name: contactDocument.name, textContent: contactDocument.textContent }).from(contactDocument).where(eq(contactDocument.contactId, top.id)).limit(3),
+        db.select({ name: contactCampaign.name, platform: contactCampaign.platform, results: contactCampaign.results }).from(contactCampaign).where(eq(contactCampaign.contactId, top.id)).limit(3),
+      ])
+      return {
+        text: json({
+          id: top.id,
+          nom: `${top.first_name} ${top.last_name}`.trim(),
+          telephone: top.phone,
+          email: top.email,
+          source: top.source,
+          notes: notes.map((n) => `${n.at.toISOString().slice(0, 10)} : ${n.content.slice(0, 300)}`),
+          documents: docs.map((d) => (d.textContent ? `${d.name} : ${d.textContent.slice(0, 500)}` : d.name)),
+          campagnes: campaigns,
+          autres_prospects_qualifies: qualified.slice(1, 4).map((r) => ({ id: r.id, nom: `${r.first_name} ${r.last_name}`.trim() })),
+        }),
+      }
     }
   }
   if (toolName.startsWith("propose_")) return proposeAction(ctx, toolName.slice("propose_".length), input)
