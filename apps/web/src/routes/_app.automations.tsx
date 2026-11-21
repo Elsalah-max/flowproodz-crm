@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, createFileRoute } from "@tanstack/react-router"
-import { BellRingIcon, HandshakeIcon, MailCheckIcon, MessageCircleIcon, ReceiptTextIcon, SendIcon, SparklesIcon, UserPlusIcon } from "lucide-react"
+import { BellRingIcon, HandshakeIcon, MailCheckIcon, ReceiptTextIcon, SendIcon, SparklesIcon, UserPlusIcon } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -70,17 +70,6 @@ function AutomationsPage() {
           <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/billing/settings" hash="bs-remind-title" />}>
             {t("auto.inv.open")}
           </Button>
-        </section>
-
-        <section className="flex items-start gap-3 rounded-xl border border-dashed bg-card p-4" data-testid="auto-whatsapp">
-          <MessageCircleIcon className="mt-0.5 size-5 shrink-0 text-emerald-600" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-medium">{t("auto.wa.title")}</h2>
-              <Pill tone="violet">{t("auto.soon")}</Pill>
-            </div>
-            <p className="text-sm text-muted-foreground">{t("auto.wa.hint")}</p>
-          </div>
         </section>
       </div>
 
