@@ -1,0 +1,17 @@
+# Flowproodz
+
+> CRM simple pour vendre plus et suivre vos chiffres, développé et exploité par PROODZ (agence de transformation digitale).
+
+Flowproodz centralise les contacts, le pipeline commercial, les devis, les factures et les échanges (e-mail, WhatsApp) d'une petite ou moyenne entreprise, avec un Agent IA en option qui répond aux clients et aide l'équipe à suivre ses opportunités.
+
+## Pages
+
+- [Accueil](https://flowproodz.com/) : présentation du produit et de l'offre.
+- [Documentation API](https://flowproodz.com/docs/api) : points d'entrée disponibles pour intégrer la CRM.
+- [Conditions générales d'utilisation](https://flowproodz.com/cgu)
+- [Politique de confidentialité](https://flowproodz.com/confidentialite)
+- [Suppression des données](https://flowproodz.com/suppression-donnees)
+
+## Contact
+
+- E-mail : flowproodz@gmail.com

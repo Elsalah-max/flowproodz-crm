@@ -39,6 +39,11 @@ export type ClientRow = {
   agentQuota: number
   agentCalls: number
   agentCostUsd: number
+  /** Messages du mois en cours, par canal : reçus des clients, envoyés par l'équipe ou l'Agent. */
+  emailsReceived: number
+  emailsSent: number
+  whatsappReceived: number
+  whatsappSent: number
 }
 
 export type RevenueOverview = {
@@ -178,6 +183,10 @@ export const getAdminOverview = createServerFn({ method: "GET" })
         agentQuota: organization.agentQuota,
         agentCalls: sql<number>`(select count(*)::int from agent_usage a where a.organization_id = ${ORG_ID} and a.created_at >= date_trunc('month', now()))`,
         agentCostUsd: sql<number>`(select coalesce(sum(a.cost_usd), 0)::float8 from agent_usage a where a.organization_id = ${ORG_ID} and a.created_at >= date_trunc('month', now()))`,
+        emailsReceived: sql<number>`(select count(*)::int from message msg join conversation v on v.id = msg.conversation_id where v.organization_id = ${ORG_ID} and v.channel = 'E-mail' and msg.from_customer and msg.created_at >= date_trunc('month', now()))`,
+        emailsSent: sql<number>`(select count(*)::int from message msg join conversation v on v.id = msg.conversation_id where v.organization_id = ${ORG_ID} and v.channel = 'E-mail' and not msg.from_customer and msg.delivery = 'email' and msg.created_at >= date_trunc('month', now()))`,
+        whatsappReceived: sql<number>`(select count(*)::int from message msg join conversation v on v.id = msg.conversation_id where v.organization_id = ${ORG_ID} and v.channel = 'WhatsApp' and msg.from_customer and msg.created_at >= date_trunc('month', now()))`,
+        whatsappSent: sql<number>`(select count(*)::int from message msg join conversation v on v.id = msg.conversation_id where v.organization_id = ${ORG_ID} and v.channel = 'WhatsApp' and not msg.from_customer and msg.delivery = 'whatsapp' and msg.created_at >= date_trunc('month', now()))`,
       })
       .from(organization)
       .where(eq(organization.isDemo, false))

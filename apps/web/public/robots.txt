@@ -2,4 +2,6 @@
 User-agent: *
 Disallow:
 
+Content-Signal: search=yes, ai-train=no
+
 Sitemap: https://flowproodz.com/sitemap.xml

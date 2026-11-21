@@ -22,6 +22,7 @@ async function handle(request) {
   if (new URL(request.url).protocol === "https:" || request.headers.get("x-forwarded-proto") === "https") {
     headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
   }
+  if (new URL(request.url).pathname === "/") headers.set("Link", '</llms.txt>; rel="llms-txt"')
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
