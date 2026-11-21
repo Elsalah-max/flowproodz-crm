@@ -54,6 +54,7 @@ import { Route as ApiAccessRequestApproveRouteImport } from './routes/api.access
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$token'
 import { Route as ApiCronDailyRouteImport } from './routes/api.cron.daily'
+import { Route as ApiCronMailRouteImport } from './routes/api.cron.mail'
 import { Route as ApiExportKindRouteImport } from './routes/api.export.$kind'
 import { Route as ApiGoogleAdsTokenRouteImport } from './routes/api.google-ads.$token'
 import { Route as ApiKonnectWebhookRouteImport } from './routes/api.konnect.webhook'
@@ -300,6 +301,11 @@ const ApiCronDailyRoute = ApiCronDailyRouteImport.update({
   path: '/api/cron/daily',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronMailRoute = ApiCronMailRouteImport.update({
+  id: '/api/cron/mail',
+  path: '/api/cron/mail',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiExportKindRoute = ApiExportKindRouteImport.update({
   id: '/api/export/$kind',
   path: '/api/export/$kind',
@@ -453,6 +459,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/cron/daily': typeof ApiCronDailyRoute
+  '/api/cron/mail': typeof ApiCronMailRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
@@ -520,6 +527,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/cron/daily': typeof ApiCronDailyRoute
+  '/api/cron/mail': typeof ApiCronMailRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
@@ -589,6 +597,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/cron/daily': typeof ApiCronDailyRoute
+  '/api/cron/mail': typeof ApiCronMailRoute
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
@@ -658,6 +667,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/calendar/$token'
     | '/api/cron/daily'
+    | '/api/cron/mail'
     | '/api/export/$kind'
     | '/api/google-ads/$token'
     | '/api/konnect/webhook'
@@ -725,6 +735,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/calendar/$token'
     | '/api/cron/daily'
+    | '/api/cron/mail'
     | '/api/export/$kind'
     | '/api/google-ads/$token'
     | '/api/konnect/webhook'
@@ -793,6 +804,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/calendar/$token'
     | '/api/cron/daily'
+    | '/api/cron/mail'
     | '/api/export/$kind'
     | '/api/google-ads/$token'
     | '/api/konnect/webhook'
@@ -842,6 +854,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCalendarTokenRoute: typeof ApiCalendarTokenRoute
   ApiCronDailyRoute: typeof ApiCronDailyRoute
+  ApiCronMailRoute: typeof ApiCronMailRoute
   ApiExportKindRoute: typeof ApiExportKindRoute
   ApiGoogleAdsTokenRoute: typeof ApiGoogleAdsTokenRoute
   ApiKonnectWebhookRoute: typeof ApiKonnectWebhookRoute
@@ -1173,6 +1186,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronDailyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/mail': {
+      id: '/api/cron/mail'
+      path: '/api/cron/mail'
+      fullPath: '/api/cron/mail'
+      preLoaderRoute: typeof ApiCronMailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/export/$kind': {
       id: '/api/export/$kind'
       path: '/api/export/$kind'
@@ -1422,6 +1442,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCalendarTokenRoute: ApiCalendarTokenRoute,
   ApiCronDailyRoute: ApiCronDailyRoute,
+  ApiCronMailRoute: ApiCronMailRoute,
   ApiExportKindRoute: ApiExportKindRoute,
   ApiGoogleAdsTokenRoute: ApiGoogleAdsTokenRoute,
   ApiKonnectWebhookRoute: ApiKonnectWebhookRoute,
