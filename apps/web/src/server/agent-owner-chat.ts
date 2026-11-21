@@ -81,9 +81,21 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     const history = (await db.select({ role: agentChatMessage.role, content: agentChatMessage.content }).from(agentChatMessage).where(eq(agentChatMessage.chatId, chatId)).orderBy(desc(agentChatMessage.createdAt)).limit(12)).reverse()
     const messages: ChatMessage[] = history.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))
     while (messages.length && messages[0]!.role !== "user") messages.shift()
+    const isFirstMessage = history.length <= 1
 
     const biz = await businessContext(orgId, org.name)
-    const system = `${biz.text}\n\n${chatInstructions({ organizationName: org.name, name: owner.name, currency: org.currency })}\n\nTu réponds par WhatsApp : reste très court (3-4 lignes au plus), sans mise en forme markdown. Pour toute action proposée, termine par « Réponds OUI pour confirmer, ou NON pour annuler. »`
+    const system = [
+      biz.text,
+      "",
+      chatInstructions({ organizationName: org.name, name: owner.name, currency: org.currency }),
+      "",
+      "- Tu réponds par WhatsApp : reste très court (3-4 lignes au plus), sans mise en forme markdown.",
+      "- Pour toute action proposée, termine par « Réponds OUI pour confirmer, ou NON pour annuler. »",
+      "- Ici tu parles UNIQUEMENT au propriétaire de l'entreprise, jamais à un client : ne te présente jamais comme un commercial, ne propose jamais une offre ou un prix comme si tu vendais quelque chose. Les informations « entreprise » ci-dessus servent seulement à répondre à SES questions sur son business, pas à t'en servir pour te comporter en vendeur.",
+      isFirstMessage
+        ? "- C'est le tout premier message de cette discussion : avant de répondre à sa demande (s'il y en a une), présente-toi en une phrase comme son assistant interne branché sur la CRM (pas un commercial), avec 1-2 exemples concrets de ce qu'il peut te demander (ex. « où en est [contact] ? », « j'ai appelé [contact], crée l'opportunité »)."
+        : "",
+    ].join("\n")
     const model = pickModel(text)
     const ctx = { orgId, userId: owner.userId, userName: owner.name, currency: org.currency, chatId }
     let answer = ""
