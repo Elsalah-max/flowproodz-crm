@@ -26,6 +26,9 @@ const ownerChatId = (orgId: string) => `wa-owner-${orgId}`
 
 const YES = /^(oui|ok|okay|d'accord|daccord|confirme|confirmer|vas-y|vasy|go|yes|yep)[.!]*$/i
 const NO = /^(non|annule|annuler|stop|cancel|no)[.!]*$/i
+// Un simple salut : réponse fixe, sans passer par l'IA — un modèle rapide ignore parfois l'instruction
+// « ne te comporte jamais en commercial » sur un message aussi trivial, et répond comme à un client.
+const GREETING = /^(salut|slt|bonjour|bjr|bsr|hello|hi|coucou|yo|cc)[\s.!?]*$/i
 
 /** Message WhatsApp reçu du numéro du propriétaire : jamais traité comme un prospect. Ne lève jamais d'erreur. */
 export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: string, text: string) {
@@ -74,6 +77,14 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       await db.update(agentAction).set({ status: "cancelled", decidedBy: owner.userId, decidedAt: new Date() }).where(and(eq(agentAction.id, pending.id), eq(agentAction.status, "pending")))
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: "Annulé." })
       await sendWhatsAppText(orgId, fromPhone, "Annulé.")
+      return
+    }
+    if (!pending && GREETING.test(clean)) {
+      const firstName = owner.name.split(/\s+/)[0] || owner.name
+      const reply = `Salut ${firstName} 👋 Je suis ton assistant interne, branché sur la CRM — pas un commercial. Demande-moi par ex. « où en est [nom] ? », ou dis-moi « j'ai appelé [nom], crée l'opportunité ».`
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
+      await sendWhatsAppText(orgId, fromPhone, reply)
       return
     }
 
