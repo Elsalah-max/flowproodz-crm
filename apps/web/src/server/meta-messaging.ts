@@ -281,14 +281,19 @@ export async function handleMetaWebhook(payload: Payload) {
       }
       for (const s of v.statuses ?? []) {
         if (!STATUS_RANK[s.status]) continue
-        const [row] = await db.select({ id: message.id, status: message.deliveryStatus, byAgent: message.byAgent, conversationId: message.conversationId }).from(message).where(eq(message.externalId, s.id)).limit(1)
+        const [row] = await db
+          .select({ id: message.id, status: message.deliveryStatus, byAgent: message.byAgent, authorName: message.authorName, conversationId: message.conversationId })
+          .from(message)
+          .where(eq(message.externalId, s.id))
+          .limit(1)
         // Les alertes peuvent arriver dans le désordre : on ne revient jamais en arrière (sauf échec).
         if (!row || (STATUS_RANK[row.status ?? ""] ?? 0) >= STATUS_RANK[s.status]!) continue
         await db.update(message).set({ deliveryStatus: s.status }).where(eq(message.id, row.id))
         statuses++
-        // L'Agent avait annoncé « message envoyé » en se fiant à l'acceptation initiale de Meta : si la remise échoue
-        // ensuite, le propriétaire doit le savoir, plutôt que de croire à tort que le client a bien reçu le message.
-        if (s.status === "failed" && row.byAgent) await notifyFailedAgentSend(conn.orgId, row.conversationId)
+        // L'Agent (ou une automatisation sans supervision humaine) avait annoncé « message envoyé » en se fiant à
+        // l'acceptation initiale de Meta : si la remise échoue ensuite, le propriétaire doit le savoir, plutôt que
+        // de croire à tort que le client a bien reçu le message.
+        if (s.status === "failed" && (row.byAgent || row.authorName === "Réponse automatique")) await notifyFailedAgentSend(conn.orgId, row.conversationId)
       }
     }
   }

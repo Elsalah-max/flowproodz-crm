@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm"
+import { and, asc, desc, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { MODEL_FAST } from "@/lib/agent-config"
 import { agentAction, agentChat, agentChatMessage, agentOwnerQuestion, contact, conversation, member, organization, user } from "@/db/schema"
@@ -115,7 +115,9 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
         .select({ id: agentOwnerQuestion.id, conversationId: agentOwnerQuestion.conversationId, question: agentOwnerQuestion.question })
         .from(agentOwnerQuestion)
         .where(and(eq(agentOwnerQuestion.organizationId, orgId), eq(agentOwnerQuestion.status, "pending")))
-        .orderBy(desc(agentOwnerQuestion.createdAt))
+        // La plus ancienne d'abord (FIFO) : si plusieurs clients attendent une décision, le propriétaire répond
+        // forcément à celle qu'il a vue en premier dans la discussion WhatsApp, pas à la dernière arrivée.
+        .orderBy(asc(agentOwnerQuestion.createdAt))
         .limit(1)
       if (pendingQ) {
         const claimed = await db.update(agentOwnerQuestion).set({ status: "answered", answeredAt: new Date() }).where(and(eq(agentOwnerQuestion.id, pendingQ.id), eq(agentOwnerQuestion.status, "pending"))).returning({ id: agentOwnerQuestion.id })

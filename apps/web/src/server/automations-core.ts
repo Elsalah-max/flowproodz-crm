@@ -149,9 +149,10 @@ export function onMessageReceived(orgId: string, conversationId: string, contact
       .returning({ id: automationLog.id })
     if (claimed.length === 0) return
     try {
+      let wamid: string | null = null
       if (channel === "WhatsApp") {
         const { sendWhatsAppText } = await import("./meta-messaging")
-        await sendWhatsAppText(orgId, dest, text)
+        wamid = await sendWhatsAppText(orgId, dest, text)
       } else {
         await sendOrgMail(orgId, { to: dest, subject, text, html: automationHtml(text) })
       }
@@ -165,6 +166,8 @@ export function onMessageReceived(orgId: string, conversationId: string, contact
         fromCustomer: false,
         delivery: channel === "WhatsApp" ? "whatsapp" : "email",
         sentTo: dest,
+        externalId: wamid,
+        deliveryStatus: wamid ? "sent" : null,
       })
     } catch (e) {
       await db

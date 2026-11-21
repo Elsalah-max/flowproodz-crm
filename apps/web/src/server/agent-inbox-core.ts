@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, gt, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, agentAction, agentOwnerQuestion, agentSettings, contact, contactNote, conversation, member, message, organization, user } from "@/db/schema"
 import { MODEL_FAST, isOfficeHours, isTrivialMessage } from "@/lib/agent-config"
@@ -180,7 +180,13 @@ export async function agentOnCustomerMessage(orgId: string, convId: string) {
       .where(and(eq(conversation.id, convId), eq(conversation.organizationId, orgId)))
       .limit(1)
     if (!conv || conv.paused) return { skipped: "paused" }
-    const [awaitingOwner] = await db.select({ id: agentOwnerQuestion.id }).from(agentOwnerQuestion).where(and(eq(agentOwnerQuestion.conversationId, convId), eq(agentOwnerQuestion.status, "pending"))).limit(1)
+    // Si le propriétaire n'a jamais répondu, on ne bloque pas la conversation indéfiniment : passé ce délai, l'Agent reprend la main.
+    const OWNER_QUESTION_TIMEOUT_MS = 6 * 60 * 60 * 1000
+    const [awaitingOwner] = await db
+      .select({ id: agentOwnerQuestion.id })
+      .from(agentOwnerQuestion)
+      .where(and(eq(agentOwnerQuestion.conversationId, convId), eq(agentOwnerQuestion.status, "pending"), gt(agentOwnerQuestion.createdAt, new Date(Date.now() - OWNER_QUESTION_TIMEOUT_MS))))
+      .limit(1)
     if (awaitingOwner) return { skipped: "awaiting_owner" }
     const [last] = await db.select({ content: message.content, fromCustomer: message.fromCustomer }).from(message).where(eq(message.conversationId, convId)).orderBy(desc(message.createdAt)).limit(1)
     if (!last?.fromCustomer || isTrivialMessage(last.content)) return { skipped: "trivial" }
