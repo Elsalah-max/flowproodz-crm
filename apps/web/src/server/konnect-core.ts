@@ -101,18 +101,26 @@ export async function settleOnlinePayment(ref: string) {
     .returning({ id: onlinePayment.id })
   if (!claimed.length) return { status: "completed" as const }
   const paid = p.reachedAmount > 0 ? fromMinor(p.reachedAmount, row.currency) : Number(row.amount)
-  if (row.purpose === "invoice" && row.invoiceId) {
-    const [inv] = await db.select({ total: invoice.total, withholding: invoice.withholding, currency: invoice.currency }).from(invoice).where(eq(invoice.id, row.invoiceId)).limit(1)
-    if (inv) {
-      const decimals = currencyDecimals(inv.currency)
-      const already = (await paidByInvoice(row.organizationId, [row.invoiceId])).get(row.invoiceId) ?? 0
-      const balance = roundTo(Number(inv.total) - Number(inv.withholding) - already, decimals)
-      const amount = roundTo(Math.min(paid, balance), decimals)
-      if (amount > 0) await recordPayment(row.organizationId, { invoiceId: row.invoiceId, amount, paidAt: todayTunis(), method: "carte", reference: `Konnect ${ref}` })
+  try {
+    if (row.purpose === "invoice" && row.invoiceId) {
+      const [inv] = await db.select({ total: invoice.total, withholding: invoice.withholding, currency: invoice.currency }).from(invoice).where(eq(invoice.id, row.invoiceId)).limit(1)
+      if (inv) {
+        const decimals = currencyDecimals(inv.currency)
+        const already = (await paidByInvoice(row.organizationId, [row.invoiceId])).get(row.invoiceId) ?? 0
+        const balance = roundTo(Number(inv.total) - Number(inv.withholding) - already, decimals)
+        const amount = roundTo(Math.min(paid, balance), decimals)
+        if (amount > 0) await recordPayment(row.organizationId, { invoiceId: row.invoiceId, amount, paidAt: todayTunis(), method: "carte", reference: `Konnect ${ref}` })
+      }
+    } else if (row.purpose === "subscription") {
+      const { applySubscriptionPayment } = await import("./subscription-pay")
+      await applySubscriptionPayment({ orgId: row.organizationId, amountTtc: paid, months: row.months ?? 1, method: "carte", reference: `Konnect ${ref}` })
     }
-  } else if (row.purpose === "subscription") {
-    const { applySubscriptionPayment } = await import("./subscription-pay")
-    await applySubscriptionPayment({ orgId: row.organizationId, amountTtc: paid, months: row.months ?? 1, method: "carte", reference: `Konnect ${ref}` })
+  } catch (e) {
+    // L'argent est bien arrivé chez Konnect : on remet en attente pour que la prochaine vérification
+    // réessaie d'enregistrer le paiement, plutôt que de le laisser "completed" sans aucune trace.
+    await db.update(onlinePayment).set({ status: "pending", completedAt: null }).where(eq(onlinePayment.id, row.id))
+    console.error("[konnect] paiement reçu mais non enregistré, remis en attente", ref, e)
+    throw e
   }
   return { status: "completed" as const }
 }

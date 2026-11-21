@@ -104,7 +104,7 @@ export async function fetchPublicPage(startUrl: string): Promise<{ text: string;
 }
 
 /** Extraction de texte très simple : retire scripts/styles/balises, décode les entités courantes. */
-function htmlToText(html: string) {
+export function htmlToText(html: string) {
   let t = html
     .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")

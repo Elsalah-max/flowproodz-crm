@@ -3,6 +3,7 @@ import nodemailer from "nodemailer"
 import { db } from "@/db"
 import { integrationEmail } from "@/db/schema"
 import { decryptSecret, encryptSecret, hmacHex, safeEqual } from "./crypto"
+import { htmlToText } from "./safe-fetch"
 
 // Adresses de Google. Elles peuvent être redirigées (tests) avec GOOGLE_OAUTH_BASE, GOOGLE_TOKEN_URL, GOOGLE_REVOKE_URL et GMAIL_API_BASE.
 const urls = () => ({
@@ -12,8 +13,8 @@ const urls = () => ({
   api: (process.env.GMAIL_API_BASE ?? "https://gmail.googleapis.com").replace(/\/$/, ""),
 })
 
-/** Permissions demandées : seulement l'envoi d'e-mails (pas de lecture de la boîte) et l'adresse du compte. */
-const SCOPES = ["openid", "email", "https://www.googleapis.com/auth/gmail.send"]
+/** Permissions demandées : envoi d'e-mails, lecture de la boîte (pour importer les réponses des clients dans l'Inbox), et l'adresse du compte. */
+const SCOPES = ["openid", "email", "https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly"]
 
 const STATE_TTL_MS = 10 * 60_000
 const secret = () => process.env.BETTER_AUTH_SECRET ?? ""
@@ -140,6 +141,84 @@ export async function sendViaGmail(cfg: { organizationId: string; oauthRefreshEn
     }
     throw new Error(`Envoi impossible : Gmail a répondu ${res.status}.`)
   }
+}
+
+type GmailMessage = { id: string; internalDate?: string; payload?: { headers?: { name: string; value: string }[]; mimeType?: string; body?: { data?: string }; parts?: GmailMessage["payload"][] } }
+
+/** Nom + adresse depuis un en-tête "From" ("Ali Ben Salah <ali@exemple.com>" ou juste l'adresse). */
+function parseFromHeader(v: string) {
+  const m = v.match(/^\s*"?([^"<]*)"?\s*<([^>]+)>\s*$/)
+  if (m) return { name: m[1].trim(), email: m[2].trim().toLowerCase() }
+  return { name: "", email: v.trim().toLowerCase() }
+}
+
+/** Coupe le texte à la première marque d'un message cité (réponse en dessous), pour ne garder que le nouveau texte. */
+function stripQuotedReply(text: string) {
+  const markers = [/^>.*/m, /^Le .{3,80} a écrit\s*:/im, /^On .{3,80} wrote:/im, /^-{2,}\s*Message d'origine/im, /^-{2,}\s*Original Message/im, /^De\s*:.*\nEnvoyé\s*:/im, /^From:.*\nSent:/im]
+  let cut = text.length
+  for (const re of markers) {
+    const m = re.exec(text)
+    if (m && m.index < cut) cut = m.index
+  }
+  return text.slice(0, cut).trim()
+}
+
+/** Corps lisible d'un message Gmail : privilégie le texte brut, sinon convertit le HTML, en coupant la citation. */
+function extractBody(payload: GmailMessage["payload"]): string {
+  const walk = (p: typeof payload): { text?: string; html?: string } => {
+    if (!p) return {}
+    if (p.mimeType === "text/plain" && p.body?.data) return { text: Buffer.from(p.body.data, "base64url").toString("utf8") }
+    if (p.mimeType === "text/html" && p.body?.data) return { html: Buffer.from(p.body.data, "base64url").toString("utf8") }
+    for (const part of p.parts ?? []) {
+      const r = walk(part)
+      if (r.text || r.html) return r
+    }
+    return {}
+  }
+  const { text, html } = walk(payload)
+  if (text) return stripQuotedReply(text).slice(0, 8000)
+  if (html) {
+    const cut = html.split(/<blockquote|class=["']gmail_quote/i)[0]
+    return stripQuotedReply(htmlToText(cut)).slice(0, 8000)
+  }
+  return ""
+}
+
+/**
+ * Nouveaux e-mails reçus dans la boîte connectée depuis `since` (la connexion Gmail, ou sa dernière reconnexion),
+ * pour les importer dans l'Inbox. N'importe jamais ce qui était déjà dans la boîte avant la connexion.
+ * Ignore les messages déjà envoyés par l'espace lui-même (ne doivent pas apparaître dans l'INBOX, mais par sécurité).
+ */
+export async function fetchInboundEmails(cfg: { organizationId: string; oauthRefreshEnc: string; oauthEmail: string; since: Date }) {
+  const token = await accessToken(cfg.organizationId, cfg.oauthRefreshEnc)
+  const list = await fetch(`${urls().api}/gmail/v1/users/me/messages?${new URLSearchParams({ labelIds: "INBOX", maxResults: "15" })}`, {
+    headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!list.ok) {
+    if (list.status === 401 || list.status === 403) {
+      cache.delete(cfg.organizationId)
+      throw new Error("gmail_scope")
+    }
+    throw new Error(`Gmail a répondu ${list.status} à la liste des messages.`)
+  }
+  const { messages } = (await list.json().catch(() => ({}))) as { messages?: { id: string }[] }
+  const out: { id: string; email: string; name: string; subject: string; text: string }[] = []
+  for (const m of messages ?? []) {
+    const res = await fetch(`${urls().api}/gmail/v1/users/me/messages/${m.id}?format=full`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) })
+    if (!res.ok) continue
+    const full = (await res.json().catch(() => null)) as GmailMessage | null
+    if (!full) continue
+    if (!full.internalDate || Number(full.internalDate) <= cfg.since.getTime()) continue
+    const headers = full.payload?.headers ?? []
+    const from = headers.find((h) => h.name.toLowerCase() === "from")?.value ?? ""
+    const subject = headers.find((h) => h.name.toLowerCase() === "subject")?.value ?? ""
+    const { name, email } = parseFromHeader(from)
+    if (!email || email === cfg.oauthEmail.toLowerCase()) continue
+    const text = extractBody(full.payload) || "[E-mail reçu sans contenu lisible]"
+    out.push({ id: full.id, email, name, subject, text })
+  }
+  return out
 }
 
 /** Retire l'autorisation chez Google (au mieux : la déconnexion locale ne dépend pas de cette étape). */
