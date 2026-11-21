@@ -108,6 +108,9 @@ function AdminPage() {
                 <TableHead className="hidden md:table-cell text-right">{t("adm.col.users")}</TableHead>
                 <TableHead className="hidden md:table-cell text-right">{t("adm.col.contacts")}</TableHead>
                 <TableHead className="hidden md:table-cell text-right">{t("adm.col.deals")}</TableHead>
+                <TableHead className="hidden xl:table-cell text-right">{t("adm.col.emails")}</TableHead>
+                <TableHead className="hidden xl:table-cell text-right">{t("adm.col.whatsapp")}</TableHead>
+                <TableHead className="hidden xl:table-cell text-right">{t("adm.col.agentUsage")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("adm.col.currency")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("adm.col.created")}</TableHead>
                 <TableHead>{t("adm.col.sub")}</TableHead>
@@ -127,6 +130,15 @@ function AdminPage() {
                   <TableCell className="hidden md:table-cell text-right tabular-nums">{c.users}</TableCell>
                   <TableCell className="hidden md:table-cell text-right tabular-nums">{c.contacts}</TableCell>
                   <TableCell className="hidden md:table-cell text-right tabular-nums">{c.deals}</TableCell>
+                  <TableCell className="hidden xl:table-cell text-right tabular-nums">
+                    {t("adm.col.inOut", { in: c.emailsReceived, out: c.emailsSent })}
+                  </TableCell>
+                  <TableCell className="hidden xl:table-cell text-right tabular-nums">
+                    {t("adm.col.inOut", { in: c.whatsappReceived, out: c.whatsappSent })}
+                  </TableCell>
+                  <TableCell className="hidden xl:table-cell text-right tabular-nums">
+                    {c.agentCalls} — {new Intl.NumberFormat("fr-FR", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(c.agentCostUsd)}
+                  </TableCell>
                   <TableCell className="hidden md:table-cell">{c.currency}</TableCell>
                   <TableCell className="hidden md:table-cell">{formatDate(c.createdAt)}</TableCell>
                   <TableCell>
