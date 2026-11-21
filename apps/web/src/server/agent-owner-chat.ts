@@ -1,10 +1,12 @@
 import { and, desc, eq } from "drizzle-orm"
 import { db } from "@/db"
-import { agentAction, agentChat, agentChatMessage, member, organization, user } from "@/db/schema"
+import { MODEL_FAST } from "@/lib/agent-config"
+import { agentAction, agentChat, agentChatMessage, agentOwnerQuestion, contact, conversation, member, organization, user } from "@/db/schema"
 import { AgentUnavailable, businessContext, callModel } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { chatInstructions, MAX_STEPS, pickModel } from "./agent-chat"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
+import { sendToChannel } from "./agent-inbox-core"
 import { sendWhatsAppText } from "./meta-messaging"
 import { newId } from "./util"
 
@@ -29,6 +31,35 @@ const NO = /^(non|annule|annuler|stop|cancel|no)[.!]*$/i
 // Un simple salut : réponse fixe, sans passer par l'IA — un modèle rapide ignore parfois l'instruction
 // « ne te comporte jamais en commercial » sur un message aussi trivial, et répond comme à un client.
 const GREETING = /^(salut|slt|bonjour|bjr|bsr|hello|hi|coucou|yo|cc)[\s.!?]*$/i
+
+/** Transmet la décision du propriétaire (texte libre) au client qui attend, reformulée dans le ton de l'entreprise. */
+async function relayOwnerAnswer(orgId: string, convId: string, question: string, answer: string): Promise<string> {
+  const [conv] = await db.select({ channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId }).from(conversation).where(and(eq(conversation.id, convId), eq(conversation.organizationId, orgId))).limit(1)
+  if (!conv) return "Cette conversation n'existe plus."
+  const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1)
+  const [c] = conv.contactId
+    ? await db.select({ firstName: contact.firstName, lastName: contact.lastName, email: contact.email, phone: contact.phone, messengerId: contact.messengerId, instagramId: contact.instagramId }).from(contact).where(eq(contact.id, conv.contactId)).limit(1)
+    : []
+  const contactName = c ? `${c.firstName} ${c.lastName}`.trim() : "Client"
+  let reply = answer.trim()
+  try {
+    const res = await callModel({
+      orgId,
+      kind: "chat",
+      model: MODEL_FAST,
+      effort: "low",
+      maxTokens: 300,
+      system: `Tu rédiges le message d'un commercial de ${org?.name ?? ""} à envoyer à un client sur ${conv.channel}. Le client avait demandé : "${question}". Le patron vient de trancher : "${answer}". Rédige UNIQUEMENT le message à envoyer au client, dans un style naturel (court, style WhatsApp si c'est WhatsApp), sans jamais dire que c'est le patron qui a décidé. Pas de guillemets, pas de markdown, juste le message.`,
+      messages: [{ role: "user", content: "Rédige le message." }],
+    })
+    if (res.text.trim()) reply = res.text.trim()
+  } catch {
+    // échec de reformulation : on transmet la réponse brute du propriétaire plutôt que de bloquer
+  }
+  const sent = await sendToChannel(orgId, convId, { channel: conv.channel, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null } }, org?.name ?? "", conv.subject, reply)
+  if (!sent) return `Je n'ai pas pu transmettre à ${contactName} (canal indisponible). Réponds-lui toi-même dans la CRM : « ${reply} »`
+  return `Transmis à ${contactName}.`
+}
 
 /** Message WhatsApp reçu du numéro du propriétaire : jamais traité comme un prospect. Ne lève jamais d'erreur. */
 export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: string, text: string) {
@@ -78,6 +109,24 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: "Annulé." })
       await sendWhatsAppText(orgId, fromPhone, "Annulé.")
       return
+    }
+    if (!pending && !GREETING.test(clean)) {
+      const [pendingQ] = await db
+        .select({ id: agentOwnerQuestion.id, conversationId: agentOwnerQuestion.conversationId, question: agentOwnerQuestion.question })
+        .from(agentOwnerQuestion)
+        .where(and(eq(agentOwnerQuestion.organizationId, orgId), eq(agentOwnerQuestion.status, "pending")))
+        .orderBy(desc(agentOwnerQuestion.createdAt))
+        .limit(1)
+      if (pendingQ) {
+        const claimed = await db.update(agentOwnerQuestion).set({ status: "answered", answeredAt: new Date() }).where(and(eq(agentOwnerQuestion.id, pendingQ.id), eq(agentOwnerQuestion.status, "pending"))).returning({ id: agentOwnerQuestion.id })
+        if (claimed.length) {
+          const result = await relayOwnerAnswer(orgId, pendingQ.conversationId, pendingQ.question, text)
+          await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
+          await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: result })
+          await sendWhatsAppText(orgId, fromPhone, result)
+          return
+        }
+      }
     }
     if (!pending && GREETING.test(clean)) {
       const firstName = owner.name.split(/\s+/)[0] || owner.name

@@ -798,6 +798,22 @@ export const agentAction = pgTable("agent_action", {
   createdAt: createdAt(),
 })
 
+/** Question posée au propriétaire pendant une conversation client (ex. accorder une remise) : sa réponse WhatsApp est relayée au client. */
+export const agentOwnerQuestion = pgTable("agent_owner_question", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  conversationId: text("conversation_id")
+    .notNull()
+    .references(() => conversation.id, { onDelete: "cascade" }),
+  question: text("question").notNull(),
+  /** pending, answered */
+  status: text("status").notNull().default("pending"),
+  answeredAt: timestamp("answered_at"),
+  createdAt: createdAt(),
+})
+
 // --- Paiement en ligne (Konnect) ---
 export const integrationKonnect = pgTable("integration_konnect", {
   organizationId: text("organization_id")
