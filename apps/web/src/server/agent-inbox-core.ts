@@ -6,6 +6,7 @@ import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agen
 import { sendConversationEmail } from "./inbox-mail"
 import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
 import { newId } from "./util"
+import { questionRef } from "./owner-answer"
 
 // Logique serveur de l'Agent dans l'Inbox (aucune fonction appelée par le navigateur ici).
 // L'Agent lit le message du client et, selon le réglage choisi,
@@ -203,8 +204,10 @@ export async function agentOnCustomerMessage(orgId: string, convId: string) {
     await noteContact(orgId, d.contactId, d.note)
     if (d.askOwner) {
       await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
-      await db.insert(agentOwnerQuestion).values({ id: newId(), organizationId: orgId, conversationId: convId, question: d.askOwner })
-      await notifyOwner(orgId, st.ownerWhatsapp, `❓ ${d.contactName} (${d.channel}) : ${d.askOwner}\nRéponds-moi directement ici, je transmets à ${d.contactName}.`)
+      const questionId = newId()
+      await db.insert(agentOwnerQuestion).values({ id: questionId, organizationId: orgId, conversationId: convId, question: d.askOwner })
+      const ref = questionRef(questionId)
+      await notifyOwner(orgId, st.ownerWhatsapp, `❓ ${d.contactName} (${d.channel}) : ${d.askOwner}\nPour que je transmette ta réponse à ${d.contactName}, écris : REPONSE ${ref} : <ta réponse> (ex. « REPONSE ${ref} : oui, c'est ok »). Sans cela, je ne transmets rien au client.`)
       return { askOwner: true }
     }
     if (d.handoff) {
