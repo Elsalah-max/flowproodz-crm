@@ -10,6 +10,8 @@ import { newId } from "./util"
 import { questionRef } from "./owner-answer"
 import { instructions } from "./agent-inbox-instructions"
 import { checkReply, normalizeForClient } from "./reply-guard"
+import { factsBlock } from "./contact-facts"
+import { OPT_OUT_PREFIX } from "./contact-facts-core"
 import { dossierForInbox } from "./contact-file"
 import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from "./contact-file-format"
 
@@ -20,6 +22,12 @@ import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from 
 const REPLY_SCHEMA = {
   type: "object",
   properties: {
+    // Écrite EN PREMIER : l'Agent réfléchit avant de répondre. Jamais envoyée au client.
+    analysis: {
+      type: "string",
+      description:
+        "Ta réflexion interne, en 2 à 4 phrases courtes, jamais montrée au client : (1) la relation (nouveau contact, discussion en cours, ou client qui REVIENT après un silence : depuis quand, d'après les faits datés et le dossier) ; (2) ce que le client veut vraiment ; (3) ce qui manque ou ce qui bloque ; (4) la meilleure prochaine action. N'invente jamais un fait du passé : appuie-toi seulement sur les faits datés, le dossier et la conversation.",
+    },
     reply: { type: "string", description: "Réponse à envoyer au client. Si handoff est true : un court message poli disant que tu transmets sa demande à ton responsable qui reviendra vers lui (vide seulement pour une insulte ou une menace). Si ask_owner n'est pas vide, c'est le message d'attente envoyé en attendant la décision du propriétaire." },
     handoff: { type: "boolean", description: "true si un humain doit reprendre entièrement la conversation" },
     reason: { type: "string", description: "Pourquoi passer la main (vide sinon)" },
@@ -38,12 +46,17 @@ const REPLY_SCHEMA = {
       description:
         "true UNIQUEMENT pour un signal fort que le propriétaire doit connaître tout de suite : le client est prêt à acheter ou à démarrer, demande un devis ou un rendez-vous, donne un budget ou un délai précis, une urgence, ou une grosse commande. false pour tout le reste : salutation, simple question de prix ou d'information, présentation, objection légère, discussion en cours. En cas de doute : false.",
     },
+    opt_out: {
+      type: "boolean",
+      description:
+        "true UNIQUEMENT si le client dit clairement qu'il ne veut plus être contacté ou qu'il n'est plus intéressé (« j'ai plus besoin », « pas intéressé », « arrêtez de m'écrire », « j'ai déjà acheté ailleurs »). Dans ce cas : remercie poliment, ne vends rien, ne pose aucune question de vente, n'insiste pas. false pour une simple hésitation (« je dois réfléchir », « c'est cher »).",
+    },
   },
-  required: ["reply", "handoff", "reason", "ask_owner", "note", "important"],
+  required: ["analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "opt_out"],
   additionalProperties: false,
 }
 
-type Draft = { reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean }
+type Draft = { analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; optOut: boolean }
 
 /** Rédige la prochaine réponse de la conversation (sans rien envoyer). */
 export async function draftReply(
@@ -85,7 +98,9 @@ export async function draftReply(
   // AGENT_DIALECT_MODEL=off désactive le choix automatique.
   const lastCustomer = [...msgs].reverse().find((m) => m.fromCustomer)?.content ?? ""
   const model = process.env.AGENT_INBOX_MODEL || (process.env.AGENT_DIALECT_MODEL !== "off" && isDialectMessage(lastCustomer) ? MODEL_SMART : MODEL_FAST)
-  const userMessage: ChatMessage = { role: "user", content: inboxUserMessage({ contactName, status: c?.status ?? "inconnu", subject: conv.subject, dossier: dossier.block, transcript }) }
+  // Faits datés (appels passés, derniers échanges, devis, refus…) : mêmes garde-fous que le dossier — jamais si l'identité du contact n'est pas certaine.
+  const facts = conv.contactId && !dossier.uncertain ? await factsBlock(orgId, conv.contactId, "inbox") : ""
+  const userMessage: ChatMessage = { role: "user", content: inboxUserMessage({ contactName, status: c?.status ?? "inconnu", subject: conv.subject, dossier: dossier.block, transcript, facts }) }
   const system = `${biz.text}\n\n${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply)}`
   const generate = (extra: ChatMessage[] = []) =>
     callModel({
@@ -104,9 +119,9 @@ export async function draftReply(
     let d: Draft
     try {
       const parsed = JSON.parse(text) as Partial<Draft> & { ask_owner?: string }
-      d = { reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true }
+      d = { analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, optOut: (parsed as { opt_out?: unknown }).opt_out === true }
     } catch {
-      d = { reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false }
+      d = { analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, optOut: false }
     }
     if (d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie ça et je reviens vers vous très vite." }
     if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie avec mon responsable et je reviens vers vous très vite.", handoff: true, reason: "Réponse impossible à préparer" }
@@ -114,7 +129,8 @@ export async function draftReply(
   }
   // Contrôle avant envoi : prix, promesses, délais, identité, alphabet. Les messages d'attente (ask_owner) et les passages de main ne sont pas concernés.
   const customerText = msgs.filter((m) => m.fromCustomer).map((m) => m.content).join("\n")
-  const check = (x: Draft) => (x.askOwner || x.handoff ? [] : checkReply({ reply: x.reply, knowledge: biz.text, clientText: customerText }))
+  // Ce que l'Agent est en droit de citer : la fiche de l'entreprise ET ce que le CRM sait de CE contact (devis, dates, appels) — sinon un devis rappelé à un client serait pris pour un prix inventé.
+  const check = (x: Draft) => (x.askOwner || x.handoff ? [] : checkReply({ reply: x.reply, knowledge: `${biz.text}\n${dossier.block}\n${facts}`, clientText: customerText }))
   const res = await generate()
   let d = parseDraft(res.text)
   let problems = check(d)
@@ -306,6 +322,13 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       return { error: e instanceof Error ? e.message : "erreur" }
     }
     await noteContact(orgId, d.contactId, d.note)
+    // Mode d'inspection (AGENT_DEBUG_ANALYSIS=1) : la réflexion interne de l'Agent est laissée en note, pour comprendre ses choix. Jamais envoyée au client.
+    if (process.env.AGENT_DEBUG_ANALYSIS === "1" && d.analysis) await note(convId, `🧠 Analyse de l'Agent : ${d.analysis}`)
+    // Le client dit qu'il ne veut plus être contacté : trace écrite dans sa fiche (les relances automatiques s'arrêtent) et propriétaire prévenu.
+    if (d.optOut && d.contactId) {
+      await db.insert(contactNote).values({ id: newId(), organizationId: orgId, contactId: d.contactId, content: `${OPT_OUT_PREFIX} — il a écrit : « ${last.content.replace(/\s+/g, " ").slice(0, 160)} ».`, authorName: "Agent" })
+      await notifyOwner(orgId, st.ownerWhatsapp, `⛔ ${d.contactName} (${d.channel}) ne souhaite plus être relancé : « ${last.content.replace(/\s+/g, " ").slice(0, 120)} ». C'est noté sur sa fiche, l'Agent ne le relancera plus.`)
+    }
     if (d.askOwner) {
       await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
       const questionId = newId()

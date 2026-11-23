@@ -23,6 +23,7 @@ import { onDealWon } from "./automations-core"
 import { ensureSettings } from "./billing-core"
 import { contactFile } from "./contact-file"
 import { reviewProspects } from "./prospect-review"
+import { factsBlock } from "./contact-facts"
 import { sendOrgMail } from "./mailer"
 import { sendWhatsAppText } from "./meta-messaging"
 import { DEAL_STAGES, STAGE_PROBABILITY, newId } from "./util"
@@ -134,6 +135,8 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
       ])
       const { notes, deals, tasks, quotes } = file
       const msgs = file.messages
+      // Faits datés exacts (appels passés, derniers échanges, devis, refus) : l'Agent n'a pas à les deviner.
+      const faits = await factsBlock(orgId, c.id, "overview")
       return {
         text: json({
           id: c.id,
@@ -141,6 +144,7 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
           email: c.email,
           telephone: c.phone,
           statut: c.status,
+          faits_dates: faits,
           source: c.source,
           responsable: owner[0]?.name ?? null,
           client_depuis: c.clientSince,
