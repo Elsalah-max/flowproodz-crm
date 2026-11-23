@@ -37,6 +37,15 @@ const PROMISE_WORDS: { re: RegExp; stem: string | null; label: string }[] = [
   { re: /\bsous \d+ ?(heures?|h|jours?)\b/i, stem: null, label: "un délai chiffré (« sous X jours »)" },
 ]
 
+/**
+ * Un client qui écrit en lettres latines ne doit pas recevoir de ponctuation arabe (« ؟ » « ، » « ؛ ») : on la remplace par « ? » « , » « ; ».
+ * Rien d'autre n'est modifié.
+ */
+export function normalizeForClient(reply: string, clientText: string): string {
+  if (/[؀-ۿ]/.test(clientText) || !/[A-Za-z]/.test(clientText)) return reply
+  return reply.replace(/؟/g, "?").replace(/،/g, ",").replace(/؛/g, ";")
+}
+
 export function checkReply(i: GuardInput): string[] {
   const problems: string[] = []
   const reply = i.reply.trim()
@@ -69,7 +78,8 @@ export function checkReply(i: GuardInput): string[] {
   const clientArabic = (i.clientText.match(ARABIC) ?? []).length
   const clientLatin = (i.clientText.match(/[A-Za-z]/g) ?? []).length
   const replyArabic = (reply.match(ARABIC) ?? []).length
-  if (clientArabic === 0 && clientLatin > 0 && replyArabic >= 3) problems.push("répond en lettres arabes à un client qui écrit en lettres latines")
+  // Une seule lettre arabe glissée dans un mot latin (« nحضrou ») est déjà un défaut : le client lit « n?rou ».
+  if (clientArabic === 0 && clientLatin > 0 && replyArabic >= 1) problems.push("répond en lettres arabes à un client qui écrit en lettres latines")
 
   return problems
 }

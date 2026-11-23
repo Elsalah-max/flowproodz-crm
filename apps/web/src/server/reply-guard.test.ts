@@ -2,7 +2,7 @@
 // Contrôle avant envoi automatique : prix, promesses, délais, identité, alphabet.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { checkReply } from "./reply-guard.ts"
+import { checkReply, normalizeForClient } from "./reply-guard.ts"
 
 const KNOWLEDGE = `<entreprise nom="Energy Car">
 Offres : Citadine 90 TND par jour ; SUV 150 TND par jour. Caution de 500 TND. Livraison gratuite à l'aéroport Tunis-Carthage.
@@ -72,6 +72,14 @@ test("Alphabet : lettres arabes à un client en lettres latines : retenu ; arabe
   bad("سلام، أنا عمر من Energy Car.", /lettres arabes/, "salam chhal el kra")
   ok("سلام، أنا عمر من Energy Car. هل تفضل سيارة صغيرة؟", "مرحبا، كم السعر؟")
   ok("Salam, ana Omar mta3 Energy Car.", "salam chhal el kra")
+})
+
+test("Une seule lettre arabe glissée dans un mot latin (« nحضrou ») : retenue pour réécriture ; la ponctuation arabe est convertie automatiquement", () => {
+  bad("Nnajmou nحضrou el plan éditorial.", /lettres arabes/, "chnoua el far9 bin el gestion w Meta Ads")
+  assert.equal(normalizeForClient("Tnajm t9olli 3la anhi service؟ Behi، nchouf؛", "salam 3andi budget sghir"), "Tnajm t9olli 3la anhi service? Behi, nchouf;")
+  // Client en arabe ou message sans lettres latines : rien n'est modifié.
+  assert.equal(normalizeForClient("هل تفضل شقة؟", "مرحبا، كم السعر؟"), "هل تفضل شقة؟")
+  assert.equal(normalizeForClient("Bonjour ?", "Bonjour"), "Bonjour ?")
 })
 
 test("Réponse vide : rien à contrôler ; téléphone long et année ne comptent pas comme prix", () => {
