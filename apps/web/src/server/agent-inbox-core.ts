@@ -29,14 +29,19 @@ const REPLY_SCHEMA = {
     note: {
       type: "string",
       description:
-        "Une ligne courte à ajouter au dossier du contact, qui résume ce que le client vient de dire d'utile pour comprendre qui il est ou où en est la discussion (secteur, besoin, budget évoqué, objection, signal d'achat, mais aussi toute information concrète sur sa situation même si elle n'est pas un signal de vente direct). Laisse vide seulement si le message ne contient rien de concret (simple salutation, remerciement, ou réponse déjà entièrement notée). Ne répète jamais une info déjà notée ou déjà dans la fiche entreprise — résume, ne recopie pas le message mot à mot.",
+        "Une ligne courte à ajouter au dossier du contact, qui résume ce que le client vient de dire d'utile pour comprendre qui il est ou où en est la discussion (secteur, besoin, budget évoqué, objection, signal d'achat, mais aussi toute information concrète sur sa situation même si elle n'est pas un signal de vente direct). Laisse vide si le message ne contient rien de concret : simple salutation, remerciement, réponse déjà entièrement notée, ou simple question générale qui ne dit rien de nouveau sur lui (« prix ? », « vous êtes qui ? », « vous livrez ? »). Une note n'est jamais un résumé de ce que le client vient de demander. Ne répète jamais une info déjà notée ou déjà dans la fiche entreprise — résume, ne recopie pas le message mot à mot.",
+    },
+    important: {
+      type: "boolean",
+      description:
+        "true UNIQUEMENT pour un signal fort que le propriétaire doit connaître tout de suite : le client est prêt à acheter ou à démarrer, demande un devis ou un rendez-vous, donne un budget ou un délai précis, une urgence, ou une grosse commande. false pour tout le reste : salutation, simple question de prix ou d'information, présentation, objection légère, discussion en cours. En cas de doute : false.",
     },
   },
-  required: ["reply", "handoff", "reason", "ask_owner", "note"],
+  required: ["reply", "handoff", "reason", "ask_owner", "note", "important"],
   additionalProperties: false,
 }
 
-type Draft = { reply: string; handoff: boolean; reason: string; askOwner: string; note: string }
+type Draft = { reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean }
 
 /** Rédige la prochaine réponse de la conversation (sans rien envoyer). */
 export async function draftReply(
@@ -93,9 +98,9 @@ export async function draftReply(
   let d: Draft
   try {
     const parsed = JSON.parse(res.text) as Partial<Draft> & { ask_owner?: string }
-    d = { reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim() }
+    d = { reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true }
   } catch {
-    d = { reply: res.text, handoff: false, reason: "", askOwner: "", note: "" }
+    d = { reply: res.text, handoff: false, reason: "", askOwner: "", note: "", important: false }
   }
   if (d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie ça et je reviens vers vous très vite." }
   if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: "", handoff: true, reason: "Réponse impossible à préparer" }
@@ -218,7 +223,9 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       await notifyOwner(orgId, st.ownerWhatsapp, `🔔 ${d.contactName} (${d.channel}) — besoin de toi : ${d.reason || "conversation à reprendre"}.`)
       return { handoff: true }
     }
-    if (d.note) await notifyOwner(orgId, st.ownerWhatsapp, `💬 ${d.contactName} (${d.channel}) : ${d.note}`)
+    // Le propriétaire n'est prévenu par WhatsApp que pour un SIGNAL FORT (prêt à acheter, devis, rendez-vous, budget ou délai précis, urgence) :
+    // jamais à chaque message. La note, elle, reste dans le dossier du contact.
+    if (d.note && d.important) await notifyOwner(orgId, st.ownerWhatsapp, `💬 ${d.contactName} (${d.channel}) : ${d.note}`)
     // Une seule réponse en attente par conversation : la nouvelle remplace l'ancienne.
     await db.update(agentAction).set({ status: "cancelled", decidedAt: new Date() }).where(and(eq(agentAction.conversationId, convId), eq(agentAction.status, "pending")))
     const autoNow = st.replyMode === "auto" && (!st.offHoursOnly || !isOfficeHours(st))

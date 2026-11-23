@@ -155,6 +155,9 @@ test("Aucune règle de vente perdue dans la fusion : méthode en 5 étapes, fich
         "=== SITUATIONS DIFFICILES ===",
         "=== LANGUE ===",
         "darija en lettres latines avec des chiffres",
+        "un client qui demande le prix l'obtient",
+        "ne redemande jamais la même chose deux fois de suite",
+        "JAMAIS en lettres arabes — même si la fiche de l'entreprise liste l'arabe",
         "N'invente jamais un prix, une disponibilité, une date, un nom de client ou une promesse",
       ]) assert.ok(p.includes(phrase), `${o.key} : phrase manquante « ${phrase} »`)
     }
