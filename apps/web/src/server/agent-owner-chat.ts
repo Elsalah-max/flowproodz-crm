@@ -6,7 +6,7 @@ import { AgentUnavailable, businessContext, callModel } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { chatInstructions, MAX_STEPS, pickModel } from "./agent-chat"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
-import { sendToChannel } from "./agent-inbox-core"
+import { sendToChannel, settingsOf } from "./agent-inbox-core"
 import { sendWhatsAppText } from "./meta-messaging"
 import { newId } from "./util"
 import { answerHowTo, relayAnswer, routeOwnerMessage } from "./owner-answer"
@@ -156,7 +156,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     const system = [
       biz.text,
       "",
-      chatInstructions({ organizationName: org.name, name: owner.name, currency: org.currency }),
+      chatInstructions({ organizationName: org.name, name: owner.name, currency: org.currency, agentName: (await settingsOf(orgId)).agentName }),
       "",
       "- Tu réponds par WhatsApp : reste très court (3-4 lignes au plus), sans mise en forme markdown.",
       "- Pour toute action proposée, termine par « Réponds OUI pour confirmer, ou NON pour annuler. »",

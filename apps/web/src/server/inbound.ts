@@ -7,6 +7,7 @@ import { onMessageReceived } from "./automations-core"
 import { agentOnCustomerMessage, notifyOwner, settingsOf } from "./agent-inbox-core"
 import { hasKey, normalizeKeys } from "./contact-match-core"
 import { resolveContact } from "./contact-match"
+import { senderKeyOf } from "@/lib/sender-key"
 import { unmatchedSubject, verificationTaskTitle } from "@/lib/unmatched"
 
 const CHANNELS = ["E-mail", "WhatsApp", "Messenger", "Instagram", "Téléphone", "Autre"]
@@ -45,7 +46,7 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
       instagramId: input.social?.kind === "instagram" ? input.social.id : null,
     })
     return id
-  })
+  }, channel)
 
   if (resolution.kind === "ambiguous") return receiveUnassigned(orgId, channel, input, resolution)
 
@@ -73,7 +74,8 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
 
   await onMessageReceived(orgId, convId, c.id, channel)
   // L'Agent (pack Agent) prépare ou envoie sa réponse selon les réglages ; ne bloque jamais la réception.
-  await agentOnCustomerMessage(orgId, convId)
+  // Association durable choisie par un humain (et qu'aucune autre clé ne contredit) : le dossier CRM peut être chargé.
+  await agentOnCustomerMessage(orgId, convId, { aliasConfirmed: resolution.kind === "unique" && resolution.via === "alias" })
 
   // Un agent (Oryxos…) abonné à cet événement peut répondre aussitôt dans la conversation.
   emitEvent(orgId, "message.received", { conversationId: convId, contactId: c.id, contactName: author, channel, text: input.text, email, phone, contactCreated: created })
@@ -94,9 +96,11 @@ async function receiveUnassigned(orgId: string, channel: string, input: InboundI
     .orderBy(desc(conversation.updatedAt))
     .limit(1)
   const convId = existing?.id ?? newId()
+  // Expéditeur structuré (numéro complet, e-mail exact, identifiant social) : permet ensuite une association durable exacte, jamais déduite du titre.
+  const sk = senderKeyOf(channel, { phone: input.phone, email: input.email, social: input.social })
   await db.transaction(async (tx) => {
     if (existing) await tx.update(conversation).set({ status: "open", priority: "high", updatedAt: new Date() }).where(eq(conversation.id, convId))
-    else await tx.insert(conversation).values({ id: convId, organizationId: orgId, contactId: null, channel, subject, priority: "high" })
+    else await tx.insert(conversation).values({ id: convId, organizationId: orgId, contactId: null, channel, subject, priority: "high", senderKeyType: sk?.type ?? null, senderKeyValue: sk?.value ?? null })
     await tx.insert(message).values({ id: newId(), conversationId: convId, content: input.text, authorId: null, authorName: input.name?.trim() || who, fromCustomer: true, externalId: input.externalId ?? null })
   })
 
