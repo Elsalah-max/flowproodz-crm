@@ -221,6 +221,9 @@ export const conversation = pgTable("conversation", {
   /** Agent mis en pause par un humain pour cette conversation ; réponses automatiques de suite. */
   agentPaused: boolean("agent_paused").notNull().default(false),
   agentStreak: integer("agent_streak").notNull().default(0),
+  /** Expéditeur structuré d'une conversation « À rapprocher » (phone_e164, email, messenger_id, instagram_id) : permet une association durable exacte. */
+  senderKeyType: text("sender_key_type"),
+  senderKeyValue: text("sender_key_value"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -796,6 +799,29 @@ export const agentAction = pgTable("agent_action", {
   decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
   decidedAt: timestamp("decided_at"),
   createdAt: createdAt(),
+})
+
+/**
+ * Association durable d'un expéditeur à une fiche, créée seulement après un rattachement manuel avec la case cochée (migration 046).
+ * Clé exacte et structurée, propre à l'espace et au canal ; révocable (revokedAt) ; jamais les 8 derniers chiffres ni un titre.
+ */
+export const contactAlias = pgTable("contact_alias", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  contactId: text("contact_id")
+    .notNull()
+    .references(() => contact.id, { onDelete: "cascade" }),
+  /** WhatsApp, E-mail, Messenger, Instagram. */
+  channel: text("channel").notNull(),
+  /** phone_e164, email, messenger_id, instagram_id. */
+  keyType: text("key_type").notNull(),
+  keyValue: text("key_value").notNull(),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  revokedAt: timestamp("revoked_at"),
+  revokedBy: text("revoked_by").references(() => user.id, { onDelete: "set null" }),
 })
 
 /** Question posée au propriétaire pendant une conversation client (ex. accorder une remise) : sa réponse WhatsApp est relayée au client. */

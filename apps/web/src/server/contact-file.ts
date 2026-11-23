@@ -97,14 +97,22 @@ export async function identityOf(orgId: string, contactId: string): Promise<Iden
   return checkIdentity(keys, [...others.values()])
 }
 
+/** La fiche existe encore, appartient à l'espace et est active (le reste a été vérifié au moment du rapprochement par association). */
+async function confirmedByAlias(orgId: string, contactId: string): Promise<IdentityCheck> {
+  const [c] = await db.select({ archived: contact.archived }).from(contact).where(and(eq(contact.organizationId, orgId), eq(contact.id, contactId))).limit(1)
+  return c && !c.archived ? { certain: true } : { certain: false, reason: "fiche introuvable ou archivée" }
+}
+
 export type InboxDossier = { block: string; uncertain: string | null }
 
 /** Bloc <dossier_crm> pour l'Agent Inbox. Jamais d'erreur : en cas de doute ou de panne, le bloc est vide. */
-export async function dossierForInbox(orgId: string, convId: string, contactId: string | null): Promise<InboxDossier> {
+export async function dossierForInbox(orgId: string, convId: string, contactId: string | null, opts: { aliasConfirmed?: boolean } = {}): Promise<InboxDossier> {
   const empty = formatDossier(null)
   if (!contactId) return { block: empty, uncertain: null }
   try {
-    const id = await identityOf(orgId, contactId)
+    // Association durable issue d'un choix humain explicite (fiche active, aucune autre clé ne la contredit : vérifié au rapprochement) : l'identité est confirmée.
+    // Sinon (doublons, pas de choix humain), le dossier n'est chargé que si le rapprochement est certain.
+    const id = opts.aliasConfirmed ? await confirmedByAlias(orgId, contactId) : await identityOf(orgId, contactId)
     if (!id.certain) return { block: empty, uncertain: id.reason }
     return { block: formatDossier(await contactFile(orgId, contactId, inboxFileOptions(convId))), uncertain: null }
   } catch (e) {

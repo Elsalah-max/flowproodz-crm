@@ -114,6 +114,7 @@ export async function draftReply(
   orgId: string,
   convId: string,
   kind = "inbox",
+  opts: { aliasConfirmed?: boolean } = {},
 ): Promise<Draft & { channel: string; contactId: string | null; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string }> {
   const [conv] = await db
     .select({ id: conversation.id, channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId })
@@ -137,7 +138,7 @@ export async function draftReply(
   const [agentCount] = await db.select({ n: sql<number>`count(*)::int` }).from(message).where(and(eq(message.conversationId, conv.id), eq(message.byAgent, true)))
   const firstReply = isFirstReply(agentCount?.n ?? 0)
   // Dossier CRM du contact (lecture seule). Si l'identité n'est pas certaine, aucun dossier n'est chargé et une note interne est laissée (une seule fois).
-  const dossier = await dossierForInbox(orgId, conv.id, conv.contactId)
+  const dossier = await dossierForInbox(orgId, conv.id, conv.contactId, { aliasConfirmed: opts.aliasConfirmed })
   if (dossier.uncertain) {
     const text = identityNote(dossier.uncertain)
     const [already] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, conv.id), eq(message.content, text))).limit(1)
@@ -182,7 +183,7 @@ const noteContact = async (orgId: string, contactId: string | null, content: str
 }
 
 /** Appelée à chaque message client reçu. Ne lève jamais d'erreur : l'arrivée du message ne doit pas échouer. */
-export async function agentOnCustomerMessage(orgId: string, convId: string) {
+export async function agentOnCustomerMessage(orgId: string, convId: string, opts: { aliasConfirmed?: boolean } = {}) {
   try {
     const [org] = await db.select({ plan: organization.plan, isDemo: organization.isDemo, suspendedAt: organization.suspendedAt, name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1)
     if (!org || org.isDemo || org.suspendedAt) return { skipped: "plan" }
@@ -221,7 +222,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string) {
     const { used, quota } = await agentQuota(orgId)
     if (used >= quota) return { skipped: "quota" }
 
-    const d = await draftReply(orgId, convId)
+    const d = await draftReply(orgId, convId, "inbox", { aliasConfirmed: opts.aliasConfirmed })
     await noteContact(orgId, d.contactId, d.note)
     if (d.askOwner) {
       await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)

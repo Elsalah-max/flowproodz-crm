@@ -493,11 +493,17 @@ function UnmatchedPanel({ conversationId, help }: { conversationId: string; help
   const [results, setResults] = useState<ContactChoice[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [choice, setChoice] = useState<ContactChoice | null>(null)
+  // Case de mémorisation durable : décochée par défaut, jamais cochée automatiquement.
+  const [rememberOn, setRememberOn] = useState(false)
   useEffect(() => {
     setQuery("")
     setResults(null)
     setChoice(null)
+    setRememberOn(false)
   }, [conversationId])
+  useEffect(() => {
+    setRememberOn(false)
+  }, [choice?.id])
 
   const search = async (e: FormEvent) => {
     e.preventDefault()
@@ -511,12 +517,29 @@ function UnmatchedPanel({ conversationId, help }: { conversationId: string; help
       setSearching(false)
     }
   }
+  const remember = help?.remember
   const attach = async () => {
     if (!choice) return
+    const box: { r: Awaited<ReturnType<typeof attachConversationToContact>> | null } = { r: null }
     const ok = await run(async () => {
-      await attachConversationToContact({ data: { conversationId, contactId: choice.id } })
-    }, t("inbox.unmatched.done"))
-    if (ok) setChoice(null)
+      box.r = await attachConversationToContact({ data: { conversationId, contactId: choice.id, remember: rememberOn && !!remember?.available } })
+    })
+    if (!ok) return
+    setChoice(null)
+    const a = box.r?.alias
+    toast.ok(
+      a === "created"
+        ? t("inbox.unmatched.aliasCreated", { key: box.r?.aliasLabel ?? "" })
+        : a === "already_same"
+          ? t("inbox.unmatched.aliasAlready")
+          : a === "refused_other_contact"
+            ? t("inbox.unmatched.aliasRefusedOther")
+            : a === "refused_shared_email"
+              ? t("inbox.unmatched.aliasRefusedShared")
+              : a === "refused_no_key"
+                ? t("inbox.unmatched.aliasRefusedNoKey")
+                : t("inbox.unmatched.done"),
+    )
   }
 
   const who = help?.who ?? "—"
@@ -557,6 +580,19 @@ function UnmatchedPanel({ conversationId, help }: { conversationId: string; help
             <p className="text-xs font-medium">{t("inbox.unmatched.confirmTo")}</p>
             {choice && <ChoiceCard c={choice} />}
             <p className="text-muted-foreground">{t("inbox.unmatched.effects")}</p>
+            {remember &&
+              (remember.available ? (
+                <div className="grid gap-1.5 rounded-lg border p-3">
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={rememberOn} onChange={(e) => setRememberOn(e.target.checked)} data-testid="unmatched-remember" />
+                    <span>{t("inbox.unmatched.remember", { key: remember.label ?? "" })}</span>
+                  </label>
+                  <p className="text-xs text-muted-foreground">{t("inbox.unmatched.rememberHint")}</p>
+                  {help?.channel === "E-mail" && <p className="text-xs font-medium text-amber-700 dark:text-amber-400">{t("inbox.unmatched.rememberEmailWarn")}</p>}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">{remember.reason === "shared_email" ? t("inbox.unmatched.rememberShared") : t("inbox.unmatched.rememberNoKey")}</p>
+              ))}
           </div>
           <SheetFooter>
             <Button type="button" disabled={busy} onClick={() => void attach()} data-testid="unmatched-confirm">
