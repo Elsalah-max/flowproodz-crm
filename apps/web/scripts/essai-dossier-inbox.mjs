@@ -21,8 +21,9 @@ const a = src.indexOf("const REPLY_SCHEMA")
 const b = src.indexOf("type Draft")
 if (a < 0 || b < 0) throw new Error("Impossible de retrouver le prompt dans agent-inbox-core.ts")
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "essai-inbox-"))
-fs.writeFileSync(path.join(tmp, "prompt.ts"), src.slice(a, b).replace("const REPLY_SCHEMA", "export const REPLY_SCHEMA").replace("const instructions", "export const instructions"))
-const { REPLY_SCHEMA, instructions } = await import(pathToFileURL(path.join(tmp, "prompt.ts")).href)
+fs.writeFileSync(path.join(tmp, "prompt.ts"), src.slice(a, b).replace("const REPLY_SCHEMA", "export const REPLY_SCHEMA"))
+const { REPLY_SCHEMA } = await import(pathToFileURL(path.join(tmp, "prompt.ts")).href)
+const { instructions } = await import(pathToFileURL(path.join(root, "src/server/agent-inbox-instructions.ts")).href)
 const { formatDossier, inboxUserMessage } = await import(pathToFileURL(path.join(root, "src/server/contact-file-format.ts")).href)
 
 // 2. Fiche d'entreprise fictive.
