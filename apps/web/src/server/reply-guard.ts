@@ -1,0 +1,85 @@
+// Contrôle d'une réponse de l'Agent AVANT un envoi automatique à un client. Module pur (aucun accès base, aucun réseau).
+// Principe : la réponse ne doit contenir ni un prix, ni une promesse, ni un délai qui ne figurent ni dans la fiche de l'entreprise
+// ni dans ce que le client vient d'écrire. Au moindre doute, la réponse n'est PAS envoyée : elle devient un brouillon et le propriétaire est prévenu.
+// Mieux vaut retenir une bonne réponse que laisser partir une mauvaise.
+
+export type GuardInput = {
+  /** Le message que l'Agent s'apprête à envoyer. */
+  reply: string
+  /** Tout ce que l'Agent sait de l'entreprise (fiche, offres, FAQ, documents). */
+  knowledge: string
+  /** Ce que le client a écrit dans la conversation. */
+  clientText: string
+}
+
+const ARABIC = /[؀-ۿ]/g
+
+/** « 1 800 » (espace entre milliers) est le nombre 1800. */
+const joinThousands = (s: string) => s.replace(/(\d)[\s  ](?=\d{3}\b)/g, "$1")
+const numbersOf = (s: string) => (joinThousands(s).match(/\d+/g) ?? []).map(Number)
+
+/** Faux positifs évités : années, numéros de téléphone (7 chiffres ou plus), petits nombres (durées, étapes). */
+const significant = (n: number, raw: string) => n >= 50 && !(n >= 1900 && n <= 2100) && raw.length < 7
+
+const claimsHuman = (s: string) => /\b(je suis|moi c'est|c'est bien)\b[^.?!]{0,25}\b(humain|une personne|vrai(e)? (personne|humain)|un homme|une femme)\b/i.test(s)
+const claimsAI = (s: string) => /\b(je suis|c'est)\b[^.?!]{0,20}\b(une? )?(ia|intelligence artificielle|robot|bot|chatbot)\b/i.test(s)
+
+/**
+ * Mots qui engagent l'entreprise : permis seulement s'ils figurent déjà dans la fiche ou dans le message du client.
+ * On compare la RACINE (« gratuit » couvre gratuite, gratuits, gratuitement) : la fiche dit « livraison gratuite », l'Agent peut écrire « gratuitement ».
+ */
+const PROMISE_WORDS: { re: RegExp; stem: string | null; label: string }[] = [
+  { re: /\bgaranti(e|s|es)?\b/i, stem: "garanti", label: "« garanti »" },
+  { re: /\bgratuit(e|s|es|ement)?\b/i, stem: "gratuit", label: "« gratuit »" },
+  { re: /\boffert(e|s|es)?\b/i, stem: "offert", label: "« offert »" },
+  { re: /\bsans frais\b/i, stem: "sans frais", label: "« sans frais »" },
+  { re: /\b(demain|ce soir|dans l'heure|immédiatement|aujourd'hui même)(?![\p{L}])/iu, stem: null, label: "un délai (demain / ce soir / dans l'heure)" },
+  { re: /\bsous \d+ ?(heures?|h|jours?)\b/i, stem: null, label: "un délai chiffré (« sous X jours »)" },
+]
+
+/**
+ * Un client qui écrit en lettres latines ne doit pas recevoir de ponctuation arabe (« ؟ » « ، » « ؛ ») : on la remplace par « ? » « , » « ; ».
+ * Rien d'autre n'est modifié.
+ */
+export function normalizeForClient(reply: string, clientText: string): string {
+  if (/[؀-ۿ]/.test(clientText) || !/[A-Za-z]/.test(clientText)) return reply
+  return reply.replace(/؟/g, "?").replace(/،/g, ",").replace(/؛/g, ";")
+}
+
+export function checkReply(i: GuardInput): string[] {
+  const problems: string[] = []
+  const reply = i.reply.trim()
+  if (!reply) return problems
+  const base = `${i.knowledge}\n${i.clientText}`
+  const baseLower = base.toLowerCase()
+
+  // 1. Chiffres (prix, montants) absents de la fiche et du message du client.
+  const known = new Set(numbersOf(base))
+  const invented = [...new Set(numbersOf(reply).filter((n) => significant(n, String(n)) && !known.has(n)))]
+  if (invented.length) problems.push(`chiffre absent de la fiche : ${invented.slice(0, 3).join(", ")}`)
+
+  // 2. Pourcentages (remise) que ni la fiche ni le client n'ont évoqués.
+  const percents = [...joinThousands(reply).matchAll(/(\d+(?:[.,]\d+)?) ?%/g)].map((m) => m[1]!.replace(",", "."))
+  const knownPercents = new Set([...joinThousands(base).matchAll(/(\d+(?:[.,]\d+)?) ?%/g)].map((m) => m[1]!.replace(",", ".")))
+  const newPercents = percents.filter((p) => !knownPercents.has(p))
+  if (newPercents.length) problems.push(`pourcentage non présent dans la fiche : ${[...new Set(newPercents)].slice(0, 2).join(", ")} %`)
+
+  // 3. Promesses et délais : permis seulement si la même racine figure déjà dans la fiche ou chez le client.
+  for (const p of PROMISE_WORDS) {
+    const m = p.re.exec(reply)
+    if (m && !baseLower.includes((p.stem ?? m[0]).toLowerCase())) problems.push(`promesse non présente dans la fiche : ${p.label}`)
+  }
+
+  // 4. Il ne dit jamais lui-même qu'il est humain ou une IA : c'est la décision du propriétaire.
+  if (claimsHuman(reply)) problems.push("prétend être humain")
+  if (claimsAI(reply)) problems.push("répond lui-même à « IA ou humain »")
+
+  // 5. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.
+  const clientArabic = (i.clientText.match(ARABIC) ?? []).length
+  const clientLatin = (i.clientText.match(/[A-Za-z]/g) ?? []).length
+  const replyArabic = (reply.match(ARABIC) ?? []).length
+  // Une seule lettre arabe glissée dans un mot latin (« nحضrou ») est déjà un défaut : le client lit « n?rou ».
+  if (clientArabic === 0 && clientLatin > 0 && replyArabic >= 1) problems.push("répond en lettres arabes à un client qui écrit en lettres latines")
+
+  return problems
+}

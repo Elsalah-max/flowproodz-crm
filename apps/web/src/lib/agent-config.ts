@@ -47,3 +47,15 @@ export function isTrivialMessage(text: string) {
   if (!/[\p{L}\p{N}]/u.test(t)) return true // emoji ou ponctuation seulement
   return /^(merci( beaucoup| bien)?|ok|okay|d'accord|dac|super|parfait|top|bien reçu|reçu|thanks?( you)?|thx|shukran|chokran|y3aychek|ya3tik saha|aychek|mrc|mercii+)$/.test(t)
 }
+
+/**
+ * Le message est-il en dialecte (tunisien écrit en lettres latines avec des chiffres, ou lettres arabes) ?
+ * Dans ce cas l'Agent utilise le modèle le plus puissant : le dialecte est bien mieux écrit et compris (comparaison faite avec le banc d'essai).
+ * Faux positifs sans gravité : un mot comme « b2b » ou « 3g » ne fait que choisir le modèle le plus puissant pour cette réponse.
+ */
+export function isDialectMessage(text: string) {
+  if (/[؀-ۿ]/.test(text)) return true
+  if (/\b(chnoua|chnowa|chnou|kifech|kifeh|barcha|barsha|behi|nheb|aslema|asslema|famma|mouch|tawa|yaatik|nchallah|inchallah|sahit|brabi)\b/i.test(text)) return true
+  // Chiffres utilisés comme lettres (3 = ع, 7 = ح, 9 = ق, 5 = خ…) au milieu ou au début d'un mot : mta3, 3andi, 9addech, a5or, t7eb.
+  return /\b[a-z]*[a-z][235789][a-z0-9]*\b|\b[235789][a-z]+[a-z0-9]*\b/i.test(text)
+}
