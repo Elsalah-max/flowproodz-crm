@@ -265,7 +265,7 @@ test("Aucun ancien message n'est renvoyé ni retraité : seules des lectures et 
 
 test("Garde-fou statique : le code de rattachement n'importe aucun envoi, ni l'Agent, ni événement, ni automatisation", () => {
   const forbidden = ["sendToChannel", "sendWhatsAppText", "sendSocialText", "sendConversationEmail", "agentOnCustomerMessage", "draftReply", "receiveMessage", "onMessageReceived", "emitEvent", "notifyOwner", "sendOrgMail"]
-  for (const file of ["src/server/inbox-attach.ts", "src/server/inbox-attach-core.ts"]) {
+  for (const file of ["src/server/inbox-attach.ts", "src/server/inbox-attach-core.ts", "src/server/inbox-attach-db.ts"]) {
     const src = fs.readFileSync(file, "utf8")
     for (const name of forbidden) assert.equal(src.includes(name), false, `${file} ne doit pas utiliser ${name}`)
   }

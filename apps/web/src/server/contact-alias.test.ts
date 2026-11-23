@@ -154,6 +154,8 @@ test("Garde-fous statiques : le dossier CRM n'est chargé par association que si
   const match = fs.readFileSync("src/server/contact-match.ts", "utf8")
   const aliasPart = match.slice(match.indexOf("export async function findAliasesFor"), match.indexOf("export function resolveContact"))
   assert.equal(/regexp_replace|right\(/.test(aliasPart), false)
-  const attach = fs.readFileSync("src/server/inbox-attach.ts", "utf8")
-  for (const forbidden of ["sendToChannel", "sendWhatsAppText", "agentOnCustomerMessage", "emitEvent", "receiveMessage"]) assert.equal(attach.includes(forbidden), false)
+  for (const file of ["src/server/inbox-attach.ts", "src/server/inbox-attach-db.ts"]) {
+    const attach = fs.readFileSync(file, "utf8")
+    for (const forbidden of ["sendToChannel", "sendWhatsAppText", "agentOnCustomerMessage", "emitEvent", "receiveMessage"]) assert.equal(attach.includes(forbidden), false)
+  }
 })
