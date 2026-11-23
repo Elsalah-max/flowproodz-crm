@@ -111,6 +111,34 @@ const noteContact = async (orgId: string, contactId: string | null, content: str
   await db.insert(contactNote).values({ id: newId(), organizationId: orgId, contactId, content, authorName: "Agent" })
 }
 
+/** Raisons pour lesquelles l'Agent ne répond pas, écrites en clair dans la conversation (note interne, jamais envoyée au client). */
+export const SKIP_NOTES = {
+  plan: "L'Agent n'a pas répondu : cette entreprise n'a pas le pack Agent (Administration → Pack).",
+  disabled: "L'Agent n'a pas répondu : il est désactivé (Agent → Réglages → « Inbox activée »).",
+  manual: "L'Agent n'a pas répondu : il est en mode manuel (Agent → Réglages → mode de réponse).",
+  nokey: "L'Agent n'a pas répondu : la clé OpenAI n'est pas configurée sur le serveur.",
+  paused: "L'Agent n'a pas répondu : la conversation est en pause (un humain l'a reprise, ou l'Agent a passé la main).",
+  awaiting_owner: "L'Agent n'a pas répondu : il attend la réponse du propriétaire à sa question (REPONSE <identifiant> : …).",
+  quota: "L'Agent n'a pas répondu : la limite mensuelle de l'Agent est atteinte pour cet espace.",
+} as const
+
+/**
+ * Écrit UNE FOIS par conversation la raison pour laquelle l'Agent n'a pas répondu, afin de ne plus avoir à la deviner.
+ * Seulement pour un espace dont l'Agent a été réglé (une ligne dans agent_settings) : un espace qui n'a jamais ouvert les réglages
+ * de l'Agent (CRM seul) ne reçoit aucune note. Ne lève jamais d'erreur.
+ */
+export async function explainSkip(orgId: string, convId: string, reason: keyof typeof SKIP_NOTES) {
+  try {
+    const [cfg] = await db.select({ id: agentSettings.organizationId }).from(agentSettings).where(eq(agentSettings.organizationId, orgId)).limit(1)
+    if (!cfg) return
+    const text = SKIP_NOTES[reason]
+    const [already] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, text))).limit(1)
+    if (!already) await note(convId, text)
+  } catch (e) {
+    console.error("[agent] raison du silence", e)
+  }
+}
+
 /** Appelée à chaque message client reçu. Ne lève jamais d'erreur : l'arrivée du message ne doit pas échouer. */
 export async function agentOnCustomerMessage(orgId: string, convId: string, opts: { aliasConfirmed?: boolean } = {}) {
   try {
@@ -119,17 +147,30 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     if (org.plan !== "ia") {
       // L'espace de l'éditeur (propriétaire administrateur de la plateforme) a aussi l'Agent.
       const [admin] = await db.select({ id: user.id }).from(member).innerJoin(user, eq(user.id, member.userId)).where(and(eq(member.organizationId, orgId), eq(member.role, "owner"), eq(user.platformAdmin, true))).limit(1)
-      if (!admin) return { skipped: "plan" }
+      if (!admin) {
+        await explainSkip(orgId, convId, "plan")
+        return { skipped: "plan" }
+      }
     }
     const st = await settingsOf(orgId)
-    if (!st.inboxEnabled || st.replyMode === "manual") return { skipped: "off" }
-    if (!process.env.OPENAI_API_KEY) return { skipped: "nokey" }
+    if (!st.inboxEnabled || st.replyMode === "manual") {
+      await explainSkip(orgId, convId, st.inboxEnabled ? "manual" : "disabled")
+      return { skipped: "off" }
+    }
+    if (!process.env.OPENAI_API_KEY) {
+      await explainSkip(orgId, convId, "nokey")
+      return { skipped: "nokey" }
+    }
     const [conv] = await db
       .select({ paused: conversation.agentPaused, streak: conversation.agentStreak, channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId })
       .from(conversation)
       .where(and(eq(conversation.id, convId), eq(conversation.organizationId, orgId)))
       .limit(1)
-    if (!conv || conv.paused) return { skipped: "paused" }
+    if (!conv) return { skipped: "paused" }
+    if (conv.paused) {
+      await explainSkip(orgId, convId, "paused")
+      return { skipped: "paused" }
+    }
     // Conversation sans contact (rapprochement incertain, à vérifier par un humain) : l'Agent ne répond à personne au hasard.
     if (!conv.contactId) return { skipped: "no_contact" }
     // Si le propriétaire n'a jamais répondu, on ne bloque pas la conversation indéfiniment : passé ce délai, l'Agent reprend la main.
@@ -139,7 +180,10 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       .from(agentOwnerQuestion)
       .where(and(eq(agentOwnerQuestion.conversationId, convId), eq(agentOwnerQuestion.status, "pending"), gt(agentOwnerQuestion.createdAt, new Date(Date.now() - OWNER_QUESTION_TIMEOUT_MS))))
       .limit(1)
-    if (awaitingOwner) return { skipped: "awaiting_owner" }
+    if (awaitingOwner) {
+      await explainSkip(orgId, convId, "awaiting_owner")
+      return { skipped: "awaiting_owner" }
+    }
     const [last] = await db.select({ content: message.content, fromCustomer: message.fromCustomer }).from(message).where(eq(message.conversationId, convId)).orderBy(desc(message.createdAt)).limit(1)
     if (!last?.fromCustomer || isTrivialMessage(last.content)) return { skipped: "trivial" }
     if (conv.streak >= st.maxAutoReplies) {
@@ -149,7 +193,10 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       return { skipped: "streak" }
     }
     const { used, quota } = await agentQuota(orgId)
-    if (used >= quota) return { skipped: "quota" }
+    if (used >= quota) {
+      await explainSkip(orgId, convId, "quota")
+      return { skipped: "quota" }
+    }
 
     const d = await draftReply(orgId, convId, "inbox", { aliasConfirmed: opts.aliasConfirmed })
     await noteContact(orgId, d.contactId, d.note)
