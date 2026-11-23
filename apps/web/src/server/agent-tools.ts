@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, ilike, lt, or, sql } from "drizzle-orm"
 import { db } from "@/db"
 import {
   activity,
@@ -21,6 +21,7 @@ import { addDays, computeTotals, currencyDecimals, netToPay, roundTo } from "@/l
 import { todayTunis } from "@/lib/subscription"
 import { onDealWon } from "./automations-core"
 import { ensureSettings } from "./billing-core"
+import { contactFile } from "./contact-file"
 import { sendOrgMail } from "./mailer"
 import { sendWhatsAppText } from "./meta-messaging"
 import { DEAL_STAGES, STAGE_PROBABILITY, newId } from "./util"
@@ -114,13 +115,10 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
     case "get_contact": {
       const c = await contactOf(orgId, txt(input.contact_id, 64))
       if (!c) return { text: json({ erreur: "Contact introuvable" }) }
-      const [notes, deals, tasks, invoices, quotes, convs, campaigns, documents, owner] = await Promise.all([
-        db.select({ content: contactNote.content, at: contactNote.createdAt }).from(contactNote).where(eq(contactNote.contactId, c.id)).orderBy(desc(contactNote.createdAt)).limit(8),
-        db.select({ id: deal.id, name: deal.name, amount: deal.amount, stage: deal.stage }).from(deal).where(and(eq(deal.contactId, c.id), eq(deal.archived, false))).limit(10),
-        db.select({ title: activity.title, type: activity.type, due: activity.dueDate, done: activity.done }).from(activity).where(eq(activity.contactId, c.id)).orderBy(desc(activity.createdAt)).limit(8),
+      // Notes, opportunités, tâches, devis et derniers messages : lecture partagée avec l'Agent Inbox (contact-file.ts).
+      const [file, invoices, campaigns, documents, owner] = await Promise.all([
+        contactFile(orgId, c.id, { notes: 8, deals: 10, tasks: 8, quotes: 8, messages: 8 }),
         db.select({ number: invoice.number, status: invoice.status, total: invoice.total, issueDate: invoice.issueDate }).from(invoice).where(eq(invoice.contactId, c.id)).orderBy(desc(invoice.issueDate)).limit(8),
-        db.select({ number: quote.number, status: quote.status, total: quote.total }).from(quote).where(eq(quote.contactId, c.id)).orderBy(desc(quote.issueDate)).limit(8),
-        db.select({ id: conversation.id, channel: conversation.channel }).from(conversation).where(eq(conversation.contactId, c.id)).limit(5),
         db
           .select({ name: contactCampaign.name, platform: contactCampaign.platform, budget: contactCampaign.budget, status: contactCampaign.status, startDate: contactCampaign.startDate, endDate: contactCampaign.endDate, results: contactCampaign.results })
           .from(contactCampaign)
@@ -130,9 +128,8 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
         db.select({ name: contactDocument.name, textContent: contactDocument.textContent }).from(contactDocument).where(eq(contactDocument.contactId, c.id)).limit(15),
         c.ownerId ? db.select({ name: user.name }).from(user).where(eq(user.id, c.ownerId)).limit(1) : Promise.resolve([]),
       ])
-      const msgs = convs.length
-        ? await db.select({ content: message.content, fromCustomer: message.fromCustomer, at: message.createdAt }).from(message).where(inArray(message.conversationId, convs.map((x) => x.id))).orderBy(desc(message.createdAt)).limit(8)
-        : []
+      const { notes, deals, tasks, quotes } = file
+      const msgs = file.messages
       return {
         text: json({
           id: c.id,
@@ -147,10 +144,10 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
           opportunites: deals,
           taches: tasks.map((t) => ({ ...t, due: t.due?.toISOString().slice(0, 10) ?? null })),
           factures: invoices,
-          devis: quotes,
+          devis: quotes.map((q) => ({ number: q.number, status: q.status, total: q.total })),
           campagnes: campaigns,
           documents: documents.map((d) => (d.textContent ? `${d.name} : ${d.textContent.slice(0, 1500)}` : d.name)),
-          derniers_messages: msgs.reverse().map((m) => `${m.at.toISOString().slice(0, 16)} ${m.fromCustomer ? "client" : "équipe"} : ${m.content.slice(0, 300)}`),
+          derniers_messages: msgs.map((m) => `${m.at.toISOString().slice(0, 16)} ${m.fromCustomer ? "client" : "équipe"} : ${m.content.slice(0, 300)}`),
         }),
       }
     }
