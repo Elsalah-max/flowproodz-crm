@@ -805,4 +805,23 @@ export const extraFr = {
   "campStatus.planifiee": "Planifiée",
   "campStatus.en_cours": "En cours",
   "campStatus.terminee": "Terminée",
+
+  // Inbox : conversations à rapprocher (rapprochement ambigu)
+  "inbox.unmatched.tab": "À rapprocher ({n})",
+  "inbox.unmatched.pill": "À rapprocher",
+  "inbox.unmatched.title": "Conversation à rapprocher",
+  "inbox.unmatched.hint": "Plusieurs fiches (ou des informations contradictoires) correspondent à {who}. Rien n'a été rattaché à une fiche, et l'Agent n'a pas répondu. Choisissez la bonne fiche.",
+  "inbox.unmatched.suggested": "Fiches possibles",
+  "inbox.unmatched.searchLabel": "Chercher une autre fiche (nom, e-mail, téléphone)",
+  "inbox.unmatched.search": "Chercher",
+  "inbox.unmatched.none": "Aucune fiche trouvée.",
+  "inbox.unmatched.attach": "Rattacher…",
+  "inbox.unmatched.stats": "{deals} opportunité(s) ouverte(s) · {notes} note(s) · {convs} conversation(s)",
+  "inbox.unmatched.created": "Fiche créée le {date}",
+  "inbox.unmatched.confirmTitle": "Rattacher cette conversation ?",
+  "inbox.unmatched.confirmFrom": "Expéditeur : {who}",
+  "inbox.unmatched.confirmTo": "Fiche choisie",
+  "inbox.unmatched.effects": "La conversation sera rattachée à cette fiche, et la tâche de vérification aussi si elle est identifiée sans doute possible. Aucune fiche n'est fusionnée, aucun message n'est envoyé, l'Agent ne répond pas et les anciens messages ne sont pas retraités.",
+  "inbox.unmatched.confirm": "Rattacher à cette fiche",
+  "inbox.unmatched.done": "Conversation rattachée",
 } as const

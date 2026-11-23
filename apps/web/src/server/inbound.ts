@@ -7,6 +7,7 @@ import { onMessageReceived } from "./automations-core"
 import { agentOnCustomerMessage, notifyOwner, settingsOf } from "./agent-inbox-core"
 import { hasKey, normalizeKeys } from "./contact-match-core"
 import { resolveContact } from "./contact-match"
+import { unmatchedSubject, verificationTaskTitle } from "@/lib/unmatched"
 
 const CHANNELS = ["E-mail", "WhatsApp", "Messenger", "Instagram", "Téléphone", "Autre"]
 
@@ -85,7 +86,7 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
  */
 async function receiveUnassigned(orgId: string, channel: string, input: InboundInput, r: { candidateIds: string[]; reason: string }) {
   const who = input.phone?.trim() || input.email?.trim().toLowerCase() || (input.social ? `${input.social.kind} ${input.social.id}` : "expéditeur inconnu")
-  const subject = `À rapprocher — ${channel} — ${who}`.slice(0, 200)
+  const subject = unmatchedSubject(channel, who)
   const [existing] = await db
     .select({ id: conversation.id })
     .from(conversation)
@@ -109,7 +110,7 @@ async function receiveUnassigned(orgId: string, channel: string, input: InboundI
       id: newId(),
       organizationId: orgId,
       type: "Tâche",
-      title: `Rapprocher un message : ${who} (${channel})`.slice(0, 200),
+      title: verificationTaskTitle(who, channel),
       description: `Plusieurs fiches ou des clés contradictoires : ${r.reason}. Fiches possibles : ${list || "aucune lisible"}. Le message est dans l'Inbox, sans contact. Rien n'a été rattaché ni répondu.`,
       dueDate: new Date(),
     })

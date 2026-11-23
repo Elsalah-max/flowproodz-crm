@@ -3,6 +3,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { agentAction, contact, conversation, integrationEmail, member, message, user } from "@/db/schema"
+import { isUnmatched } from "@/lib/unmatched"
 import { pendingReplyOf } from "./agent-inbox-core"
 import { WhatsAppError, sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
 import { sendConversationEmail } from "./inbox-mail"
@@ -24,6 +25,8 @@ export type ConversationRow = {
   status: string
   priority: string
   contactName: string | null
+  /** Conversation sans fiche, à rapprocher par un humain (rapprochement ambigu). */
+  unmatched: boolean
   assignedTo: string | null
   assigneeName: string | null
   updatedAt: Date
@@ -39,6 +42,7 @@ export const listConversations = createServerFn({ method: "GET" })
     const rows = await db
       .select({
         id: conversation.id,
+        contactId: conversation.contactId,
         subject: conversation.subject,
         channel: conversation.channel,
         status: conversation.status,
@@ -62,6 +66,7 @@ export const listConversations = createServerFn({ method: "GET" })
       status: r.status,
       priority: r.priority,
       contactName: r.firstName ? `${r.firstName} ${r.lastName ?? ""}`.trim() : null,
+      unmatched: isUnmatched({ contactId: r.contactId, subject: r.subject }),
       assignedTo: r.assignedTo,
       assigneeName: r.assigneeName,
       updatedAt: r.updatedAt,
@@ -103,6 +108,7 @@ export const getConversation = createServerFn({ method: "GET" })
     const person = people[0]
     return {
       conversation: conv,
+      unmatched: isUnmatched(conv),
       messages,
       contact: person ? { name: `${person.firstName} ${person.lastName}`.trim(), email: person.email, phone: person.phone } : null,
       emailReady: mail.length > 0,
