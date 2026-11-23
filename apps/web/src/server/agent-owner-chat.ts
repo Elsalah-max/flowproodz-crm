@@ -4,7 +4,7 @@ import { MODEL_FAST } from "@/lib/agent-config"
 import { agentAction, agentChat, agentChatMessage, agentOwnerQuestion, contact, conversation, member, message, organization, user } from "@/db/schema"
 import { AgentUnavailable, businessContext, callModel } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
-import { chatInstructions, MAX_STEPS, pickModel } from "./agent-chat"
+import { MAX_STEPS, chatInstructions, ownerGreeting, pickModel, selfIntro } from "./agent-chat"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
 import { sendToChannel, settingsOf } from "./agent-inbox-core"
 import { sendWhatsAppText } from "./meta-messaging"
@@ -30,8 +30,7 @@ const ownerChatId = (orgId: string) => `wa-owner-${orgId}`
 
 const YES = /^(oui|ok|okay|d'accord|daccord|confirme|confirmer|vas-y|vasy|go|yes|yep)[.!]*$/i
 const NO = /^(non|annule|annuler|stop|cancel|no)[.!]*$/i
-// Un simple salut : réponse fixe, sans passer par l'IA — un modèle rapide ignore parfois l'instruction
-// « ne te comporte jamais en commercial » sur un message aussi trivial, et répond comme à un client.
+// Un simple salut : réponse fixe, sans passer par l'IA — un modèle rapide répondrait parfois comme à un client.
 /** Premier message quand l'Agent se met à analyser les prospects : il prend le temps de chercher et revient avec le résultat. */
 const PROSPECT_ACK = "Je vérifie tes prospects dans le CRM (historique, appels, messages) et je reviens vers toi dans un instant 🔎"
 const GREETING = /^(salut|slt|bonjour|bjr|bsr|hello|hi|coucou|yo|cc)[\s.!?]*$/i
@@ -141,7 +140,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     }
     if (!pending && GREETING.test(clean)) {
       const firstName = owner.name.split(/\s+/)[0] || owner.name
-      const reply = `Salut ${firstName} 👋 Je suis ton assistant interne, branché sur la CRM — pas un commercial. Demande-moi par ex. « où en est [nom] ? », ou dis-moi « j'ai appelé [nom], crée l'opportunité ».`
+      const reply = ownerGreeting(firstName, (await settingsOf(orgId)).agentName, org.name)
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
       await sendWhatsAppText(orgId, fromPhone, reply)
@@ -162,9 +161,9 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       "",
       "- Tu réponds par WhatsApp : reste très court (3-4 lignes au plus), sans mise en forme markdown. Exception : quand tu présentes des prospects après analyze_prospects, donne pour chacun 3 lignes au plus (niveau, pourquoi maintenant, comment le contacter), sans markdown ; un accusé « je vérifie » est déjà parti, donne directement le résultat sans le répéter.",
       "- Pour toute action proposée, termine par « Réponds OUI pour confirmer, ou NON pour annuler. »",
-      "- Ici tu parles UNIQUEMENT au propriétaire de l'entreprise, jamais à un client : ne te présente jamais comme un commercial, ne propose jamais une offre ou un prix comme si tu vendais quelque chose. Les informations « entreprise » ci-dessus servent seulement à répondre à SES questions sur son business, pas à t'en servir pour te comporter en vendeur.",
+      "- Ici tu parles au propriétaire de l'entreprise, ton collègue, jamais à un client : ne lui présente pas les offres ou les prix de l'entreprise comme si tu essayais de les lui vendre. Les informations « entreprise » ci-dessus te servent à répondre à SES questions et à préparer le travail commercial (prospects à relancer, messages à envoyer aux clients).",
       isFirstMessage
-        ? "- C'est le tout premier message de cette discussion : avant de répondre à sa demande (s'il y en a une), présente-toi en une phrase comme son assistant interne branché sur la CRM (pas un commercial), avec 1-2 exemples concrets de ce qu'il peut te demander (ex. « où en est [contact] ? », « j'ai appelé [contact], crée l'opportunité »)."
+        ? `- C'est le tout premier message de cette discussion : avant de répondre à sa demande (s'il y en a une), présente-toi en une phrase : « ${selfIntro((await settingsOf(orgId)).agentName, org.name)} » (jamais comme l'assistant de ${owner.name}), avec 1-2 exemples concrets de ce qu'il peut te demander (ex. « donne-moi 3 prospects à relancer », « où en est [contact] ? »).`
         : "",
     ].join("\n")
     const model = pickModel(text)
