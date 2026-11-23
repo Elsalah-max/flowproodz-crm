@@ -7,14 +7,14 @@ const base = { organizationName: "Atelier Démo", name: "Sara", currency: "TND" 
 
 test("Prénom réglé : l'Agent interne le connaît", () => {
   const p = chatInstructions({ ...base, agentName: "Nour" })
-  assert.match(p, /Ton prénom, réglé par l'entreprise, est Nour\./)
+  assert.match(p, /Ton prénom est Nour/)
 })
 
 test("Aucun prénom réglé : il n'en invente pas et renvoie vers les paramètres", () => {
   for (const agentName of [undefined, null, ""]) {
     const p = chatInstructions({ ...base, agentName })
-    assert.match(p, /Aucun prénom n'est réglé pour toi : n'en invente pas/)
-    assert.doesNotMatch(p, /Ton prénom, réglé par l'entreprise/)
+    assert.match(p, /Aucun prénom n'est réglé pour toi : ne te donne aucun prénom et n'en invente pas/)
+    assert.doesNotMatch(p, /Ton prénom est/)
   }
 })
 
@@ -29,11 +29,11 @@ test("Identité (2026-11-23) : l'Agent interne est le commercial de l'entreprise
   const named = chatInstructions({ ...base, agentName: "Nour" })
   assert.match(named, /Tu es Nour, le commercial de Atelier Démo : un employé de l'entreprise/)
   assert.match(named, /pas l'assistant de Sara/)
-  assert.match(named, /réponds : « Je suis Nour, le commercial de Atelier Démo\. »/)
+  assert.match(named, /réponds simplement : « Je suis Nour, le commercial de Atelier Démo\. »/)
   assert.match(named, /jamais « je suis l'assistant de Sara »/)
   const anonymous = chatInstructions({ ...base, agentName: null })
   assert.match(anonymous, /Tu es l'Agent commercial de Atelier Démo : un employé de l'entreprise/)
-  assert.match(anonymous, /réponds : « Je suis l'Agent commercial de Atelier Démo\. » sans inventer de prénom/)
+  assert.match(anonymous, /réponds simplement : « Je suis l'Agent commercial de Atelier Démo\. » sans inventer de prénom/)
   assert.doesNotMatch(anonymous, /Je suis Nour/)
   // Plus aucune trace de l'ancienne identité d'assistant interne.
   for (const p of [named, anonymous]) assert.doesNotMatch(p, /assistant interne|pas un commercial/)
