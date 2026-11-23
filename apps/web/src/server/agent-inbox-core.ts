@@ -8,6 +8,7 @@ import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection 
 import { newId } from "./util"
 import { questionRef } from "./owner-answer"
 import { instructions } from "./agent-inbox-instructions"
+import { checkReply } from "./reply-guard"
 import { dossierForInbox } from "./contact-file"
 import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from "./contact-file-format"
 
@@ -49,7 +50,7 @@ export async function draftReply(
   convId: string,
   kind = "inbox",
   opts: { aliasConfirmed?: boolean } = {},
-): Promise<Draft & { channel: string; contactId: string | null; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string }> {
+): Promise<Draft & { problems: string[]; channel: string; contactId: string | null; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string }> {
   const [conv] = await db
     .select({ id: conversation.id, channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId })
     .from(conversation)
@@ -104,7 +105,10 @@ export async function draftReply(
   }
   if (d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie ça et je reviens vers vous très vite." }
   if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: "", handoff: true, reason: "Réponse impossible à préparer" }
-  return { ...d, channel: conv.channel, contactId: conv.contactId, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName }
+  // Contrôle avant envoi : prix, promesses, délais, identité, alphabet. Les messages d'attente (ask_owner) et les passages de main ne sont pas concernés.
+  const customerText = msgs.filter((m) => m.fromCustomer).map((m) => m.content).join("\n")
+  const problems = d.askOwner || d.handoff ? [] : checkReply({ reply: d.reply, knowledge: biz.text, clientText: customerText })
+  return { ...d, problems, channel: conv.channel, contactId: conv.contactId, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName }
 }
 
 const note = (convId: string, content: string) =>
@@ -144,6 +148,42 @@ export async function explainSkip(orgId: string, convId: string, reason: keyof t
   }
 }
 
+/** Message d'attente envoyé au client (mode automatique) quand l'Agent ne peut pas répondre : honnête, sans promesse, dans le canal de la conversation. */
+export const FAILURE_HOLD_TEXT = "Merci pour votre message, nous revenons vers vous très vite."
+
+/**
+ * L'Agent n'a PAS pu répondre (panne du modèle, limite atteinte, clé absente…) : jamais en silence.
+ * - une note interne dit pourquoi (une seule fois toutes les 6 h par conversation) ;
+ * - le propriétaire est prévenu par WhatsApp et reprend la conversation ;
+ * - en mode automatique seulement, le client reçoit un court message d'attente, pour ne pas rester sans nouvelle.
+ * Seulement pour un espace dont l'Agent a été réglé. Ne lève jamais d'erreur.
+ */
+export async function reportFailure(orgId: string, convId: string, reason: string, noteText?: string) {
+  try {
+    const [cfg] = await db.select({ id: agentSettings.organizationId }).from(agentSettings).where(eq(agentSettings.organizationId, orgId)).limit(1)
+    if (!cfg) return
+    const text = noteText ?? `L'Agent n'a pas pu répondre : ${reason}.`
+    const since = new Date(Date.now() - 6 * 3_600_000)
+    const [already] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, text), gt(message.createdAt, since))).limit(1)
+    if (already) return
+    await note(convId, text)
+    const st = await settingsOf(orgId)
+    const [conv] = await db.select({ channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId }).from(conversation).where(and(eq(conversation.id, convId), eq(conversation.organizationId, orgId))).limit(1)
+    if (!conv) return
+    const [c] = conv.contactId
+      ? await db.select({ firstName: contact.firstName, lastName: contact.lastName, email: contact.email, phone: contact.phone, messengerId: contact.messengerId, instagramId: contact.instagramId }).from(contact).where(eq(contact.id, conv.contactId)).limit(1)
+      : []
+    const name = c ? `${c.firstName} ${c.lastName}`.trim() : "un client"
+    await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ L'Agent n'a pas pu répondre à ${name} (${conv.channel}) : ${reason}. Merci de reprendre la conversation dans l'Inbox.`)
+    if (st.replyMode === "auto" && c) {
+      const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1)
+      await sendToChannel(orgId, convId, { channel: conv.channel, contactEmail: c.email, contactPhone: c.phone, contactSocial: { messenger: c.messengerId, instagram: c.instagramId } }, org?.name ?? "", conv.subject, FAILURE_HOLD_TEXT)
+    }
+  } catch (e) {
+    console.error("[agent] signalement d'un échec", e)
+  }
+}
+
 /** Appelée à chaque message client reçu. Ne lève jamais d'erreur : l'arrivée du message ne doit pas échouer. */
 export async function agentOnCustomerMessage(orgId: string, convId: string, opts: { aliasConfirmed?: boolean } = {}) {
   try {
@@ -163,7 +203,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       return { skipped: "off" }
     }
     if (!process.env.OPENAI_API_KEY) {
-      await explainSkip(orgId, convId, "nokey")
+      await reportFailure(orgId, convId, "la clé de l'Agent n'est pas configurée sur le serveur (contacte le support)", SKIP_NOTES.nokey)
       return { skipped: "nokey" }
     }
     const [conv] = await db
@@ -199,11 +239,19 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     }
     const { used, quota } = await agentQuota(orgId)
     if (used >= quota) {
-      await explainSkip(orgId, convId, "quota")
+      await reportFailure(orgId, convId, "la limite mensuelle de l'Agent est atteinte", SKIP_NOTES.quota)
       return { skipped: "quota" }
     }
 
-    const d = await draftReply(orgId, convId, "inbox", { aliasConfirmed: opts.aliasConfirmed })
+    let d: Awaited<ReturnType<typeof draftReply>>
+    try {
+      d = await draftReply(orgId, convId, "inbox", { aliasConfirmed: opts.aliasConfirmed })
+    } catch (e) {
+      // Panne du modèle, clé refusée, réseau… : jamais en silence (note + alerte au propriétaire + message d'attente en mode automatique).
+      if (!(e instanceof AgentUnavailable)) console.error("[agent] réponse Inbox", e)
+      await reportFailure(orgId, convId, e instanceof AgentUnavailable ? e.message.replace(/\.$/, "") : "erreur technique")
+      return { error: e instanceof Error ? e.message : "erreur" }
+    }
     await noteContact(orgId, d.contactId, d.note)
     if (d.askOwner) {
       await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
@@ -229,9 +277,20 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     // Une seule réponse en attente par conversation : la nouvelle remplace l'ancienne.
     await db.update(agentAction).set({ status: "cancelled", decidedAt: new Date() }).where(and(eq(agentAction.conversationId, convId), eq(agentAction.status, "pending")))
     const autoNow = st.replyMode === "auto" && (!st.offHoursOnly || !isOfficeHours(st))
-    if (autoNow && (await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply))) {
-      await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
-      return { sent: true }
+    // Contrôle avant envoi : si la réponse contient un prix, une promesse ou un délai absents de la fiche, elle n'est PAS envoyée.
+    // Elle devient un brouillon, avec un avertissement dans la conversation ; en mode automatique, le propriétaire est prévenu.
+    const held = d.problems.length > 0
+    if (held) {
+      await note(convId, `⚠️ Brouillon à vérifier avant envoi : ${d.problems.join(" ; ")}.`)
+      if (autoNow) await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ Réponse retenue (non envoyée) pour ${d.contactName} (${d.channel}) : ${d.problems.join(" ; ")}. Ouvre l'Inbox pour la valider ou la corriger.`)
+    }
+    if (autoNow && !held) {
+      if (await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)) {
+        await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
+        return { sent: true }
+      }
+      // L'envoi a échoué (canal indisponible, fenêtre WhatsApp dépassée…) : la réponse reste en brouillon et le propriétaire le sait.
+      await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ La réponse à ${d.contactName} (${d.channel}) n'a pas pu être envoyée. Elle t'attend en brouillon dans l'Inbox.`)
     }
     await db.insert(agentAction).values({ id: newId(), organizationId: orgId, source: "inbox", conversationId: convId, kind: "reply", payload: { text: d.reply }, summary: `Réponse proposée à ${d.contactName}` })
     return { proposed: true }

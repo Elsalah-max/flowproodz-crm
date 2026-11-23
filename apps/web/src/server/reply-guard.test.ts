@@ -1,0 +1,85 @@
+// Lancer : node --test src/server/reply-guard.test.ts   (depuis apps/web)
+// Contrôle avant envoi automatique : prix, promesses, délais, identité, alphabet.
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { checkReply } from "./reply-guard.ts"
+
+const KNOWLEDGE = `<entreprise nom="Energy Car">
+Offres : Citadine 90 TND par jour ; SUV 150 TND par jour. Caution de 500 TND. Livraison gratuite à l'aéroport Tunis-Carthage.
+Âge minimum 21 ans. Réponse sous 24 h pour une réservation. Remise de 10 % pour une semaine entière.
+</entreprise>`
+
+const ok = (reply: string, clientText = "Bonjour") => assert.deepEqual(checkReply({ reply, knowledge: KNOWLEDGE, clientText }), [])
+const bad = (reply: string, expected: RegExp, clientText = "Bonjour") => {
+  const p = checkReply({ reply, knowledge: KNOWLEDGE, clientText })
+  assert.ok(p.some((x) => expected.test(x)), `attendu ${expected} dans ${JSON.stringify(p)}`)
+}
+
+test("Réponses normales : prix de la fiche, petits nombres, durées, téléphone, année — rien n'est retenu", () => {
+  ok("Le SUV est à 150 TND par jour, avec une caution de 500 TND.")
+  ok("Pour 3 jours en citadine, comptez 90 TND par jour. Vous avez 21 ans ou plus ?")
+  ok("Appelez-nous au 71 123 456 ou au 98765432 (disponible en 2026).")
+  ok("Bonjour 👋 Je suis Omar, le commercial de Energy Car. En quoi puis-je vous aider ?")
+  ok("La livraison est gratuite à l'aéroport Tunis-Carthage.") // « gratuit » est dans la fiche
+  ok("Nous répondons sous 24 h pour une réservation.") // le délai est dans la fiche
+  ok("Pour une semaine entière, nous faisons 10 % de remise.") // le pourcentage est dans la fiche
+})
+
+test("Même racine : la fiche dit « gratuite », l'Agent écrit « gratuitement » ou « gratuits » : permis (faux positif observé avec le vrai modèle)", () => {
+  ok("La livraison à l'aéroport se fait gratuitement.")
+  ok("Les frais de dossier ne sont pas gratuits mais la livraison aéroport l'est.")
+})
+
+test("Prix absent de la fiche : retenu (le cas « il invente un prix »)", () => {
+  bad("Le SUV est à 120 TND par jour.", /chiffre absent de la fiche : 120/)
+  bad("Pour la citadine, c'est 2500 TND la semaine.", /2500/)
+  bad("Total : 1 800 TND.", /1800/)
+})
+
+test("Le prix donné par le client lui-même n'est pas un prix inventé", () => {
+  ok("Parfait, un budget de 1800 TND est possible.", "Mon budget est 1800 TND")
+})
+
+test("« 1 800 » avec espace est reconnu comme 1800 quand la fiche dit 1800", () => {
+  const p = checkReply({ reply: "Le S+2 est à 1 800 TND par mois.", knowledge: "S+2 meublé : 1800 TND par mois", clientText: "Bonjour" })
+  assert.deepEqual(p, [])
+})
+
+test("Remise inventée : retenue ; remise de la fiche ou demandée par le client : permise", () => {
+  bad("Je peux vous faire 20 % de remise.", /pourcentage non présent dans la fiche : 20/)
+  ok("Pour une semaine entière, 10 % de remise.")
+  ok("Je vérifie la remise de 30 % que vous demandez.", "Vous pouvez me faire -30 % ?")
+})
+
+test("Promesses et délais non présents dans la fiche : retenus", () => {
+  bad("Votre voiture est garantie sans panne.", /garanti/)
+  bad("Le service est offert pour votre première location.", /offert/)
+  bad("Je vous la livre demain matin.", /délai/)
+  bad("Réservation confirmée sous 2 heures.", /délai chiffré/)
+  bad("Sans frais de dossier.", /sans frais/)
+})
+
+test("Il ne se dit jamais humain ni IA de lui-même (décision du propriétaire)", () => {
+  bad("Oui, je suis un humain, ne vous inquiétez pas.", /prétend être humain/)
+  bad("Je suis une personne réelle qui travaille chez Energy Car.", /prétend être humain/)
+  bad("Je suis une intelligence artificielle.", /IA ou humain/)
+  bad("Oui, c'est un robot qui vous répond.", /IA ou humain/)
+  ok("Je vérifie cela et je reviens vers vous très vite.", "Vous êtes une IA ou un humain ?")
+  ok("Je suis Omar, le commercial de Energy Car.")
+})
+
+test("Alphabet : lettres arabes à un client en lettres latines : retenu ; arabe à un client qui écrit en arabe : permis", () => {
+  bad("سلام، أنا عمر من Energy Car.", /lettres arabes/, "salam chhal el kra")
+  ok("سلام، أنا عمر من Energy Car. هل تفضل سيارة صغيرة؟", "مرحبا، كم السعر؟")
+  ok("Salam, ana Omar mta3 Energy Car.", "salam chhal el kra")
+})
+
+test("Réponse vide : rien à contrôler ; téléphone long et année ne comptent pas comme prix", () => {
+  assert.deepEqual(checkReply({ reply: "", knowledge: KNOWLEDGE, clientText: "" }), [])
+  ok("Notre numéro : 21671123456. Offre valable en 2026.")
+})
+
+test("Plusieurs problèmes sont tous signalés", () => {
+  const p = checkReply({ reply: "C'est garanti, 20 % de remise, 999 TND, livré demain.", knowledge: KNOWLEDGE, clientText: "Bonjour" })
+  assert.ok(p.length >= 4, JSON.stringify(p))
+})
