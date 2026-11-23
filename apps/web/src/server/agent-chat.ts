@@ -26,7 +26,7 @@ const DEMO_QUESTIONS = 5
 export const MAX_STEPS = 6
 
 /** Travail difficile (devis, analyses) : modèle plus puissant ; le reste : modèle rapide et économique. */
-export const pickModel = (text: string) => (/devis|analy|strat[ée]g|compar|rapport|pr[ée]vision|plan d'action|proposition commerciale/i.test(text) ? MODEL_SMART : MODEL_FAST)
+export const pickModel = (text: string) => (/devis|analy|strat[ée]g|compar|rapport|pr[ée]vision|plan d'action|proposition commerciale|prospect|relanc|froid|chaud|contacter|appeler/i.test(text) ? MODEL_SMART : MODEL_FAST)
 
 export { chatInstructions } from "./agent-chat-instructions"
 import { chatInstructions } from "./agent-chat-instructions"

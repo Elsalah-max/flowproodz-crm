@@ -32,6 +32,8 @@ const YES = /^(oui|ok|okay|d'accord|daccord|confirme|confirmer|vas-y|vasy|go|yes
 const NO = /^(non|annule|annuler|stop|cancel|no)[.!]*$/i
 // Un simple salut : réponse fixe, sans passer par l'IA — un modèle rapide ignore parfois l'instruction
 // « ne te comporte jamais en commercial » sur un message aussi trivial, et répond comme à un client.
+/** Premier message quand l'Agent se met à analyser les prospects : il prend le temps de chercher et revient avec le résultat. */
+const PROSPECT_ACK = "Je vérifie tes prospects dans le CRM (historique, appels, messages) et je reviens vers toi dans un instant 🔎"
 const GREETING = /^(salut|slt|bonjour|bjr|bsr|hello|hi|coucou|yo|cc)[\s.!?]*$/i
 
 /** Transmet la réponse du propriétaire au client, reformulée dans le ton de l'entreprise. Ne renvoie jamais son texte brut au client. */
@@ -158,7 +160,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       "",
       chatInstructions({ organizationName: org.name, name: owner.name, currency: org.currency, agentName: (await settingsOf(orgId)).agentName }),
       "",
-      "- Tu réponds par WhatsApp : reste très court (3-4 lignes au plus), sans mise en forme markdown.",
+      "- Tu réponds par WhatsApp : reste très court (3-4 lignes au plus), sans mise en forme markdown. Exception : quand tu présentes des prospects après analyze_prospects, donne pour chacun 3 lignes au plus (niveau, pourquoi maintenant, comment le contacter), sans markdown ; un accusé « je vérifie » est déjà parti, donne directement le résultat sans le répéter.",
       "- Pour toute action proposée, termine par « Réponds OUI pour confirmer, ou NON pour annuler. »",
       "- Ici tu parles UNIQUEMENT au propriétaire de l'entreprise, jamais à un client : ne te présente jamais comme un commercial, ne propose jamais une offre ou un prix comme si tu vendais quelque chose. Les informations « entreprise » ci-dessus servent seulement à répondre à SES questions sur son business, pas à t'en servir pour te comporter en vendeur.",
       isFirstMessage
@@ -168,14 +170,25 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     const model = pickModel(text)
     const ctx = { orgId, userId: owner.userId, userName: owner.name, currency: org.currency, chatId }
     let answer = ""
+    // Analyse de prospects : première réponse immédiate (« je vérifie »), le résultat arrive ensuite dans un second message.
+    let ackSent = false
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
-        const res = await callModel({ orgId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 1024, effort: "low" })
+        const res = await callModel({ orgId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 1600, effort: "low" })
         if (res.stopReason !== "tool_calls" || res.toolCalls.length === 0) {
           answer = res.text
           break
         }
         messages.push({ role: "assistant", content: res.text || null, toolCalls: res.toolCalls })
+        if (!ackSent && res.toolCalls.some((tc) => tc.name === "analyze_prospects")) {
+          ackSent = true
+          try {
+            await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: PROSPECT_ACK })
+            await sendWhatsAppText(orgId, fromPhone, PROSPECT_ACK)
+          } catch (e) {
+            console.error("[agent] accusé de réception analyse prospects", e)
+          }
+        }
         for (const tc of res.toolCalls) {
           try {
             const r = await runChatTool(ctx, tc.name, tc.input)
