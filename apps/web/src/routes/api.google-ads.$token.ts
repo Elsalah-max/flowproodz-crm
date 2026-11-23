@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/google-ads/$token")({
   server: {
     handlers: {
       POST: async ({ request, params }) => {
-        const [{ db }, { contact, contactNote, integrationLeadForm }, { and, eq, sql }, { newId }, { emitEvent }, { safeEqual }, { onNewLead }] = await Promise.all([
+        const [{ db }, { activity, contact, contactNote, integrationLeadForm }, { and, eq, sql }, { newId }, { emitEvent }, { safeEqual }, { onNewLead }, { matchContact }] = await Promise.all([
           import("@/db"),
           import("@/db/schema"),
           import("drizzle-orm"),
@@ -19,6 +19,7 @@ export const Route = createFileRoute("/api/google-ads/$token")({
           import("@/server/webhooks"),
           import("@/server/crypto"),
           import("@/server/automations-core"),
+          import("@/server/contact-match"),
         ])
         const [form] = await db.select().from(integrationLeadForm).where(eq(integrationLeadForm.token, params.token)).limit(1)
         if (!form) return json({ error: "Formulaire introuvable" }, 404)
@@ -64,13 +65,12 @@ export const Route = createFileRoute("/api/google-ads/$token")({
         }
         const answers = Object.entries(extra).map(([k, v]) => `${k} : ${v}`)
 
-        // Personne déjà connue (même e-mail) : la nouvelle demande est notée sur sa fiche.
-        if (email) {
-          const [known] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.organizationId, orgId), sql`lower(${contact.email}) = ${email}`)).limit(1)
-          if (known) {
-            await db.insert(contactNote).values({ id: newId(), organizationId: orgId, contactId: known.id, content: ["Nouvelle demande via un formulaire Google Ads.", ...answers].join("\n"), authorName: "Google Ads" })
-            return json({ ok: true, existing: true })
-          }
+        // Personne déjà connue : une seule fiche correspond exactement (e-mail). Plusieurs fiches : aucune n'est choisie au hasard,
+        // le prospect est créé à part et un humain vérifie le doublon.
+        const match = email ? await matchContact(orgId, { email }) : null
+        if (match?.kind === "unique") {
+          await db.insert(contactNote).values({ id: newId(), organizationId: orgId, contactId: match.id, content: ["Nouvelle demande via un formulaire Google Ads.", ...answers].join("\n"), authorName: "Google Ads" })
+          return json({ ok: true, existing: true })
         }
         const id = newId()
         await db.insert(contact).values({
@@ -90,6 +90,11 @@ export const Route = createFileRoute("/api/google-ads/$token")({
         emitEvent(orgId, "contact.created", { id, firstName, lastName, email: email || null, source: "Google Ads" })
         // Données de test envoyées depuis Google Ads : pas d'e-mail automatique.
         if (!b.is_test) await onNewLead(orgId, id, "form")
+        if (match?.kind === "ambiguous") {
+          const detail = `Rapprochement incertain (${match.reason}). Fiches possibles : ${match.candidateIds.join(", ")}. Aucune fiche existante n'a été modifiée.`
+          await db.insert(contactNote).values({ id: newId(), organizationId: orgId, contactId: id, content: detail, authorName: "Google Ads" })
+          await db.insert(activity).values({ id: newId(), organizationId: orgId, type: "Tâche", title: `Vérifier un doublon : ${firstName} ${lastName}`.trim().slice(0, 200), description: detail, dueDate: new Date(), contactId: id })
+        }
         return json({ ok: true }, 200)
       },
     },

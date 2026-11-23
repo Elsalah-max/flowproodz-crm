@@ -1,7 +1,7 @@
 import { useEffect, useState  } from "react"
 import type {FormEvent} from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
-import { BotIcon, CheckCheckIcon, MailIcon, MessageCircleIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, SendIcon, SparklesIcon, StickyNoteIcon, XIcon } from "lucide-react"
+import { BotIcon, CheckCheckIcon, LinkIcon, MailIcon, MessageCircleIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, SendIcon, SparklesIcon, StickyNoteIcon, XIcon } from "lucide-react"
 import { z } from "zod"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -28,6 +28,8 @@ import {
 import type { REPLY_MODES } from "@/server/inbox"
 import { normalizePhone, whatsappUrl } from "@/lib/whatsapp"
 import { listContacts } from "@/server/contacts"
+import { attachConversationToContact, countUnmatchedConversations, getUnmatchedHelp, searchContactsToAttach } from "@/server/inbox-attach"
+import type { ContactChoice } from "@/server/inbox-attach"
 import { listMembers } from "@/server/team"
 import { useI18n } from "@/i18n"
 import { toast } from "@/components/toast"
@@ -35,23 +37,27 @@ import { resolveAgentReply, setConversationAgent, suggestAgentReply } from "@/se
 
 
 export const Route = createFileRoute("/_app/inbox")({
-  validateSearch: z.object({ statut: z.enum(["open", "resolved"]).optional(), id: z.string().optional() }),
-  loaderDeps: ({ search }) => ({ statut: search.statut, id: search.id }),
+  validateSearch: z.object({ statut: z.enum(["open", "resolved"]).optional(), id: z.string().optional(), vue: z.enum(["rapprocher"]).optional() }),
+  loaderDeps: ({ search }) => ({ statut: search.statut, id: search.id, vue: search.vue }),
   loader: async ({ deps }) => {
-    const [conversations, contacts, members] = await Promise.all([
+    const [all, contacts, members, unmatchedCount] = await Promise.all([
       listConversations({ data: { status: deps.statut } }),
       listContacts({}),
       listMembers(),
+      countUnmatchedConversations(),
     ])
+    // Vue « À rapprocher » : seulement les conversations sans fiche créées par un rapprochement ambigu.
+    const conversations = deps.vue === "rapprocher" ? all.filter((c) => c.unmatched) : all
     const selectedId = deps.id ?? conversations[0]?.id
     const detail = selectedId ? await getConversation({ data: { id: selectedId } }).catch(() => null) : null
-    return { conversations, detail, contacts: contacts.map((c) => ({ id: c.id, name: fullName(c) })), members }
+    const help = detail?.unmatched ? await getUnmatchedHelp({ data: { conversationId: detail.conversation.id } }).catch(() => null) : null
+    return { conversations, detail, contacts: contacts.map((c) => ({ id: c.id, name: fullName(c) })), members, unmatchedCount, help }
   },
   component: InboxPage,
 })
 
 function InboxPage() {
-  const { conversations, detail, contacts, members } = Route.useLoaderData()
+  const { conversations, detail, contacts, members, unmatchedCount, help } = Route.useLoaderData()
   const { t, tv } = useI18n()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
@@ -136,13 +142,16 @@ function InboxPage() {
         {([undefined, "open", "resolved"] as const).map((s) => (
           <Button
             key={s ?? "all"}
-            variant={search.statut === s ? "secondary" : "ghost"}
+            variant={!search.vue && search.statut === s ? "secondary" : "ghost"}
             size="sm"
             onClick={() => void navigate({ search: { statut: s } })}
           >
             {s === "open" ? t("inbox.filter.open") : s === "resolved" ? t("inbox.filter.resolved") : t("inbox.filter.all")}
           </Button>
         ))}
+        <Button variant={search.vue === "rapprocher" ? "secondary" : "ghost"} size="sm" data-testid="inbox-unmatched-tab" onClick={() => void navigate({ search: { vue: "rapprocher" } })}>
+          {t("inbox.unmatched.tab", { n: unmatchedCount })}
+        </Button>
       </div>
 
       {conversations.length === 0 ? (
@@ -159,7 +168,7 @@ function InboxPage() {
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium">{c.subject}</span>
-                    {c.status === "resolved" && <Pill tone="green">{t("inbox.resolvedPill")}</Pill>}
+                    {c.unmatched ? <Pill tone="amber">{t("inbox.unmatched.pill")}</Pill> : c.status === "resolved" && <Pill tone="green">{t("inbox.resolvedPill")}</Pill>}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">
                     {[c.contactName, c.channel && tv("channel", c.channel)].filter(Boolean).join(" · ")}
@@ -211,6 +220,7 @@ function InboxPage() {
                   </Button>
                 )}
               </header>
+              {detail.unmatched && <UnmatchedPanel conversationId={conv.id} help={help} />}
               <div className="flex-1 space-y-3 overflow-y-auto p-4">
                 {detail.messages.map((m) => (
                   <div
@@ -240,7 +250,7 @@ function InboxPage() {
                 ))}
               </div>
               <form onSubmit={send} className="grid gap-2 border-t p-3">
-                {agent?.available && agent.pendingReply && usedSuggestion !== agent.pendingReply.id && (
+                {agent?.available && !detail.unmatched && agent.pendingReply && usedSuggestion !== agent.pendingReply.id && (
                   <div className="grid gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm" data-testid="agent-proposal">
                     <p className="flex items-center gap-1.5 text-xs font-medium text-primary">
                       <BotIcon className="size-4" /> {t("agentInbox.proposal")}
@@ -269,7 +279,7 @@ function InboxPage() {
                     </div>
                   </div>
                 )}
-                {agent?.available && (
+                {agent?.available && !detail.unmatched && (
                   <div className="flex flex-wrap items-center gap-2">
                     <Button type="button" size="sm" variant="outline" disabled={thinking} onClick={() => void suggest()} data-testid="agent-suggest">
                       <SparklesIcon /> {thinking ? t("agentInbox.thinking") : t("agentInbox.suggest")}
@@ -470,5 +480,115 @@ function NewConversationSheet({
         </form>
       </SheetContent>
     </Sheet>
+  )
+}
+
+type UnmatchedHelp = Awaited<ReturnType<typeof getUnmatchedHelp>>
+
+/** Conversation « À rapprocher » : l'humain choisit explicitement la fiche, avec une confirmation avant rattachement. */
+function UnmatchedPanel({ conversationId, help }: { conversationId: string; help: UnmatchedHelp }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const [query, setQuery] = useState("")
+  const [results, setResults] = useState<ContactChoice[] | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [choice, setChoice] = useState<ContactChoice | null>(null)
+  useEffect(() => {
+    setQuery("")
+    setResults(null)
+    setChoice(null)
+  }, [conversationId])
+
+  const search = async (e: FormEvent) => {
+    e.preventDefault()
+    if (query.trim().length < 2) return
+    setSearching(true)
+    try {
+      setResults(await searchContactsToAttach({ data: { query } }))
+    } catch (err) {
+      toast.error(errorMessage(err))
+    } finally {
+      setSearching(false)
+    }
+  }
+  const attach = async () => {
+    if (!choice) return
+    const ok = await run(async () => {
+      await attachConversationToContact({ data: { conversationId, contactId: choice.id } })
+    }, t("inbox.unmatched.done"))
+    if (ok) setChoice(null)
+  }
+
+  const who = help?.who ?? "—"
+  return (
+    <div className="grid gap-3 border-b bg-amber-50/60 p-4 text-sm dark:bg-amber-950/20" data-testid="unmatched-panel">
+      <p className="flex items-center gap-1.5 font-medium">
+        <LinkIcon className="size-4" /> {t("inbox.unmatched.title")}
+      </p>
+      <p className="text-muted-foreground">{t("inbox.unmatched.hint", { who })}</p>
+      {help && help.suggested.length > 0 && (
+        <div className="grid gap-2">
+          <p className="text-xs font-medium">{t("inbox.unmatched.suggested")}</p>
+          {help.suggested.map((c) => (
+            <ChoiceCard key={c.id} c={c} onPick={() => setChoice(c)} />
+          ))}
+        </div>
+      )}
+      <form onSubmit={search} className="grid gap-1.5">
+        <label htmlFor="unmatched-q" className="text-xs font-medium">
+          {t("inbox.unmatched.searchLabel")}
+        </label>
+        <div className="flex gap-2">
+          <Input id="unmatched-q" value={query} onChange={(e) => setQuery(e.target.value)} minLength={2} />
+          <Button type="submit" variant="outline" disabled={searching || query.trim().length < 2}>
+            {t("inbox.unmatched.search")}
+          </Button>
+        </div>
+      </form>
+      {results && (results.length === 0 ? <p className="text-muted-foreground">{t("inbox.unmatched.none")}</p> : results.map((c) => <ChoiceCard key={c.id} c={c} onPick={() => setChoice(c)} />))}
+
+      <Sheet open={!!choice} onOpenChange={(o) => !o && setChoice(null)}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>{t("inbox.unmatched.confirmTitle")}</SheetTitle>
+            <SheetDescription>{t("inbox.unmatched.confirmFrom", { who })}</SheetDescription>
+          </SheetHeader>
+          <div className="grid flex-1 content-start gap-3 overflow-y-auto px-4 text-sm">
+            <p className="text-xs font-medium">{t("inbox.unmatched.confirmTo")}</p>
+            {choice && <ChoiceCard c={choice} />}
+            <p className="text-muted-foreground">{t("inbox.unmatched.effects")}</p>
+          </div>
+          <SheetFooter>
+            <Button type="button" disabled={busy} onClick={() => void attach()} data-testid="unmatched-confirm">
+              {t("inbox.unmatched.confirm")}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setChoice(null)}>
+              {t("common.cancel")}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+    </div>
+  )
+}
+
+/** Fiche candidate avec de quoi la distinguer d'une autre : coordonnées, origine, ancienneté et activité. */
+function ChoiceCard({ c, onPick }: { c: ContactChoice; onPick?: () => void }) {
+  const { t } = useI18n()
+  return (
+    <div className="grid gap-0.5 rounded-lg border bg-card p-3" data-testid="unmatched-choice">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium">{c.name}</span>
+        {onPick && (
+          <Button type="button" size="sm" variant="outline" onClick={onPick}>
+            {t("inbox.unmatched.attach")}
+          </Button>
+        )}
+      </div>
+      <span className="text-xs text-muted-foreground">{[c.email, c.phone].filter(Boolean).join(" · ") || "—"}</span>
+      <span className="text-xs text-muted-foreground">{[c.status, c.source].filter(Boolean).join(" · ")}</span>
+      <span className="text-xs text-muted-foreground">{t("inbox.unmatched.created", { date: formatDateTime(c.createdAt) })}</span>
+      <span className="text-xs text-muted-foreground">{t("inbox.unmatched.stats", { deals: c.openDeals, notes: c.notes, convs: c.conversations })}</span>
+    </div>
   )
 }

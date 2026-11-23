@@ -13,6 +13,7 @@ import { deliverInvoiceEmail, paidByInvoice, recordPayment } from "./billing-cor
 import { sha256 } from "./crypto"
 import { CONTACT_STATUSES, customFieldsSchema } from "./contacts"
 import { receiveMessage } from "./inbound"
+import { duplicateIds } from "./contact-match"
 import { sendConversationEmail } from "./inbox-mail"
 import { DEAL_SOURCES, DEAL_STAGES, STAGE_PROBABILITY, likePattern, newId } from "./util"
 import { emitEvent } from "./webhooks"
@@ -150,17 +151,9 @@ const contactPatch = z.object({ ...contactFields, customFields: customFieldsPatc
 const digits = (v: string) => v.replace(/\D/g, "")
 
 async function findDuplicate(orgId: string, email: string | null, phone: string | null, excludeId?: string) {
-  const conds: SQL[] = []
-  if (email) conds.push(sql`lower(${contact.email}) = ${email}`)
-  const d = phone ? digits(phone) : ""
-  if (d.length >= 8) conds.push(sql`right(regexp_replace(coalesce(${contact.phone}, ''), '\\D', '', 'g'), 8) = ${d.slice(-8)}`)
-  if (conds.length === 0) return null
-  const [row] = await db
-    .select({ id: contact.id })
-    .from(contact)
-    .where(and(eq(contact.organizationId, orgId), eq(contact.archived, false), or(...conds), excludeId ? sql`${contact.id} <> ${excludeId}` : undefined))
-    .limit(1)
-  return row?.id ?? null
+  // Rapprochement centralisé (contact-match.ts) : toute fiche non archivée qui partage l'e-mail ou les 8 derniers chiffres est un doublon.
+  const ids = await duplicateIds(orgId, { email, phone }, excludeId)
+  return ids[0] ?? null
 }
 
 async function assertCompany(orgId: string, id: string | null | undefined) {

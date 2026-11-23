@@ -26,7 +26,7 @@ export const Route = createFileRoute("/api/lead/$token")({
     handlers: {
       OPTIONS: async () => new Response(null, { status: 204, headers: CORS }),
       POST: async ({ request, params }) => {
-        const [{ z }, { db }, { contact, integrationLeadForm }, { and, eq }, { newId }, { emitEvent }, { detectSource }] = await Promise.all([
+        const [{ z }, { db }, { contact, integrationLeadForm }, { eq }, { newId }, { emitEvent }, { detectSource }] = await Promise.all([
           import("zod"),
           import("@/db"),
           import("@/db/schema"),
@@ -36,6 +36,7 @@ export const Route = createFileRoute("/api/lead/$token")({
           import("@/lib/marketing"),
         ])
         const { onNewLead } = await import("@/server/automations-core")
+        const { matchContact } = await import("@/server/contact-match")
         const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local"
         if (limited(`${params.token}:${ip}`)) return json({ error: "Trop de demandes" }, 429)
 
@@ -68,12 +69,10 @@ export const Route = createFileRoute("/api/lead/$token")({
         const campaign = str("utm_campaign", 100) || null
 
         if (email) {
-          const [dup] = await db
-            .select({ id: contact.id })
-            .from(contact)
-            .where(and(eq(contact.organizationId, form.organizationId), eq(contact.email, email)))
-            .limit(1)
-          if (dup) return json({ ok: true })
+          // Même rapprochement que partout ailleurs (e-mail sans tenir compte des majuscules, fiches archivées ignorées) :
+          // une demande déjà connue n'est jamais rattachée à une fiche choisie au hasard, elle est simplement ignorée comme avant.
+          const dup = await matchContact(form.organizationId, { email })
+          if (dup.kind !== "none") return json({ ok: true })
         }
         const id = newId()
         await db.insert(contact).values({
