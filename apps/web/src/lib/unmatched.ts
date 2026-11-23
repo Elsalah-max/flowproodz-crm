@@ -28,3 +28,12 @@ export function parseUnmatchedSubject(subject: string): UnmatchedInfo | null {
   if (who.includes("@")) return { channel, who, keys: { email: who } }
   return { channel, who, keys: { phone: who } }
 }
+
+/** Tâche de suivi créée après un rattachement quand d'autres fiches correspondent encore à l'expéditeur (aucune fusion automatique). */
+export const FOLLOWUP_TASK_TITLE = "Vérifier les fiches correspondant à cet expéditeur"
+
+/** Première ligne de la description du suivi : sert à ne jamais créer deux fois la même tâche pour la même fiche et le même expéditeur. */
+export const followUpHeader = (who: string) => `Expéditeur : ${who}\n`
+
+export const followUpDescription = (who: string, chosenName: string, others: string[]) =>
+  `${followUpHeader(who)}Conversation rattachée à « ${chosenName} ». D'autres fiches correspondent encore à cet expéditeur : ${others.join(" ; ")}. À vérifier par un humain, puis fusionner ou archiver le doublon (rien n'est fusionné automatiquement).`

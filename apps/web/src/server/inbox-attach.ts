@@ -3,7 +3,7 @@ import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm
 import { z } from "zod"
 import { db } from "@/db"
 import { activity, contact, conversation, message } from "@/db/schema"
-import { isUnmatched, parseUnmatchedSubject, UNMATCHED_PREFIX } from "@/lib/unmatched"
+import { FOLLOWUP_TASK_TITLE, followUpHeader, isUnmatched, parseUnmatchedSubject, UNMATCHED_PREFIX } from "@/lib/unmatched"
 import { audit } from "./audit"
 import { findCandidates } from "./contact-match"
 import { matchingCandidates } from "./contact-match-core"
@@ -128,6 +128,19 @@ export const attachConversationToContact = createServerFn({ method: "POST" })
             .select({ id: activity.id })
             .from(activity)
             .where(and(eq(activity.organizationId, o), isNull(activity.contactId), eq(activity.done, false), eq(activity.type, "Tâche"), eq(activity.title, title))),
+        findOtherFiches: async (o, keys, excludeId) => {
+          const found = matchingCandidates(keys, await findCandidates(db, o, keys)).filter((c) => c.id !== excludeId)
+          return (await choicesOf(o, found.map((c) => c.id))).map((c) => ({ id: c.id, name: c.name }))
+        },
+        followUpExists: async (o, contactId, who) => {
+          const header = followUpHeader(who)
+          const [row] = await db
+            .select({ id: activity.id })
+            .from(activity)
+            .where(and(eq(activity.organizationId, o), eq(activity.contactId, contactId), eq(activity.done, false), eq(activity.title, FOLLOWUP_TASK_TITLE), sql`left(${activity.description}, ${header.length}) = ${header}`))
+            .limit(1)
+          return !!row
+        },
         commit: (ch) =>
           db.transaction(async (tx) => {
             const updated = await tx
@@ -144,13 +157,29 @@ export const attachConversationToContact = createServerFn({ method: "POST" })
               )
               .returning({ id: conversation.id })
             if (updated.length === 0) return false
-            if (ch.taskId) await tx.update(activity).set({ contactId: ch.contactId, updatedAt: new Date() }).where(and(eq(activity.id, ch.taskId), eq(activity.organizationId, ch.orgId), isNull(activity.contactId)))
+            const now = new Date()
+            // La tâche « Rapprocher un message » est rattachée à la fiche et terminée (son but est atteint).
+            if (ch.taskId)
+              await tx
+                .update(activity)
+                .set({ contactId: ch.contactId, done: true, completedAt: now, doneBy: ch.actorId, updatedAt: now })
+                .where(and(eq(activity.id, ch.taskId), eq(activity.organizationId, ch.orgId), isNull(activity.contactId), eq(activity.done, false)))
+            // Suivi des doublons restants : une seule tâche ouverte par fiche et par expéditeur (revérifié dans la transaction).
+            if (ch.followUp) {
+              const header = ch.followUp.description.slice(0, ch.followUp.description.indexOf("\n") + 1)
+              const [exists] = await tx
+                .select({ id: activity.id })
+                .from(activity)
+                .where(and(eq(activity.organizationId, ch.orgId), eq(activity.contactId, ch.contactId), eq(activity.done, false), eq(activity.title, ch.followUp.title), sql`left(${activity.description}, ${header.length}) = ${header}`))
+                .limit(1)
+              if (!exists) await tx.insert(activity).values({ id: newId(), organizationId: ch.orgId, type: "Tâche", title: ch.followUp.title, description: ch.followUp.description, dueDate: now, contactId: ch.contactId })
+            }
             // Trace interne (jamais envoyée : delivery null, ni au client ni à l'Agent).
             await tx.insert(message).values({ id: newId(), conversationId: ch.convId, content: ch.auditNote, authorId: userId, authorName: name, fromCustomer: false, byAgent: false, delivery: null })
             return true
           }),
       },
-      { orgId, convId: data.conversationId, contactId: data.contactId, actorName: name },
+      { orgId, convId: data.conversationId, contactId: data.contactId, actorId: userId, actorName: name },
     )
     await audit(orgId, { userId, name }, "inbox.attach", `Conversation à rapprocher rattachée à « ${result.contactName} »`, { type: "conversation", id: data.conversationId })
     return result
