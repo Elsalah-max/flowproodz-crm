@@ -372,7 +372,7 @@ export async function pendingReplyOf(orgId: string, convId: string) {
   return a ? { id: a.id, text: String((a.payload as { text?: string }).text ?? ""), createdAt: a.createdAt } : null
 }
 
-const DEFAULTS = { inboxEnabled: false, replyMode: "validation", offHoursOnly: false, officeStart: "08:30", officeEnd: "18:00", officeDays: [1, 2, 3, 4, 5, 6], maxAutoReplies: 3, agentName: null as string | null, ownerWhatsapp: null as string | null }
+const DEFAULTS = { inboxEnabled: false, replyMode: "validation", offHoursOnly: false, officeStart: "08:30", officeEnd: "18:00", officeDays: [1, 2, 3, 4, 5, 6], maxAutoReplies: 8, agentName: null as string | null, ownerWhatsapp: null as string | null }
 
 /** Réglages de l'Agent d'un espace (valeurs par défaut si jamais réglé). */
 export async function settingsOf(orgId: string) {
