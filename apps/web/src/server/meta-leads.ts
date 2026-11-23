@@ -1,9 +1,10 @@
 // Import des prospects des formulaires publicitaires Facebook / Instagram (Lead Ads) de la Page connectée.
 // Lancé à la demande (Intégrations) et chaque jour par la tâche planifiée ; chaque prospect n'est importé qu'une fois.
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 import { db } from "@/db"
-import { contact, contactNote, integrationMeta, metaLead } from "@/db/schema"
+import { activity, contact, contactNote, integrationMeta, metaLead } from "@/db/schema"
 import { countryFromPhone } from "@/lib/countries"
+import { matchContact } from "./contact-match"
 import { decryptSecret } from "./crypto"
 import { graph } from "./meta-oauth"
 import { newId } from "./util"
@@ -28,6 +29,7 @@ export async function syncMetaLeads(orgId: string) {
   const forms = (await graph<{ data?: { id: string; name?: string }[] }>(`/${pageId}/leadgen_forms`, { access_token: token, fields: "id,name", limit: "100" })).data ?? []
   let imported = 0
   let existing = 0
+  let needsReview = 0
   for (const form of forms) {
     const leads = (await graph<{ data?: Lead[] }>(`/${form.id}/leads`, { access_token: token, fields: "id,created_time,field_data,ad_name,campaign_name,platform", limit: "100" })).data ?? []
     const seen = new Set(
@@ -50,15 +52,12 @@ export async function syncMetaLeads(orgId: string) {
       const source = lead.platform === "ig" ? "Instagram" : "Facebook"
       const campaign = lead.campaign_name?.slice(0, 100) ?? null
 
-      // Déjà connu (même e-mail ou mêmes 8 derniers chiffres) : on ajoute la demande en note au lieu d'un doublon.
-      const d = (phone ?? "").replace(/\D/g, "")
-      const conds = [email ? sql`lower(${contact.email}) = ${email}` : undefined, d.length >= 8 ? sql`right(regexp_replace(coalesce(${contact.phone}, ''), '\D', '', 'g'), 8) = ${d.slice(-8)}` : undefined].filter(Boolean)
-      const [known] = conds.length
-        ? await db.select({ id: contact.id }).from(contact).where(and(eq(contact.organizationId, orgId), eq(contact.archived, false), sql.join(conds as ReturnType<typeof sql>[], sql` or `))).limit(1)
-        : []
+      // Déjà connu : une seule fiche correspond exactement (e-mail ou 8 derniers chiffres). Plusieurs fiches ou clés contradictoires :
+      // on ne choisit jamais une fiche au hasard, le prospect est créé à part et un humain vérifie le doublon.
+      const match = await matchContact(orgId, { phone, email })
       let contactId: string
-      if (known) {
-        contactId = known.id
+      if (match.kind === "unique") {
+        contactId = match.id
         const lines = Object.entries(custom).map(([k, v]) => `${k} : ${v}`)
         await db.insert(contactNote).values({ id: newId(), organizationId: orgId, contactId, content: [`Nouvelle demande via ${source}${campaign ? ` (campagne « ${campaign} »)` : ""}.`, ...lines].join("\n"), authorName: source })
         existing++
@@ -68,11 +67,17 @@ export async function syncMetaLeads(orgId: string) {
         emitEvent(orgId, "contact.created", { id: contactId, firstName, lastName, email, source, campaign })
         await onNewLead(orgId, contactId, "meta")
         imported++
+        if (match.kind === "ambiguous") {
+          const detail = `Rapprochement incertain (${match.reason}). Fiches possibles : ${match.candidateIds.join(", ")}. Aucune fiche existante n'a été modifiée.`
+          await db.insert(contactNote).values({ id: newId(), organizationId: orgId, contactId, content: detail, authorName: source })
+          await db.insert(activity).values({ id: newId(), organizationId: orgId, type: "Tâche", title: `Vérifier un doublon : ${firstName} ${lastName}`.trim().slice(0, 200), description: detail, dueDate: new Date(), contactId })
+          needsReview++
+        }
       }
       await db.insert(metaLead).values({ organizationId: orgId, leadId: lead.id, contactId }).onConflictDoNothing()
     }
   }
-  return { forms: forms.length, imported, existing }
+  return { forms: forms.length, imported, existing, needsReview }
 }
 
 /** Tâche quotidienne : tous les espaces qui ont une Page connectée. */

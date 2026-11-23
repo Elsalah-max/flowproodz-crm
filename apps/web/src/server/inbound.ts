@@ -1,52 +1,40 @@
-import { and, desc, eq, notInArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, notInArray } from "drizzle-orm"
 import { db } from "@/db"
-import { contact, conversation, deal, message } from "@/db/schema"
+import { activity, contact, conversation, deal, message } from "@/db/schema"
 import { newId } from "./util"
 import { emitEvent } from "./webhooks"
 import { onMessageReceived } from "./automations-core"
-import { agentOnCustomerMessage } from "./agent-inbox-core"
+import { agentOnCustomerMessage, notifyOwner, settingsOf } from "./agent-inbox-core"
+import { hasKey, normalizeKeys } from "./contact-match-core"
+import { resolveContact } from "./contact-match"
 
 const CHANNELS = ["E-mail", "WhatsApp", "Messenger", "Instagram", "Téléphone", "Autre"]
 
 export type InboundInput = { channel: string; name?: string; phone?: string; email?: string; text: string; subject?: string; externalId?: string; social?: { kind: "messenger" | "instagram"; id: string } }
 
-const digits = (v: string) => v.replace(/\D/g, "")
-
 /**
  * Reçoit un message client venu d'un canal externe (WhatsApp, e-mail, outil connecté par l'API) :
  * retrouve ou crée le contact et range le message dans sa conversation de l'Inbox.
+ *
+ * Le rapprochement est centralisé dans contact-match.ts : une correspondance exacte et unique reprend la fiche ; si plusieurs
+ * fiches (ou des clés contradictoires) sont possibles, le message n'est rattaché à AUCUNE fiche : il est conservé dans une conversation
+ * sans contact, à rapprocher par un humain.
  */
 export async function receiveMessage(orgId: string, input: InboundInput) {
   const channel = CHANNELS.find((c) => c.toLowerCase() === input.channel.trim().toLowerCase()) ?? "Autre"
   const email = input.email?.trim().toLowerCase() || null
   const phone = input.phone?.trim() || null
-  const d = phone ? digits(phone) : ""
+  const keys = { phone, email, social: input.social ?? null }
+  if (!hasKey(normalizeKeys(keys))) throw new Error("Un numéro de téléphone (8 chiffres minimum) ou un e-mail est requis.")
 
-  // Les 8 derniers chiffres suffisent à reconnaître un numéro, avec ou sans indicatif (+216…).
-  const phoneMatch = d.length >= 8 ? sql`right(regexp_replace(coalesce(${contact.phone}, ''), '\\D', '', 'g'), 8) = ${d.slice(-8)}` : undefined
-  const byEmail = email ? sql`lower(${contact.email}) = ${email}` : undefined
-  const bySocial = input.social ? (input.social.kind === "messenger" ? eq(contact.messengerId, input.social.id) : eq(contact.instagramId, input.social.id)) : undefined
-  const cond = bySocial ?? (phoneMatch && byEmail ? sql`(${phoneMatch} or ${byEmail})` : (phoneMatch ?? byEmail))
-  if (!cond) throw new Error("Un numéro de téléphone (8 chiffres minimum) ou un e-mail est requis.")
-
-  let [c] = await db
-    .select({ id: contact.id, firstName: contact.firstName, lastName: contact.lastName })
-    .from(contact)
-    .where(and(eq(contact.organizationId, orgId), eq(contact.archived, false), cond))
-    .orderBy(desc(contact.createdAt))
-    .limit(1)
-
-  let created = false
-  if (!c) {
+  const resolution = await resolveContact(orgId, keys, async (tx) => {
     const parts = (input.name?.trim() || email?.split("@")[0] || phone || "Contact").split(/\s+/)
-    const firstName = parts[0].slice(0, 100)
-    const lastName = parts.slice(1).join(" ").slice(0, 100)
     const id = newId()
-    await db.insert(contact).values({
+    await tx.insert(contact).values({
       id,
       organizationId: orgId,
-      firstName,
-      lastName,
+      firstName: parts[0].slice(0, 100),
+      lastName: parts.slice(1).join(" ").slice(0, 100),
       email,
       phone,
       status: "prospect",
@@ -55,10 +43,15 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
       messengerId: input.social?.kind === "messenger" ? input.social.id : null,
       instagramId: input.social?.kind === "instagram" ? input.social.id : null,
     })
-    emitEvent(orgId, "contact.created", { id, firstName, lastName, email })
-    c = { id, firstName, lastName }
-    created = true
-  }
+    return id
+  })
+
+  if (resolution.kind === "ambiguous") return receiveUnassigned(orgId, channel, input, resolution)
+
+  const [c] = await db.select({ id: contact.id, firstName: contact.firstName, lastName: contact.lastName }).from(contact).where(eq(contact.id, resolution.id)).limit(1)
+  if (!c) throw new Error("Contact introuvable")
+  const created = resolution.kind === "created"
+  if (created) emitEvent(orgId, "contact.created", { id: c.id, firstName: c.firstName, lastName: c.lastName, email })
   const author = `${c.firstName} ${c.lastName}`.trim()
 
   const [conv] = await db
@@ -83,5 +76,45 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
 
   // Un agent (Oryxos…) abonné à cet événement peut répondre aussitôt dans la conversation.
   emitEvent(orgId, "message.received", { conversationId: convId, contactId: c.id, contactName: author, channel, text: input.text, email, phone, contactCreated: created })
-  return { contactId: c.id, conversationId: convId, contactCreated: created }
+  return { contactId: c.id as string | null, conversationId: convId, contactCreated: created, needsReview: false }
+}
+
+/**
+ * Rapprochement incertain : le message est conservé mais rattaché à aucune fiche. Rien d'autre n'est déclenché
+ * (pas de note, de tâche liée à un contact, de mise à jour d'opportunité, d'automatisation, d'événement ni de réponse de l'Agent).
+ */
+async function receiveUnassigned(orgId: string, channel: string, input: InboundInput, r: { candidateIds: string[]; reason: string }) {
+  const who = input.phone?.trim() || input.email?.trim().toLowerCase() || (input.social ? `${input.social.kind} ${input.social.id}` : "expéditeur inconnu")
+  const subject = `À rapprocher — ${channel} — ${who}`.slice(0, 200)
+  const [existing] = await db
+    .select({ id: conversation.id })
+    .from(conversation)
+    .where(and(eq(conversation.organizationId, orgId), isNull(conversation.contactId), eq(conversation.channel, channel), eq(conversation.subject, subject)))
+    .orderBy(desc(conversation.updatedAt))
+    .limit(1)
+  const convId = existing?.id ?? newId()
+  await db.transaction(async (tx) => {
+    if (existing) await tx.update(conversation).set({ status: "open", priority: "high", updatedAt: new Date() }).where(eq(conversation.id, convId))
+    else await tx.insert(conversation).values({ id: convId, organizationId: orgId, contactId: null, channel, subject, priority: "high" })
+    await tx.insert(message).values({ id: newId(), conversationId: convId, content: input.text, authorId: null, authorName: input.name?.trim() || who, fromCustomer: true, externalId: input.externalId ?? null })
+  })
+
+  // Une seule alerte (tâche + WhatsApp) par conversation à rapprocher.
+  if (!existing) {
+    const names = r.candidateIds.length
+      ? await db.select({ id: contact.id, firstName: contact.firstName, lastName: contact.lastName }).from(contact).where(and(eq(contact.organizationId, orgId), inArray(contact.id, r.candidateIds)))
+      : []
+    const list = names.map((n) => `${`${n.firstName} ${n.lastName}`.trim()} (${n.id})`).join(" ; ")
+    await db.insert(activity).values({
+      id: newId(),
+      organizationId: orgId,
+      type: "Tâche",
+      title: `Rapprocher un message : ${who} (${channel})`.slice(0, 200),
+      description: `Plusieurs fiches ou des clés contradictoires : ${r.reason}. Fiches possibles : ${list || "aucune lisible"}. Le message est dans l'Inbox, sans contact. Rien n'a été rattaché ni répondu.`,
+      dueDate: new Date(),
+    })
+    const st = await settingsOf(orgId)
+    await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ Message de ${who} (${channel}) : plusieurs fiches possibles (${r.reason}). Rien n'a été rattaché ni répondu. À rapprocher dans l'Inbox.`)
+  }
+  return { contactId: null as string | null, conversationId: convId, contactCreated: false, needsReview: true }
 }

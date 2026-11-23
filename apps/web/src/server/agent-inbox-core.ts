@@ -195,11 +195,13 @@ export async function agentOnCustomerMessage(orgId: string, convId: string) {
     if (!st.inboxEnabled || st.replyMode === "manual") return { skipped: "off" }
     if (!process.env.OPENAI_API_KEY) return { skipped: "nokey" }
     const [conv] = await db
-      .select({ paused: conversation.agentPaused, streak: conversation.agentStreak, channel: conversation.channel, subject: conversation.subject })
+      .select({ paused: conversation.agentPaused, streak: conversation.agentStreak, channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId })
       .from(conversation)
       .where(and(eq(conversation.id, convId), eq(conversation.organizationId, orgId)))
       .limit(1)
     if (!conv || conv.paused) return { skipped: "paused" }
+    // Conversation sans contact (rapprochement incertain, à vérifier par un humain) : l'Agent ne répond à personne au hasard.
+    if (!conv.contactId) return { skipped: "no_contact" }
     // Si le propriétaire n'a jamais répondu, on ne bloque pas la conversation indéfiniment : passé ce délai, l'Agent reprend la main.
     const OWNER_QUESTION_TIMEOUT_MS = 6 * 60 * 60 * 1000
     const [awaitingOwner] = await db
@@ -316,7 +318,7 @@ export async function sendToChannel(orgId: string, convId: string, d: ChannelTar
 }
 
 /** Alerte le propriétaire par WhatsApp (si son numéro est réglé) de ce qui vient de se passer avec un client. Ne lève jamais d'erreur. */
-async function notifyOwner(orgId: string, ownerWhatsapp: string | null, text: string) {
+export async function notifyOwner(orgId: string, ownerWhatsapp: string | null, text: string) {
   if (!ownerWhatsapp) return
   try {
     await sendWhatsAppText(orgId, ownerWhatsapp, text)

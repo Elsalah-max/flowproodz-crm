@@ -3,6 +3,9 @@ import type { SQL } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, contact, contactNote, conversation, deal, message, quote } from "@/db/schema"
 import { FILE_LIMITS, checkIdentity, formatDossier } from "./contact-file-format"
+import { findCandidates } from "./contact-match"
+import { matchingCandidates, phone8Of } from "./contact-match-core"
+import type { MatchKeys } from "./contact-match-core"
 import type { ContactFile, IdentityCheck } from "./contact-file-format"
 
 // Lecture seule du dossier CRM d'un contact : utilisée par l'outil get_contact (Agent interne) et par l'Agent Inbox.
@@ -82,21 +85,16 @@ export async function identityOf(orgId: string, contactId: string): Promise<Iden
     .where(and(eq(contact.organizationId, orgId), eq(contact.id, contactId)))
     .limit(1)
   if (!c) return { certain: false, reason: "fiche introuvable" }
-  const digits = (c.phone ?? "").replace(/\D/g, "")
   const email = c.email?.trim().toLowerCase() || null
-  const keys = { phone: digits.length >= 8, email: !!email, messenger: !!c.messengerId, instagram: !!c.instagramId }
-  const conds: SQL[] = []
-  if (keys.phone) conds.push(sql`right(regexp_replace(coalesce(${contact.phone}, ''), '\\D', '', 'g'), 8) = ${digits.slice(-8)}`)
-  if (email) conds.push(sql`lower(${contact.email}) = ${email}`)
-  if (c.messengerId) conds.push(eq(contact.messengerId, c.messengerId))
-  if (c.instagramId) conds.push(eq(contact.instagramId, c.instagramId))
-  if (!conds.length) return checkIdentity(keys, [])
-  const others = await db
-    .select({ id: contact.id })
-    .from(contact)
-    .where(and(eq(contact.organizationId, orgId), eq(contact.archived, false), ne(contact.id, contactId), or(...conds)))
-    .limit(5)
-  return checkIdentity(keys, others)
+  const keys = { phone: phone8Of(c.phone) !== null, email: !!email, messenger: !!c.messengerId, instagram: !!c.instagramId }
+  // Même rapprochement que pour un message entrant (contact-match.ts), appliqué à chaque clé de la fiche.
+  const sets: MatchKeys[] = []
+  if (keys.phone || keys.email) sets.push({ phone: c.phone, email })
+  if (c.messengerId) sets.push({ social: { kind: "messenger", id: c.messengerId } })
+  if (c.instagramId) sets.push({ social: { kind: "instagram", id: c.instagramId } })
+  const others = new Map<string, { id: string }>()
+  for (const k of sets) for (const o of matchingCandidates(k, await findCandidates(db, orgId, k))) if (o.id !== contactId) others.set(o.id, { id: o.id })
+  return checkIdentity(keys, [...others.values()])
 }
 
 export type InboxDossier = { block: string; uncertain: string | null }
