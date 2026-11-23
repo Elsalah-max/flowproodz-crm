@@ -22,6 +22,7 @@ import { todayTunis } from "@/lib/subscription"
 import { onDealWon } from "./automations-core"
 import { ensureSettings } from "./billing-core"
 import { contactFile } from "./contact-file"
+import { reviewProspects } from "./prospect-review"
 import { sendOrgMail } from "./mailer"
 import { sendWhatsAppText } from "./meta-messaging"
 import { DEAL_STAGES, STAGE_PROBABILITY, newId } from "./util"
@@ -44,10 +45,13 @@ export const CHAT_TOOLS: ToolDef[] = [
   { name: "list_open_conversations", description: "Conversations ouvertes de l'Inbox avec le dernier message.", inputSchema: s({}) },
   { name: "stale_prospects", description: "Prospects sans activité (tâche, note ou message) depuis N jours.", inputSchema: s({ days: { type: "integer", minimum: 1, maximum: 365 } }, ["days"]) },
   {
-    name: "find_prospect_to_call",
+    name: "analyze_prospects",
     description:
-      "Trouve le MEILLEUR prospect à appeler maintenant : classe tous les prospects par informations réelles disponibles (notes, documents, campagne, messages échangés) et renvoie le plus qualifié avec son contexte complet (notes, documents, campagne). À utiliser à chaque fois qu'on te demande « donne-moi un prospect à appeler » (jamais search_contacts pour ça, qui ne donne aucun contexte). Si aucun prospect n'a d'information exploitable, le dit clairement au lieu d'en proposer un au hasard : ne fabrique jamais une raison d'appeler qui ne figure pas dans ses notes/documents/campagne.",
-    inputSchema: s({}),
+      "ANALYSE tous les prospects du CRM et choisit ceux à travailler en premier, comme le ferait un commercial : pour chacun, appels déjà faits, messages envoyés et reçus, dernière réponse, devis, opportunité, notes. Classe en chaud / tiède / froid / jamais contacté, écarte ceux déjà appelés ou contactés depuis moins de 2 jours sans réponse, et renvoie le nombre demandé avec leur dossier. À utiliser à chaque fois qu'on te demande des prospects à appeler ou à relancer, « qui contacter », les prospects froids ou chauds, ceux jamais contactés, quel que soit le nombre demandé. Jamais search_contacts pour ça (il ne donne que les plus récents, sans historique). Ne prends JAMAIS les premiers de la liste.",
+    inputSchema: s({
+      count: { type: "integer", minimum: 1, maximum: 5, description: "Combien de prospects (défaut 3)" },
+      focus: { type: "string", enum: ["tous", "chauds", "tiedes", "froids", "jamais_contactes"], description: "tous = les plus prometteurs d'abord (chauds, puis jamais contactés, puis tièdes, puis froids)" },
+    }),
   },
   // --- actions : jamais exécutées directement, l'utilisateur confirme ---
   { name: "propose_create_task", description: "PROPOSE de créer une tâche (l'utilisateur confirme ensuite).", inputSchema: s({ title: str("Titre"), due_date: str("Échéance AAAA-MM-JJ"), contact_id: str("Contact lié (facultatif)"), type: { type: "string", enum: ["Tâche", "Appel", "Rendez-vous"] } }, ["title"]) },
@@ -217,51 +221,11 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
         order by c.created_at desc limit 25`)
       return { text: json(rows.rows.map((r) => ({ id: r.id, nom: `${r.first_name} ${r.last_name}`.trim(), email: r.email, telephone: r.phone }))) }
     }
-    case "find_prospect_to_call": {
-      const ranked = await db.execute(sql`
-        with p as (
-          select c.id, c.first_name, c.last_name, c.phone, c.email, c.source, c.created_at,
-            (select count(*) from contact_note n where n.contact_id = c.id)::int as notes_count,
-            (select count(*) from contact_document d where d.contact_id = c.id)::int as docs_count,
-            (select count(*) from contact_campaign cc where cc.contact_id = c.id)::int as campaigns_count,
-            (select count(*) from conversation v join message m on m.conversation_id = v.id where v.contact_id = c.id)::int as messages_count
-          from contact c
-          where c.organization_id = ${orgId} and c.archived = false and c.status = 'prospect'
-        )
-        select *, (notes_count + docs_count + campaigns_count + messages_count) as signal
-        from p
-        order by signal desc, created_at desc
-        limit 8`)
-      const rows = ranked.rows as Array<{ id: string; first_name: string; last_name: string; phone: string | null; email: string | null; source: string | null; signal: number }>
-      if (!rows.length) return { text: json({ info: "Aucun prospect dans le CRM pour l'instant." }) }
-      const qualified = rows.filter((r) => Number(r.signal) > 0)
-      if (!qualified.length) {
-        return {
-          text: json({
-            info: `Aucun prospect n'a encore d'information exploitable (ni note, ni document, ni campagne, ni message échangé). ${rows.length} prospect(s) existent mais sans contexte — ne pas en proposer un comme s'il y avait une raison de l'appeler.`,
-            prospects_sans_contexte: rows.slice(0, 5).map((r) => ({ id: r.id, nom: `${r.first_name} ${r.last_name}`.trim(), telephone: r.phone })),
-          }),
-        }
-      }
-      const top = qualified[0]!
-      const [notes, docs, campaigns] = await Promise.all([
-        db.select({ content: contactNote.content, at: contactNote.createdAt }).from(contactNote).where(eq(contactNote.contactId, top.id)).orderBy(desc(contactNote.createdAt)).limit(5),
-        db.select({ name: contactDocument.name, textContent: contactDocument.textContent }).from(contactDocument).where(eq(contactDocument.contactId, top.id)).limit(3),
-        db.select({ name: contactCampaign.name, platform: contactCampaign.platform, results: contactCampaign.results }).from(contactCampaign).where(eq(contactCampaign.contactId, top.id)).limit(3),
-      ])
-      return {
-        text: json({
-          id: top.id,
-          nom: `${top.first_name} ${top.last_name}`.trim(),
-          telephone: top.phone,
-          email: top.email,
-          source: top.source,
-          notes: notes.map((n) => `${n.at.toISOString().slice(0, 10)} : ${n.content.slice(0, 300)}`),
-          documents: docs.map((d) => (d.textContent ? `${d.name} : ${d.textContent.slice(0, 500)}` : d.name)),
-          campagnes: campaigns,
-          autres_prospects_qualifies: qualified.slice(1, 4).map((r) => ({ id: r.id, nom: `${r.first_name} ${r.last_name}`.trim() })),
-        }),
-      }
+    case "analyze_prospects": {
+      const focusIn = typeof input.focus === "string" ? input.focus : "tous"
+      const focus = (["tous", "chauds", "tiedes", "froids", "jamais_contactes"] as const).find((f) => f === focusIn) ?? "tous"
+      const count = Number.isFinite(Number(input.count)) ? Number(input.count) : 3
+      return { text: json(await reviewProspects(orgId, { count, focus })) }
     }
   }
   if (toolName.startsWith("propose_")) return proposeAction(ctx, toolName.slice("propose_".length), input)
