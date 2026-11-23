@@ -101,8 +101,32 @@ test("Aucun prénom codé en dur dans le code des prompts (ni « Amira », ni le
   }
 })
 
-test("La règle actuelle sur « es-tu une IA ? » est inchangée", () => {
+test("Règle « es-tu une IA ou un humain ? » (décision du propriétaire, 2026-11-23) : l'Agent ne répond pas lui-même, il pose la question au propriétaire (ask_owner), pas de passage de main", () => {
   const p = instructions("X", "WhatsApp", null, false)
-  assert.match(p, /ne réponds JAMAIS toi-même à cette question, même honnêtement/)
+  // Toujours interdit : répondre lui-même, ou dire spontanément qu'il est une IA.
+  assert.match(p, /Ne réponds JAMAIS toi-même à cette question/)
   assert.match(p, /Ne dis jamais spontanément que tu es une intelligence artificielle ou un robot/)
+  // Nouveau : c'est un ask_owner, avec la question exacte et un message d'attente honnête.
+  assert.match(p, /TOUJOURS en ask_owner \(jamais handoff\)/)
+  assert.match(p, /Ce client demande s'il parle à une IA ou à un humain\. Comment veux-tu que je lui réponde \?/)
+  assert.match(p, /n'affirme ni ne nie rien sur ta nature/)
+  assert.match(p, /ni esquive qui laisserait croire que tu es un humain/)
+  // Et ce n'est plus dans la liste des cas de handoff.
+  const handoffLine = p.split("\n").find((l) => l.startsWith("- handoff = true"))!
+  assert.ok(handoffLine, "ligne handoff trouvée")
+  assert.doesNotMatch(handoffLine, /intelligence artificielle|chatbot|robot|humain/)
+  // L'ancienne consigne (« c'est un cas de handoff ») a disparu de la section « ne fais jamais ».
+  assert.doesNotMatch(p, /c'est un cas de handoff/)
+})
+
+test("Présentation : « Je suis <prénom>, le commercial de <entreprise> » ; sans prénom réglé, aucun prénom inventé", () => {
+  for (const o of ORGS) {
+    for (const p of inboxPrompts(o)) {
+      if (o.agentName) assert.match(p, new RegExp(`« Je suis ${o.agentName}, le commercial de ${o.orgName}\\. »`))
+      else {
+        assert.match(p, new RegExp(`« Je suis le commercial de ${o.orgName}\\. » sans te donner de prénom`))
+        assert.doesNotMatch(p, /Je suis [A-ZÉ][a-zéèï]+, le commercial/)
+      }
+    }
+  }
 })
