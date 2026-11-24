@@ -163,7 +163,9 @@ export const SECTOR_QUESTIONS: Record<Sector, Question[]> = {
   autre: [],
 }
 
-export type Offer = { name: string; description: string; price: string }
+import type { OfferRules } from "./offer-rules.ts"
+
+export type Offer = { name: string; description: string; price: string } & OfferRules
 export type Faq = { q: string; a: string }
 export type AgentProfileData = {
   sector: Sector | null

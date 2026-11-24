@@ -663,7 +663,7 @@ export const agentProfile = pgTable("agent_profile", {
   answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
   tone: text("tone").notNull().default("vous_chaleureux"),
   languages: jsonb("languages").$type<string[]>().notNull().default(["fr"]),
-  offers: jsonb("offers").$type<{ name: string; description: string; price: string }[]>().notNull().default([]),
+  offers: jsonb("offers").$type<{ name: string; description: string; price: string; priceRule?: "direct" | "indicative" | "quote"; discountRule?: "owner" | "none"; askFirst?: string }[]>().notNull().default([]),
   faq: jsonb("faq").$type<{ q: string; a: string }[]>().notNull().default([]),
   summary: text("summary"),
   summaryValidatedAt: timestamp("summary_validated_at"),

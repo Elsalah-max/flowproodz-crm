@@ -146,7 +146,7 @@ export async function draftReply(
   // Contrôle avant envoi : prix, promesses, délais, identité, alphabet. Les messages d'attente (ask_owner) et les passages de main ne sont pas concernés.
   const customerText = msgs.filter((m) => m.fromCustomer).map((m) => m.content).join("\n")
   // Ce que l'Agent est en droit de citer : la fiche de l'entreprise ET ce que le CRM sait de CE contact (devis, dates, appels) — sinon un devis rappelé à un client serait pris pour un prix inventé.
-  const check = (x: Draft) => (x.askOwner || x.handoff ? [] : checkReply({ reply: x.reply, knowledge: `${biz.text}\n${catalog}\n${dossier.block}\n${facts}`, clientText: customerText, mediaCount: x.media.length }))
+  const check = (x: Draft) => (x.askOwner || x.handoff ? [] : checkReply({ reply: x.reply, knowledge: `${biz.text}\n${catalog}\n${dossier.block}\n${facts}`, clientText: customerText, mediaCount: x.media.length, quoteNumbers: biz.quoteNumbers }))
   const res = await generate()
   let d = parseDraft(res.text)
   let problems = check(d)

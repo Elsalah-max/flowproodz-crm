@@ -5,6 +5,7 @@ import { agentDocument, agentProfile, agentUsage, member, organization, user } f
 import { LANGUAGE_LABELS, SECTOR_LABELS, TONE_LABELS } from "@/lib/agent-profile"
 import type { Sector } from "@/lib/agent-profile"
 import { costUsd } from "@/lib/agent-config"
+import { offerPromptLines, quoteOnlyNumbers } from "@/lib/offer-rules"
 import { newId } from "./util"
 
 // Appels à OpenAI pour l'Agent : clé, limite mensuelle par espace, journal de consommation, contexte de l'entreprise.
@@ -135,7 +136,7 @@ export async function callModel(input: CallInput): Promise<CallResult> {
 }
 
 /** Ce que l'Agent sait de l'entreprise (fiche validée, offres, FAQ, documents texte). Stable : placé en tête du prompt (mis en cache automatiquement côté fournisseur). */
-export async function businessContext(orgId: string, orgName: string) {
+export async function businessContext(orgId: string, orgName: string, audience: "client" | "team" = "client") {
   const [p] = await db.select().from(agentProfile).where(eq(agentProfile.organizationId, orgId)).limit(1)
   const docs = await db
     .select({ name: agentDocument.name, mime: agentDocument.mime, text: agentDocument.textContent })
@@ -149,7 +150,7 @@ export async function businessContext(orgId: string, orgName: string) {
   if (p?.summary) lines.push("", "<fiche>", p.summary, "</fiche>")
   else if (p?.answers) lines.push("", "<reponses>", ...Object.entries(p.answers).map(([k, v]) => `${k} : ${v}`), "</reponses>")
   const offers = (p?.offers ?? []).filter((o) => o.name)
-  if (offers.length) lines.push("", "<offres>", ...offers.map((o) => `- ${o.name}${o.price ? ` — ${o.price}` : ""}${o.description ? ` : ${o.description}` : ""}`), "</offres>")
+  if (offers.length) lines.push("", "<offres>", "Les lignes « Règle » sont des PERMISSIONS du propriétaire : elles priment sur tout le reste et tu ne les contournes jamais.", ...offers.flatMap((o) => offerPromptLines(o, audience)), "</offres>")
   const faq = (p?.faq ?? []).filter((f) => f.q && f.a)
   if (faq.length) lines.push("", "<questions_frequentes>", ...faq.map((f) => `Q : ${f.q}\nR : ${f.a}`), "</questions_frequentes>")
   let budget = 30_000
@@ -161,5 +162,5 @@ export async function businessContext(orgId: string, orgName: string) {
     } else lines.push("", `<document nom="${d.name}" type="${d.mime}">(document fourni, non lu automatiquement)</document>`)
   }
   lines.push("</entreprise>")
-  return { text: lines.join("\n"), trained: !!p?.summaryValidatedAt }
+  return { text: lines.join("\n"), trained: !!p?.summaryValidatedAt, quoteNumbers: quoteOnlyNumbers(offers) }
 }
