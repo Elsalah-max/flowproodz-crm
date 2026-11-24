@@ -522,6 +522,8 @@ export const extraEn: Record<keyof typeof extraFr, string> = {
   "agent.tab.chat": "Chat",
   "agent.tab.train": "Train",
   "agent.tab.settings": "Settings",
+  "agent.playbook.insert": "Insert the template for my industry",
+  "agent.playbook.confirm": "Replace your current text with the template for your industry? You can edit it afterwards.",
   "brief.title": "Agent memory",
   "brief.hint": "What the Agent knows about this person and uses in every reply. You can correct it: your version wins.",
   "brief.edited": "Corrected by you",

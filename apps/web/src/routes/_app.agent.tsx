@@ -29,6 +29,7 @@ import { deleteAgentDocument, draftAgentSummary, getAgentProfile, saveAgentProfi
 import { getAgentSettings, listAgentChats } from "@/server/agent-chat"
 import { AgentChat } from "@/components/agent/agent-chat"
 import { MediaLibrary } from "@/components/agent/media-library"
+import { playbookFor } from "@/lib/sales-playbooks"
 import { listMedia } from "@/server/media-fns"
 import { AgentSettingsPanel } from "@/components/agent/agent-settings"
 
@@ -378,7 +379,7 @@ function SectorStep({ onDone }: { onDone: () => void }) {
   )
 }
 
-function QuestionField({ q, value, onChange }: { q: Question; value: string; onChange: (v: string) => void }) {
+function QuestionField({ q, value, onChange, extra }: { q: Question; value: string; onChange: (v: string) => void; extra?: ReactNode }) {
   const { lang } = useI18n()
   const id = `aq-${q.key}`
   return (
@@ -389,6 +390,7 @@ function QuestionField({ q, value, onChange }: { q: Question; value: string; onC
         <Input id={id} maxLength={3000} value={value} onChange={(e) => onChange(e.target.value)} />
       )}
       {q.hint && <p className="text-xs text-muted-foreground">{q.hint[lang]}</p>}
+      {extra}
     </Field>
   )
 }
@@ -407,6 +409,7 @@ function CompanyStep({ onDone }: { onDone: () => void }) {
   const { t, lang } = useI18n()
   const save = useSave()
   const [answers, setAnswer] = useAnswers(GENERAL_QUESTIONS.map((q) => q.key))
+  const playbook = playbookFor(data.access ? data.profile.sector : null)
   const [tone, setTone] = useState(data.access ? data.profile.tone : "vous_chaleureux")
   const [languages, setLanguages] = useState<string[]>(data.access ? data.profile.languages : ["fr"])
   return (
@@ -420,7 +423,28 @@ function CompanyStep({ onDone }: { onDone: () => void }) {
       }}
     >
       {GENERAL_QUESTIONS.map((q) => (
-        <QuestionField key={q.key} q={q} value={answers[q.key] ?? ""} onChange={(v) => setAnswer(q.key, v)} />
+        <QuestionField
+          key={q.key}
+          q={q}
+          value={answers[q.key] ?? ""}
+          onChange={(v) => setAnswer(q.key, v)}
+          extra={
+            q.key === "sales_process" && playbook ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-fit"
+                data-testid="agent-playbook-insert"
+                onClick={() => {
+                  if (!(answers.sales_process ?? "").trim() || window.confirm(t("agent.playbook.confirm"))) setAnswer("sales_process", playbook)
+                }}
+              >
+                <SparklesIcon /> {t("agent.playbook.insert")}
+              </Button>
+            ) : null
+          }
+        />
       ))}
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">{t("agent.company.tone")}</legend>
