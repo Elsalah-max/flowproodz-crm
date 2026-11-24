@@ -663,7 +663,7 @@ export const agentProfile = pgTable("agent_profile", {
   answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
   tone: text("tone").notNull().default("vous_chaleureux"),
   languages: jsonb("languages").$type<string[]>().notNull().default(["fr"]),
-  offers: jsonb("offers").$type<{ name: string; description: string; price: string }[]>().notNull().default([]),
+  offers: jsonb("offers").$type<{ name: string; description: string; price: string; priceRule?: "direct" | "indicative" | "quote"; discountRule?: "owner" | "none"; askFirst?: string }[]>().notNull().default([]),
   faq: jsonb("faq").$type<{ q: string; a: string }[]>().notNull().default([]),
   summary: text("summary"),
   summaryValidatedAt: timestamp("summary_validated_at"),
@@ -935,3 +935,25 @@ export const mediaFile = pgTable("media_file", {
   position: integer("position").notNull().default(0),
   createdAt: createdAt(),
 })
+
+/** Dossier commercial vivant d'un contact (migration 048) : besoin, faits, promesses, validations en attente, prochaine action. */
+export const contactBrief = pgTable(
+  "contact_brief",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    contactId: text("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    wants: text("wants").notNull().default(""),
+    known: jsonb("known").$type<string[]>().notNull().default([]),
+    promises: jsonb("promises").$type<{ text: string; since: string; done: boolean }[]>().notNull().default([]),
+    pending: jsonb("pending").$type<string[]>().notNull().default([]),
+    nextAction: text("next_action").notNull().default(""),
+    editedByOwner: boolean("edited_by_owner").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.contactId] })],
+)

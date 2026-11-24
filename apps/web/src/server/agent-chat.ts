@@ -104,7 +104,7 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     const messages: ChatMessage[] = history.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))
     while (messages.length && messages[0]!.role !== "user") messages.shift()
 
-    const biz = await businessContext(s.organizationId, s.organizationName)
+    const biz = await businessContext(s.organizationId, s.organizationName, "team")
     const agentName = (await settingsOf(s.organizationId)).agentName
     const system = `${biz.text}\n\n${chatInstructions({ ...s, agentName })}`
     const model = pickModel(data.text)

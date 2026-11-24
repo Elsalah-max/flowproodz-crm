@@ -8,6 +8,7 @@ import type { AgentProfileData, Sector } from "@/lib/agent-profile"
 import { callModel } from "./agent-llm"
 import { MODEL_SMART } from "@/lib/agent-config"
 import { fetchPublicPage, UnsafeUrl } from "./safe-fetch"
+import { sanitizeRules } from "@/lib/offer-rules"
 import { authed } from "./session"
 import { idInput, newId } from "./util"
 
@@ -77,7 +78,7 @@ const saveInput = z.object({
   answers: z.record(z.string().max(60), text(3000)).optional(),
   tone: z.enum(TONES).optional(),
   languages: z.array(z.enum(LANGUAGES)).min(1, "Choisissez au moins une langue").optional(),
-  offers: z.array(z.object({ name: text(150), description: text(500), price: text(80) })).max(200, "200 offres au plus").optional(),
+  offers: z.array(z.object({ name: text(150), description: text(500), price: text(80), priceRule: z.enum(["direct", "indicative", "quote"]).optional(), discountRule: z.enum(["owner", "none"]).optional(), askFirst: z.string().max(150).optional() })).max(200, "200 offres au plus").optional(),
   faq: z.array(z.object({ q: text(300), a: text(2000) })).max(100, "100 questions au plus").optional(),
 })
 
@@ -95,7 +96,7 @@ export const saveAgentProfile = createServerFn({ method: "POST" })
       ...(answers ? { answers } : {}),
       ...(data.tone ? { tone: data.tone } : {}),
       ...(data.languages ? { languages: data.languages } : {}),
-      ...(data.offers ? { offers: data.offers.filter((o) => o.name || o.description || o.price) } : {}),
+      ...(data.offers ? { offers: data.offers.filter((o) => o.name || o.description || o.price).map(sanitizeRules) } : {}),
       ...(data.faq ? { faq: data.faq.filter((f) => f.q || f.a) } : {}),
       updatedBy: s.userId,
       updatedAt: new Date(),

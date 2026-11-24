@@ -155,7 +155,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     while (messages.length && messages[0]!.role !== "user") messages.shift()
     const isFirstMessage = history.length <= 1
 
-    const biz = await businessContext(orgId, org.name)
+    const biz = await businessContext(orgId, org.name, "team")
     const system = [
       biz.text,
       "",

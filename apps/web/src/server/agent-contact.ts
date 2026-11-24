@@ -17,7 +17,7 @@ export const summarizeContact = createServerFn({ method: "POST" })
     if (s.plan !== "ia" && !s.demo) throw new Error("L'Agent est inclus dans le pack Agent.")
     const fiche = await runChatTool({ orgId: s.organizationId, userId: s.userId, userName: s.name, currency: s.currency, chatId: "" }, "get_contact", { contact_id: data.contactId })
     if (fiche.text.includes('"erreur"')) throw new Error("Contact introuvable")
-    const biz = await businessContext(s.organizationId, s.organizationName)
+    const biz = await businessContext(s.organizationId, s.organizationName, "team")
     const fr = data.lang === "fr"
     try {
       const res = await callModel({

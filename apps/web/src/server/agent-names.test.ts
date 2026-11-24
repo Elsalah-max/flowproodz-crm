@@ -157,6 +157,7 @@ test("Aucune règle de vente perdue dans la fusion : méthode en 5 étapes, fich
         "darija en lettres latines avec des chiffres",
         "=== RAISONNER COMME UN COMMERCIAL, QUEL QUE SOIT LE MÉTIER ===",
         "=== PERSONNALITÉ : UN COMMERCIAL HUMAIN, PAS UN FORMULAIRE ===",
+        "ce sont les PERMISSIONS du propriétaire pour cette offre",
         "Tu ne parles JAMAIS de prix de toi-même",
         "n'est JAMAIS acceptée ni refusée par toi",
         "tu ne rédiges ni n'envoies jamais de devis toi-même",

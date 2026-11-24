@@ -36,6 +36,14 @@ export function isOfficeHours(h: OfficeHours, now = new Date()) {
   return h.officeDays.includes(day) && time >= h.officeStart && time < h.officeEnd
 }
 
+/**
+ * Retire le caractère « nul » (U+0000), brut ou écrit « \u0000 » dans un JSON : le modèle en glisse parfois un, et PostgreSQL REFUSE tout texte qui en contient
+ * (la réponse ne serait alors jamais enregistrée ni envoyée). À appliquer à tout texte produit par le modèle avant de le lire ou de le stocker.
+ */
+export function stripNul(s: string): string {
+  return s.split("\\u0000").join("").split(String.fromCharCode(0)).join("")
+}
+
 /** Messages qui n'appellent pas de réponse (merci, ok, emoji seul) : traités sans IA. */
 export function isTrivialMessage(text: string) {
   const t = text
@@ -46,6 +54,16 @@ export function isTrivialMessage(text: string) {
   if (!t) return true
   if (!/[\p{L}\p{N}]/u.test(t)) return true // emoji ou ponctuation seulement
   return /^(merci( beaucoup| bien)?|ok|okay|d'accord|dac|super|parfait|top|bien reçu|reçu|thanks?( you)?|thx|shukran|chokran|y3aychek|ya3tik saha|aychek|mrc|mercii+)$/.test(t)
+}
+
+/**
+ * Faut-il rester silencieux devant ce message ? Un message très court (« ok », « merci », un pouce) clôt l'échange… SAUF s'il répond à une question
+ * ou à une proposition de l'Agent (« votre ville de départ ? » → « ok ») : c'est alors une vraie réponse, et se taire laisserait le client sans suite.
+ * `previousOutgoing` : le dernier message envoyé au client (Agent ou équipe), s'il existe.
+ */
+export function shouldStaySilent(lastCustomerText: string, previousOutgoing?: string | null) {
+  if (!isTrivialMessage(lastCustomerText)) return false
+  return !(previousOutgoing && /\?/.test(previousOutgoing))
 }
 
 /**

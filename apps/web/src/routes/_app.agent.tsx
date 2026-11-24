@@ -517,6 +517,45 @@ function OffersStep({ onDone }: { onDone: () => void }) {
             value={r.description}
             onChange={(e) => set(i, { description: e.target.value })}
           />
+          <div className="grid gap-2 sm:col-span-3 sm:grid-cols-3" data-testid="agent-offer-rules">
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              {t("agent.rules.price")}
+              <select
+                className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
+                value={r.priceRule ?? ""}
+                onChange={(e) => set(i, { priceRule: (e.target.value || undefined) as Offer["priceRule"] })}
+                data-testid="agent-rule-price"
+              >
+                <option value="">{t("agent.rules.price.auto")}</option>
+                <option value="direct">{t("agent.rules.price.direct")}</option>
+                <option value="indicative">{t("agent.rules.price.indicative")}</option>
+                <option value="quote">{t("agent.rules.price.quote")}</option>
+              </select>
+            </label>
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              {t("agent.rules.discount")}
+              <select
+                className="h-9 rounded-md border bg-background px-2 text-sm text-foreground"
+                value={r.discountRule ?? ""}
+                onChange={(e) => set(i, { discountRule: (e.target.value || undefined) as Offer["discountRule"] })}
+                data-testid="agent-rule-discount"
+              >
+                <option value="">{t("agent.rules.discount.default")}</option>
+                <option value="owner">{t("agent.rules.discount.owner")}</option>
+                <option value="none">{t("agent.rules.discount.none")}</option>
+              </select>
+            </label>
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              {t("agent.rules.askFirst")}
+              <Input
+                maxLength={150}
+                placeholder={t("agent.rules.askFirstPh")}
+                value={r.askFirst ?? ""}
+                onChange={(e) => set(i, { askFirst: e.target.value })}
+                aria-label={`${t("agent.rules.askFirst")} ${i + 1}`}
+              />
+            </label>
+          </div>
         </div>
       ))}
       <Button type="button" variant="outline" className="w-fit" onClick={() => setRows((r) => [...r, { name: "", price: "", description: "" }])}>

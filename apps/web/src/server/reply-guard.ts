@@ -14,6 +14,8 @@ export type GuardInput = {
   clientText: string
   /** Nombre de fiches de la bibliothèque qui partiront avec la réponse (0 ou absent : aucun fichier). */
   mediaCount?: number
+  /** Montants d'offres « sur devis uniquement » : ils ne doivent jamais figurer dans la réponse. */
+  quoteNumbers?: number[]
 }
 
 const ARABIC = /[؀-ۿ]/g
@@ -88,6 +90,12 @@ export function checkReply(i: GuardInput): string[] {
 
   // 5 bis. Un montant n'est annoncé que si le client a parlé de prix : jamais de chiffre « volontaire » (cas d'une agence qui annonce 300 à 900 dinars à un client qui dit seulement chercher des pubs).
   if (CURRENCY.test(reply) && numbersOf(reply).some((n) => significant(n, String(n))) && !PRICE_TALK.test(i.clientText)) problems.push("annonce un prix que le client n'a pas demandé")
+
+  // 5 ter. Offre sur devis uniquement : aucun de ses montants ne doit être annoncé (la règle du propriétaire prime).
+  if (i.quoteNumbers?.length) {
+    const leaked = numbersOf(reply).filter((n) => i.quoteNumbers!.includes(n))
+    if (leaked.length) problems.push(`prix d'une offre vendue uniquement sur devis : ${[...new Set(leaked)].slice(0, 2).join(", ")}`)
+  }
 
   // 6. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.
   const clientArabic = (i.clientText.match(ARABIC) ?? []).length

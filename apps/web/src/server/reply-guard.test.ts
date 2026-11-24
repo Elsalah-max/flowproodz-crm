@@ -101,3 +101,11 @@ test("Prix non demandé : un montant (même présent dans la fiche) est retenu t
   ok("Le SUV est à 150 TND par jour.", "SUV قداش")
   ok("Bien sûr ! Vous visez combien de campagnes ?", "Je cherche à faire des ads") // pas de montant : permis
 })
+
+test("Offre vendue sur devis uniquement : son montant n'est jamais annoncé, même si le client insiste ; les autres prix restent permis", () => {
+  const knowledge = "Voyage sur mesure : sur devis. Circuit Turquie : 1500 TND"
+  const leak = checkReply({ reply: "Le voyage sur mesure démarre à 4200 TND.", knowledge: `${knowledge} 4200`, clientText: "C'est combien ?", quoteNumbers: [4200] })
+  assert.ok(leak.some((x) => /vendue uniquement sur devis : 4200/.test(x)), JSON.stringify(leak))
+  assert.deepEqual(checkReply({ reply: "Le circuit Turquie est à 1500 TND.", knowledge, clientText: "C'est combien ?", quoteNumbers: [4200] }), [])
+  assert.deepEqual(checkReply({ reply: "Pour du sur mesure, je prépare un devis avec mon responsable.", knowledge, clientText: "C'est combien ?", quoteNumbers: [4200] }), [])
+})
