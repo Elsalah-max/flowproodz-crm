@@ -16,8 +16,8 @@ const bad = (reply: string, expected: RegExp, clientText = "Bonjour") => {
 }
 
 test("Réponses normales : prix de la fiche, petits nombres, durées, téléphone, année — rien n'est retenu", () => {
-  ok("Le SUV est à 150 TND par jour, avec une caution de 500 TND.")
-  ok("Pour 3 jours en citadine, comptez 90 TND par jour. Vous avez 21 ans ou plus ?")
+  ok("Le SUV est à 150 TND par jour, avec une caution de 500 TND.", "Quel est le prix du SUV ?")
+  ok("Pour 3 jours en citadine, comptez 90 TND par jour. Vous avez 21 ans ou plus ?", "Combien pour 3 jours ?")
   ok("Appelez-nous au 71 123 456 ou au 98765432 (disponible en 2026).")
   ok("Bonjour 👋 Je suis Omar, le commercial de Energy Car. En quoi puis-je vous aider ?")
   ok("La livraison est gratuite à l'aéroport Tunis-Carthage.") // « gratuit » est dans la fiche
@@ -41,7 +41,7 @@ test("Le prix donné par le client lui-même n'est pas un prix inventé", () => 
 })
 
 test("« 1 800 » avec espace est reconnu comme 1800 quand la fiche dit 1800", () => {
-  const p = checkReply({ reply: "Le S+2 est à 1 800 TND par mois.", knowledge: "S+2 meublé : 1800 TND par mois", clientText: "Bonjour" })
+  const p = checkReply({ reply: "Le S+2 est à 1 800 TND par mois.", knowledge: "S+2 meublé : 1800 TND par mois", clientText: "C est combien ?" })
   assert.deepEqual(p, [])
 })
 
@@ -90,4 +90,14 @@ test("Réponse vide : rien à contrôler ; téléphone long et année ne compten
 test("Plusieurs problèmes sont tous signalés", () => {
   const p = checkReply({ reply: "C'est garanti, 20 % de remise, 999 TND, livré demain.", knowledge: KNOWLEDGE, clientText: "Bonjour" })
   assert.ok(p.length >= 4, JSON.stringify(p))
+})
+
+test("Prix non demandé : un montant (même présent dans la fiche) est retenu tant que le client n'a pas parlé de prix (cas agence « 300 à 900 dinars »)", () => {
+  const p = checkReply({ reply: "Pour une agence de location, notre gestion commence entre 300 et 900 TND.", knowledge: "Gestion de campagnes : à partir de 300 à 900 TND", clientText: "Je cherche à faire des ads publicitaires" })
+  assert.deepEqual(p, ["annonce un prix que le client n'a pas demandé"])
+  bad("Le SUV est à 150 TND par jour.", /prix que le client n'a pas demandé/, "Je veux louer un SUV")
+  ok("Le SUV est à 150 TND par jour.", "Quel est le tarif ?")
+  ok("Le SUV est à 150 TND par jour.", "chhal el SUV ?")
+  ok("Le SUV est à 150 TND par jour.", "SUV قداش")
+  ok("Bien sûr ! Vous visez combien de campagnes ?", "Je cherche à faire des ads") // pas de montant : permis
 })

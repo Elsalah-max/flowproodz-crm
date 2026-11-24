@@ -583,6 +583,7 @@ export const extraEn: Record<keyof typeof extraFr, string> = {
   "agentSet.mode.validationHint": "The Agent prepares each reply; you review it and send it in one click.",
   "agentSet.mode.auto": "Automatic",
   "agentSet.mode.autoHint": "The Agent replies alone, even at night. It hands over to the team for complaints, discounts and sensitive topics.",
+  "agentSet.always": "The Agent works 24/7 with no message limit: it replies at any hour and never pauses by itself. For a hard question (price, quote, discount) it reassures the customer and asks you on WhatsApp.",
   "agentSet.offHours": "Automatic only outside office hours (during office hours: after approval)",
   "agentSet.officeStart": "Office hours start",
   "agentSet.officeEnd": "Office hours end",

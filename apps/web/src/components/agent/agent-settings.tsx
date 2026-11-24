@@ -12,7 +12,6 @@ import { saveAgentSettings } from "@/server/agent-chat"
 
 type Settings = { inboxEnabled: boolean; replyMode: string; offHoursOnly: boolean; officeStart: string; officeEnd: string; officeDays: number[]; maxAutoReplies: number; agentName: string | null; ownerWhatsapp: string | null }
 
-const DAYS = [1, 2, 3, 4, 5, 6, 7] as const
 
 /** Réglages de l'Agent : répond-il aux clients, avec quelle autonomie, à quelles heures. */
 export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Settings; usage: { used: number; quota: number }; canEdit: boolean }) {
@@ -24,7 +23,7 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
   const save = async () => {
     setBusy(true)
     try {
-      await saveAgentSettings({ data: { ...f, replyMode: f.replyMode as ReplyMode, maxAutoReplies: Math.round(Number(f.maxAutoReplies) || 1) } })
+      await saveAgentSettings({ data: { ...f, replyMode: f.replyMode as ReplyMode, offHoursOnly: false, maxAutoReplies: Math.round(Number(f.maxAutoReplies) || 8) } })
       toast.ok(t("agentSet.saved"))
       await router.invalidate()
     } catch (e) {
@@ -73,42 +72,7 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
             ))}
           </fieldset>
 
-          {f.inboxEnabled && f.replyMode === "auto" && (
-            <div className="grid gap-3 rounded-lg border p-3">
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-[#FC5F00]" checked={f.offHoursOnly} onChange={(e) => setF({ ...f, offHoursOnly: e.target.checked })} data-testid="as-offhours" />
-                {t("agentSet.offHours")}
-              </label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={t("agentSet.officeStart")} htmlFor="as-start">
-                  <Input id="as-start" type="time" value={f.officeStart} onChange={(e) => setF({ ...f, officeStart: e.target.value })} />
-                </Field>
-                <Field label={t("agentSet.officeEnd")} htmlFor="as-end">
-                  <Input id="as-end" type="time" value={f.officeEnd} onChange={(e) => setF({ ...f, officeEnd: e.target.value })} />
-                </Field>
-              </div>
-              <fieldset className="flex flex-wrap gap-2">
-                <legend className="mb-1 text-sm">{t("agentSet.officeDays")}</legend>
-                {DAYS.map((d) => (
-                  <label key={d} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-sm ${f.officeDays.includes(d) ? "border-primary bg-primary/5" : ""}`}>
-                    <input
-                      type="checkbox"
-                      className="size-3.5 accent-[#FC5F00]"
-                      checked={f.officeDays.includes(d)}
-                      onChange={(e) => setF({ ...f, officeDays: e.target.checked ? [...f.officeDays, d].sort() : f.officeDays.filter((x) => x !== d) })}
-                    />
-                    {t(`agentSet.day.${d}`)}
-                  </label>
-                ))}
-              </fieldset>
-              <p className="text-xs text-muted-foreground">{t("agentSet.autoChannels")}</p>
-            </div>
-          )}
-
-          <Field label={t("agentSet.maxAuto")} htmlFor="as-max">
-            <Input id="as-max" type="number" min={1} max={50} className="w-24" value={f.maxAutoReplies} onChange={(e) => setF({ ...f, maxAutoReplies: Number(e.target.value) })} />
-            <p className="text-xs text-muted-foreground">{t("agentSet.maxAutoHint")}</p>
-          </Field>
+          <p className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm" data-testid="as-always">{t("agentSet.always")}</p>
 
           <Field label={t("agentSet.ownerWhatsapp")} htmlFor="as-owner-wa">
             <Input id="as-owner-wa" placeholder="+216 XX XXX XXX" value={f.ownerWhatsapp} onChange={(e) => setF({ ...f, ownerWhatsapp: e.target.value })} />

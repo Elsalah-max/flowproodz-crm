@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm"
+import { and, asc, count, desc, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { MODEL_FAST } from "@/lib/agent-config"
 import { agentAction, agentChat, agentChatMessage, agentOwnerQuestion, contact, conversation, member, message, organization, user } from "@/db/schema"
@@ -140,7 +140,9 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     }
     if (!pending && GREETING.test(clean)) {
       const firstName = owner.name.split(/\s+/)[0] || owner.name
-      const reply = ownerGreeting(firstName, (await settingsOf(orgId)).agentName, org.name)
+      // Présentation complète une seule fois (premier message de la discussion) ; ensuite il ne se représente plus.
+      const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(agentChatMessage).where(eq(agentChatMessage.chatId, chatId))
+      const reply = n === 0 ? ownerGreeting(firstName, (await settingsOf(orgId)).agentName, org.name) : `Salut ${firstName} 👋 Je t'écoute. Dis-moi ce dont tu as besoin.`
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
       await sendWhatsAppText(orgId, fromPhone, reply)
