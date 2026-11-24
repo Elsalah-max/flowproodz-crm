@@ -49,6 +49,7 @@ import { listContactAliases } from "@/server/inbox-attach"
 import { listMembers } from "@/server/team"
 import { useI18n, useT } from "@/i18n"
 import { useContactSummary } from "@/components/agent/contact-summary"
+import { ContactBriefCard } from "@/components/agent/contact-brief-card"
 
 export const Route = createFileRoute("/_app/contacts/$contactId")({
   loader: async ({ params }) => {
@@ -185,6 +186,7 @@ function ContactPage() {
       </Card>
 
       {agentSummary.card}
+      <ContactBriefCard contactId={c.id} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="grid content-start gap-4 lg:col-span-2">
