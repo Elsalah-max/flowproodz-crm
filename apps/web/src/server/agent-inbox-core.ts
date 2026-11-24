@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, notInArray, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, agentAction, agentOwnerQuestion, agentSettings, contact, contactNote, conversation, deal, member, message, organization, user } from "@/db/schema"
-import { MODEL_FAST, MODEL_SMART, isDialectMessage, isTrivialMessage } from "@/lib/agent-config"
+import { MODEL_FAST, MODEL_SMART, isDialectMessage, shouldStaySilent } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
@@ -320,7 +320,15 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       .limit(1)
     // Une question est déjà posée au propriétaire : l'Agent ne reste PAS muet, il continue (voir waitingOwnerBlock).
     const [last] = await db.select({ content: message.content, fromCustomer: message.fromCustomer }).from(message).where(eq(message.conversationId, convId)).orderBy(desc(message.createdAt)).limit(1)
-    if (!last?.fromCustomer || isTrivialMessage(last.content)) return { skipped: "trivial" }
+    if (!last?.fromCustomer) return { skipped: "trivial" }
+    // « ok », « merci » : silence seulement si l'échange est clos. S'il répond à une question de l'Agent, il continue.
+    const [prevOut] = await db
+      .select({ content: message.content })
+      .from(message)
+      .where(and(eq(message.conversationId, convId), eq(message.fromCustomer, false), sql`${message.delivery} is not null`))
+      .orderBy(desc(message.createdAt))
+      .limit(1)
+    if (shouldStaySilent(last.content, prevOut?.content)) return { skipped: "trivial" }
     // Garde-fou technique (jamais une limite commerciale) : deux robots qui se répondent à l'infini. Alerte une fois, arrêt très loin.
     if (conv.streak === LOOP_ALERT_AT) await notifyOwner(orgId, st.ownerWhatsapp, `🔁 L'Agent a déjà répondu ${LOOP_ALERT_AT} fois de suite dans la même conversation sans intervention humaine. Jette un œil dans l'Inbox : ça peut être une boucle avec un autre robot. Il continue de répondre.`)
     if (conv.streak >= LOOP_STOP_AT) {

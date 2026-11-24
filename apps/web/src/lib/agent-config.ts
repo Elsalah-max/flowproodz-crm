@@ -49,6 +49,16 @@ export function isTrivialMessage(text: string) {
 }
 
 /**
+ * Faut-il rester silencieux devant ce message ? Un message très court (« ok », « merci », un pouce) clôt l'échange… SAUF s'il répond à une question
+ * ou à une proposition de l'Agent (« votre ville de départ ? » → « ok ») : c'est alors une vraie réponse, et se taire laisserait le client sans suite.
+ * `previousOutgoing` : le dernier message envoyé au client (Agent ou équipe), s'il existe.
+ */
+export function shouldStaySilent(lastCustomerText: string, previousOutgoing?: string | null) {
+  if (!isTrivialMessage(lastCustomerText)) return false
+  return !(previousOutgoing && /\?/.test(previousOutgoing))
+}
+
+/**
  * Le message est-il en dialecte (tunisien écrit en lettres latines avec des chiffres, ou lettres arabes) ?
  * Dans ce cas l'Agent utilise le modèle le plus puissant : le dialecte est bien mieux écrit et compris (comparaison faite avec le banc d'essai).
  * Faux positifs sans gravité : un mot comme « b2b » ou « 3g » ne fait que choisir le modèle le plus puissant pour cette réponse.
