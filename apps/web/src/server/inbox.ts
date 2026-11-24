@@ -7,6 +7,7 @@ import { isUnmatched } from "@/lib/unmatched"
 import { pendingReplyOf } from "./agent-inbox-core"
 import { WhatsAppError, sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
 import { sendConversationEmail } from "./inbox-mail"
+import { sendMediaReply } from "./media-send"
 import { authed } from "./session"
 import { newId } from "./util"
 
@@ -210,6 +211,8 @@ export const postMessage = createServerFn({ method: "POST" })
       mode: z.enum(REPLY_MODES).default("note"),
       /** Numéro ouvert dans WhatsApp (mode whatsapp). */
       sentTo: z.string().trim().max(40).optional(),
+      /** Fiches de la bibliothèque à envoyer avec la réponse (brouillon de l'Agent validé) : WhatsApp connecté seulement. */
+      mediaCodes: z.array(z.string().max(20)).max(5).optional(),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -222,6 +225,7 @@ export const postMessage = createServerFn({ method: "POST" })
     if (!conv) throw new Error("Conversation introuvable")
     let sentTo: string | null = null
     let externalId: string | null = null
+    let mediaSent = false
     if (data.mode === "email") {
       sentTo = await contactEmail(organizationId, conv.contactId)
       await sendConversationEmail(organizationId, { to: sentTo, subject: conv.subject, content: data.content, senderName: name, orgName: context.session.organizationName })
@@ -240,17 +244,27 @@ export const postMessage = createServerFn({ method: "POST" })
       sentTo = data.sentTo || null
       if (await whatsappConnection(organizationId)) {
         const phone = await contactPhone(organizationId, conv.contactId)
-        try {
-          externalId = await sendWhatsAppText(organizationId, phone, data.content)
-        } catch (e) {
-          throw new Error(e instanceof WhatsAppError ? e.message : "Envoi WhatsApp impossible")
+        if (data.mediaCodes?.length) {
+          // Réponse validée avec photos/documents : le texte part avec le premier fichier ; le message est enregistré par l'envoi lui-même.
+          const r = await sendMediaReply(organizationId, conv.id, phone, data.content, data.mediaCodes)
+          if (r.sent > 0) {
+            mediaSent = true
+            externalId = "media"
+          } else if (r.error) throw new Error(`Envoi des photos ou documents impossible : ${r.error}`)
+        }
+        if (!mediaSent) {
+          try {
+            externalId = await sendWhatsAppText(organizationId, phone, data.content)
+          } catch (e) {
+            throw new Error(e instanceof WhatsAppError ? e.message : "Envoi WhatsApp impossible")
+          }
         }
         sentTo = phone
       }
     }
     const delivery = data.mode === "note" ? null : data.mode === "social" ? (conv.channel === "Messenger" ? "messenger" : "instagram") : data.mode
     await db.transaction(async (tx) => {
-      await tx.insert(message).values({ id: newId(), conversationId: conv.id, content: data.content, authorId: userId, authorName: name, delivery, sentTo, externalId, deliveryStatus: externalId ? "sent" : null })
+      if (!mediaSent) await tx.insert(message).values({ id: newId(), conversationId: conv.id, content: data.content, authorId: userId, authorName: name, delivery, sentTo, externalId, deliveryStatus: externalId ? "sent" : null })
       // Un humain a répondu : le compteur de réponses automatiques repart de zéro, les propositions en attente sont retirées.
       await tx.update(conversation).set({ updatedAt: new Date(), status: "open", ...(delivery ? { agentStreak: 0 } : {}) }).where(eq(conversation.id, conv.id))
       if (delivery)

@@ -74,6 +74,7 @@ import { Route as ApiIntegrationsGmailCallbackRouteImport } from './routes/api.i
 import { Route as ApiIntegrationsGmailStartRouteImport } from './routes/api.integrations.gmail.start'
 import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api.integrations.meta.callback'
 import { Route as ApiIntegrationsMetaStartRouteImport } from './routes/api.integrations.meta.start'
+import { Route as ApiMediaFileIdRouteImport } from './routes/api.media.file.$id'
 import { Route as AppBillingQuotesEditQuoteIdRouteImport } from './routes/_app.billing.quotes.edit.$quoteId'
 import { Route as AppBillingRecurringEditRecurrenceIdRouteImport } from './routes/_app.billing.recurring.edit.$recurrenceId'
 
@@ -407,6 +408,11 @@ const ApiIntegrationsMetaStartRoute =
     path: '/api/integrations/meta/start',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiMediaFileIdRoute = ApiMediaFileIdRouteImport.update({
+  id: '/api/media/file/$id',
+  path: '/api/media/file/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppBillingQuotesEditQuoteIdRoute =
   AppBillingQuotesEditQuoteIdRouteImport.update({
     id: '/billing/quotes/edit/$quoteId',
@@ -483,6 +489,7 @@ export interface FileRoutesByFullPath {
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
+  '/api/media/file/$id': typeof ApiMediaFileIdRoute
   '/billing/quotes/': typeof AppBillingQuotesIndexRoute
   '/billing/recurring/': typeof AppBillingRecurringIndexRoute
   '/billing/quotes/edit/$quoteId': typeof AppBillingQuotesEditQuoteIdRoute
@@ -551,6 +558,7 @@ export interface FileRoutesByTo {
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
+  '/api/media/file/$id': typeof ApiMediaFileIdRoute
   '/billing/quotes': typeof AppBillingQuotesIndexRoute
   '/billing/recurring': typeof AppBillingRecurringIndexRoute
   '/billing/quotes/edit/$quoteId': typeof AppBillingQuotesEditQuoteIdRoute
@@ -621,6 +629,7 @@ export interface FileRoutesById {
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
+  '/api/media/file/$id': typeof ApiMediaFileIdRoute
   '/_app/billing/quotes/': typeof AppBillingQuotesIndexRoute
   '/_app/billing/recurring/': typeof AppBillingRecurringIndexRoute
   '/_app/billing/quotes/edit/$quoteId': typeof AppBillingQuotesEditQuoteIdRoute
@@ -691,6 +700,7 @@ export interface FileRouteTypes {
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
+    | '/api/media/file/$id'
     | '/billing/quotes/'
     | '/billing/recurring/'
     | '/billing/quotes/edit/$quoteId'
@@ -759,6 +769,7 @@ export interface FileRouteTypes {
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
+    | '/api/media/file/$id'
     | '/billing/quotes'
     | '/billing/recurring'
     | '/billing/quotes/edit/$quoteId'
@@ -828,6 +839,7 @@ export interface FileRouteTypes {
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
+    | '/api/media/file/$id'
     | '/_app/billing/quotes/'
     | '/_app/billing/recurring/'
     | '/_app/billing/quotes/edit/$quoteId'
@@ -867,6 +879,7 @@ export interface RootRouteChildren {
   ApiIntegrationsGmailStartRoute: typeof ApiIntegrationsGmailStartRoute
   ApiIntegrationsMetaCallbackRoute: typeof ApiIntegrationsMetaCallbackRoute
   ApiIntegrationsMetaStartRoute: typeof ApiIntegrationsMetaStartRoute
+  ApiMediaFileIdRoute: typeof ApiMediaFileIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1326,6 +1339,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiIntegrationsMetaStartRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/media/file/$id': {
+      id: '/api/media/file/$id'
+      path: '/api/media/file/$id'
+      fullPath: '/api/media/file/$id'
+      preLoaderRoute: typeof ApiMediaFileIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/billing/quotes/edit/$quoteId': {
       id: '/_app/billing/quotes/edit/$quoteId'
       path: '/billing/quotes/edit/$quoteId'
@@ -1455,6 +1475,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiIntegrationsGmailStartRoute: ApiIntegrationsGmailStartRoute,
   ApiIntegrationsMetaCallbackRoute: ApiIntegrationsMetaCallbackRoute,
   ApiIntegrationsMetaStartRoute: ApiIntegrationsMetaStartRoute,
+  ApiMediaFileIdRoute: ApiMediaFileIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -28,6 +28,8 @@ import type { Faq, MissingKey, Offer, Question, Sector } from "@/lib/agent-profi
 import { deleteAgentDocument, draftAgentSummary, getAgentProfile, saveAgentProfile, saveAgentSummary, scanAgentWebsite, uploadAgentDocument } from "@/server/agent"
 import { getAgentSettings, listAgentChats } from "@/server/agent-chat"
 import { AgentChat } from "@/components/agent/agent-chat"
+import { MediaLibrary } from "@/components/agent/media-library"
+import { listMedia } from "@/server/media-fns"
 import { AgentSettingsPanel } from "@/components/agent/agent-settings"
 
 const STEPS = ["sector", "company", "business", "offers", "faq", "documents", "summary"] as const
@@ -42,16 +44,16 @@ const STEP_OF: Record<MissingKey, Step> = {
   summary: "summary",
 }
 
-const VIEWS = ["chat", "former", "reglages"] as const
+const VIEWS = ["chat", "former", "biblio", "reglages"] as const
 
 export const Route = createFileRoute("/_app/agent")({
   validateSearch: z.object({ etape: z.enum(STEPS).optional(), vue: z.enum(VIEWS).optional(), org: z.string().optional() }),
   loaderDeps: ({ search }) => ({ org: search.org }),
   loader: async ({ deps }) => {
     const profile = await getAgentProfile({ data: { org: deps.org } })
-    if (!profile.access || profile.adminFor) return { profile, settings: null, chats: [] }
-    const [settings, chats] = await Promise.all([getAgentSettings(), listAgentChats()])
-    return { profile, settings, chats }
+    if (!profile.access || profile.adminFor) return { profile, settings: null, chats: [], library: null }
+    const [settings, chats, library] = await Promise.all([getAgentSettings(), listAgentChats(), listMedia()])
+    return { profile, settings, chats, library }
   },
   errorComponent: ({ error }) => (
     <EmptyState
@@ -71,7 +73,7 @@ const useProfile = () => Route.useLoaderData().profile
 const CONTACT = "flowproodz@gmail.com"
 
 function AgentPage() {
-  const { profile, settings, chats } = Route.useLoaderData()
+  const { profile, settings, chats, library } = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const { t } = useI18n()
@@ -89,6 +91,7 @@ function AgentPage() {
   const tabs = [
     ["chat", MessagesSquareIcon, t("agent.tab.chat")],
     ["former", GraduationCapIcon, t("agent.tab.train")],
+    ["biblio", ImageIcon, t("agent.tab.library")],
     ["reglages", SettingsIcon, t("agent.tab.settings")],
   ] as const
   return (
@@ -112,6 +115,7 @@ function AgentPage() {
       </div>
       {view === "chat" && <AgentChat chats={chats} keyReady={settings.keyReady} demo={profile.demo} demoLeft={settings.demoLeft} trained={trained} />}
       {view === "former" && <Setup />}
+      {view === "biblio" && library?.access && <MediaLibrary items={library.items} canEdit={library.canEdit} maxFileBytes={library.maxFileBytes} />}
       {view === "reglages" && <AgentSettingsPanel settings={settings.settings} usage={settings.usage} canEdit={settings.canEdit} />}
     </div>
   )
