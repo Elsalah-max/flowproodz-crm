@@ -62,6 +62,42 @@ export async function sendWhatsAppText(orgId: string, toPhone: string, text: str
   return json.messages[0].id
 }
 
+/** Erreur de l'API WhatsApp traduite en message clair (mêmes cas que l'envoi de texte). */
+function whatsappFailure(json: { error?: { code?: number; message?: string } }, what: string) {
+  const code = json.error?.code
+  if (code === 131047 || code === 131026) return new WhatsAppError("Plus de 24 h depuis le dernier message du client : WhatsApp n'autorise alors que des modèles de message approuvés.")
+  if (code === 190) return new WhatsAppError("La connexion WhatsApp a expiré : reconnectez WhatsApp dans Intégrations.")
+  return new WhatsAppError(`WhatsApp a refusé ${what}${json.error?.message ? ` : ${json.error.message}` : ""}.`)
+}
+
+/**
+ * Envoie une photo ou un document (PDF) depuis le numéro WhatsApp Business de l'espace : le fichier est d'abord déposé chez WhatsApp
+ * (aucun hébergement public nécessaire), puis envoyé par son identifiant. La légende accompagne le fichier (1024 caractères au plus).
+ * Renvoie l'identifiant du message chez Meta.
+ */
+export async function sendWhatsAppMedia(orgId: string, toPhone: string, file: { kind: "image" | "document"; data: Buffer; mime: string; filename: string; caption?: string }) {
+  const conn = await whatsappConnection(orgId)
+  if (!conn) throw new WhatsAppError("WhatsApp n'est pas connecté : ouvrez Intégrations > WhatsApp.")
+  const form = new FormData()
+  form.append("messaging_product", "whatsapp")
+  form.append("type", file.mime)
+  form.append("file", new Blob([new Uint8Array(file.data)], { type: file.mime }), file.filename)
+  const up = await fetch(`${graphBase()}/${conn.phoneNumberId}/media`, { method: "POST", headers: { authorization: `Bearer ${conn.token}` }, body: form, signal: AbortSignal.timeout(30_000) })
+  const upJson = (await up.json().catch(() => ({}))) as { id?: string; error?: { code?: number; message?: string } }
+  if (!up.ok || !upJson.id) throw whatsappFailure(upJson, "le fichier")
+  const caption = file.caption ? file.caption.slice(0, 1024) : undefined
+  const media = file.kind === "document" ? { id: upJson.id, filename: file.filename, ...(caption ? { caption } : {}) } : { id: upJson.id, ...(caption ? { caption } : {}) }
+  const res = await fetch(`${graphBase()}/${conn.phoneNumberId}/messages`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${conn.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: waNumber(toPhone), type: file.kind, [file.kind]: media }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  const json = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { code?: number; message?: string } }
+  if (!res.ok || !json.messages?.[0]?.id) throw whatsappFailure(json, "l'envoi")
+  return json.messages[0].id
+}
+
 type SocialKind = "messenger" | "instagram"
 
 /** Connexion Messenger (Page Facebook) ou Instagram d'un espace : Page, compte et jeton de la Page. */

@@ -3,6 +3,8 @@
 // ni dans ce que le client vient d'écrire. Au moindre doute, la réponse n'est PAS envoyée : elle devient un brouillon et le propriétaire est prévenu.
 // Mieux vaut retenir une bonne réponse que laisser partir une mauvaise.
 
+import { announcesFiles } from "./media-library-core.ts"
+
 export type GuardInput = {
   /** Le message que l'Agent s'apprête à envoyer. */
   reply: string
@@ -10,6 +12,8 @@ export type GuardInput = {
   knowledge: string
   /** Ce que le client a écrit dans la conversation. */
   clientText: string
+  /** Nombre de fiches de la bibliothèque qui partiront avec la réponse (0 ou absent : aucun fichier). */
+  mediaCount?: number
 }
 
 const ARABIC = /[؀-ۿ]/g
@@ -74,7 +78,10 @@ export function checkReply(i: GuardInput): string[] {
   if (claimsHuman(reply)) problems.push("prétend être humain")
   if (claimsAI(reply)) problems.push("répond lui-même à « IA ou humain »")
 
-  // 5. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.
+  // 5. Photos et documents : la réponse ne doit pas en annoncer (« voici les photos », « ci-joint ») si aucun fichier ne part avec elle.
+  if (announcesFiles(reply) && !(i.mediaCount && i.mediaCount > 0)) problems.push("annonce des photos ou des documents qui ne sont pas envoyés")
+
+  // 6. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.
   const clientArabic = (i.clientText.match(ARABIC) ?? []).length
   const clientLatin = (i.clientText.match(/[A-Za-z]/g) ?? []).length
   const replyArabic = (reply.match(ARABIC) ?? []).length

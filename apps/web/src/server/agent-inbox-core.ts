@@ -12,6 +12,9 @@ import { instructions } from "./agent-inbox-instructions"
 import { checkReply, normalizeForClient } from "./reply-guard"
 import { factsBlock } from "./contact-facts"
 import { OPT_OUT_PREFIX } from "./contact-facts-core"
+import { catalogOf } from "./media-library"
+import { formatCatalog, pickMedia } from "./media-library-core"
+import { sendMediaReply } from "./media-send"
 import { dossierForInbox } from "./contact-file"
 import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from "./contact-file-format"
 
@@ -46,17 +49,23 @@ const REPLY_SCHEMA = {
       description:
         "true UNIQUEMENT pour un signal fort que le propriétaire doit connaître tout de suite : le client est prêt à acheter ou à démarrer, demande un devis ou un rendez-vous, donne un budget ou un délai précis, une urgence, ou une grosse commande. false pour tout le reste : salutation, simple question de prix ou d'information, présentation, objection légère, discussion en cours. En cas de doute : false.",
     },
+    media: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "Codes des fiches de la <bibliotheque> dont tu envoies les photos et les documents avec ta réponse (ex. [\"B1\"]), 3 au plus. [] si le client n'en demande pas ou si tu n'as rien à envoyer. N'écris JAMAIS un code qui n'est pas dans <bibliotheque>.",
+    },
     opt_out: {
       type: "boolean",
       description:
         "true UNIQUEMENT si le client dit clairement qu'il ne veut plus être contacté ou qu'il n'est plus intéressé (« j'ai plus besoin », « pas intéressé », « arrêtez de m'écrire », « j'ai déjà acheté ailleurs »). Dans ce cas : remercie poliment, ne vends rien, ne pose aucune question de vente, n'insiste pas. false pour une simple hésitation (« je dois réfléchir », « c'est cher »).",
     },
   },
-  required: ["analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "opt_out"],
+  required: ["analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "media", "opt_out"],
   additionalProperties: false,
 }
 
-type Draft = { analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; optOut: boolean }
+type Draft = { analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; media: string[]; optOut: boolean }
 
 /** Rédige la prochaine réponse de la conversation (sans rien envoyer). */
 export async function draftReply(
@@ -101,7 +110,10 @@ export async function draftReply(
   // Faits datés (appels passés, derniers échanges, devis, refus…) : mêmes garde-fous que le dossier — jamais si l'identité du contact n'est pas certaine.
   const facts = conv.contactId && !dossier.uncertain ? await factsBlock(orgId, conv.contactId, "inbox") : ""
   const userMessage: ChatMessage = { role: "user", content: inboxUserMessage({ contactName, status: c?.status ?? "inconnu", subject: conv.subject, dossier: dossier.block, transcript, facts }) }
-  const system = `${biz.text}\n\n${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply)}`
+  // Bibliothèque de l'entreprise (photos, plans, brochures) : seulement sur WhatsApp, où l'envoi de fichiers est géré.
+  const catalogItems = conv.channel === "WhatsApp" ? await catalogOf(orgId) : []
+  const catalog = formatCatalog(catalogItems)
+  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog)}`
   const generate = (extra: ChatMessage[] = []) =>
     callModel({
       orgId,
@@ -119,9 +131,9 @@ export async function draftReply(
     let d: Draft
     try {
       const parsed = JSON.parse(text) as Partial<Draft> & { ask_owner?: string }
-      d = { analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, optOut: (parsed as { opt_out?: unknown }).opt_out === true }
+      d = { analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true }
     } catch {
-      d = { analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, optOut: false }
+      d = { analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, media: [], optOut: false }
     }
     if (d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie ça et je reviens vers vous très vite." }
     if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie avec mon responsable et je reviens vers vous très vite.", handoff: true, reason: "Réponse impossible à préparer" }
@@ -130,7 +142,7 @@ export async function draftReply(
   // Contrôle avant envoi : prix, promesses, délais, identité, alphabet. Les messages d'attente (ask_owner) et les passages de main ne sont pas concernés.
   const customerText = msgs.filter((m) => m.fromCustomer).map((m) => m.content).join("\n")
   // Ce que l'Agent est en droit de citer : la fiche de l'entreprise ET ce que le CRM sait de CE contact (devis, dates, appels) — sinon un devis rappelé à un client serait pris pour un prix inventé.
-  const check = (x: Draft) => (x.askOwner || x.handoff ? [] : checkReply({ reply: x.reply, knowledge: `${biz.text}\n${dossier.block}\n${facts}`, clientText: customerText }))
+  const check = (x: Draft) => (x.askOwner || x.handoff ? [] : checkReply({ reply: x.reply, knowledge: `${biz.text}\n${catalog}\n${dossier.block}\n${facts}`, clientText: customerText, mediaCount: x.media.length }))
   const res = await generate()
   let d = parseDraft(res.text)
   let problems = check(d)
@@ -369,14 +381,24 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       }
     }
     if (autoNow && !held) {
-      if (await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)) {
+      // Avec des fichiers (WhatsApp) : le texte de la réponse accompagne le premier fichier ; sans fichier, envoi ordinaire.
+      let delivered = false
+      if (d.media.length && d.channel === "WhatsApp" && d.contactPhone) {
+        const r = await sendMediaReply(orgId, convId, d.contactPhone, d.reply, d.media)
+        delivered = r.sent > 0
+        if (r.error) {
+          await note(convId, `Envoi des photos ou documents ${delivered ? "incomplet" : "impossible"} (${r.sent}/${r.planned} envoyés) : ${r.error}`)
+          if (delivered) await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ Photos ou documents envoyés à ${d.contactName} (${d.channel}) : ${r.sent} sur ${r.planned} seulement (${r.error}).`)
+        }
+      } else delivered = await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
+      if (delivered) {
         await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
         return { sent: true }
       }
       // L'envoi a échoué (canal indisponible, fenêtre WhatsApp dépassée…) : la réponse reste en brouillon et le propriétaire le sait.
       await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ La réponse à ${d.contactName} (${d.channel}) n'a pas pu être envoyée. Elle t'attend en brouillon dans l'Inbox.`)
     }
-    await db.insert(agentAction).values({ id: newId(), organizationId: orgId, source: "inbox", conversationId: convId, kind: "reply", payload: { text: d.reply }, summary: `Réponse proposée à ${d.contactName}` })
+    await db.insert(agentAction).values({ id: newId(), organizationId: orgId, source: "inbox", conversationId: convId, kind: "reply", payload: { text: d.reply, ...(d.media.length ? { media: d.media } : {}) }, summary: `Réponse proposée à ${d.contactName}` })
     return { proposed: true }
   } catch (e) {
     if (!(e instanceof AgentUnavailable)) console.error("[agent] réponse Inbox", e)
@@ -392,7 +414,8 @@ export async function pendingReplyOf(orgId: string, convId: string) {
     .where(and(eq(agentAction.organizationId, orgId), eq(agentAction.conversationId, convId), eq(agentAction.status, "pending"), eq(agentAction.kind, "reply")))
     .orderBy(desc(agentAction.createdAt))
     .limit(1)
-  return a ? { id: a.id, text: String((a.payload as { text?: string }).text ?? ""), createdAt: a.createdAt } : null
+  const p = a ? (a.payload as { text?: string; media?: unknown }) : null
+  return a ? { id: a.id, text: String(p?.text ?? ""), media: Array.isArray(p?.media) ? (p!.media as unknown[]).filter((x): x is string => typeof x === "string") : [], createdAt: a.createdAt } : null
 }
 
 const DEFAULTS = { inboxEnabled: false, replyMode: "validation", offHoursOnly: false, officeStart: "08:30", officeEnd: "18:00", officeDays: [1, 2, 3, 4, 5, 6], maxAutoReplies: 8, agentName: null as string | null, ownerWhatsapp: null as string | null }

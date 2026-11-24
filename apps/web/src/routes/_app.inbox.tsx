@@ -65,6 +65,8 @@ function InboxPage() {
   const [reply, setReply] = useState("")
   // Réponse proposée par l'Agent reprise dans le champ : marquée « utilisée » à l'envoi.
   const [usedSuggestion, setUsedSuggestion] = useState<string | null>(null)
+  /** Fiches de la bibliothèque qui partiront avec la réponse validée (codes proposés par l'Agent). */
+  const [draftMedia, setDraftMedia] = useState<string[]>([])
   const [thinking, setThinking] = useState(false)
   const { run, busy } = useAction()
   const conv = detail?.conversation
@@ -118,11 +120,12 @@ function InboxPage() {
             : t("inbox.noteAdded")
     const ok = await run(async () => {
       if (usedSuggestion && mode !== "note") await resolveAgentReply({ data: { id: usedSuggestion, used: true } })
-      await postMessage({ data: { conversationId: conv.id, content: reply, mode, sentTo: mode === "whatsapp" ? (waPhone ?? undefined) : undefined } })
+      await postMessage({ data: { conversationId: conv.id, content: reply, mode, sentTo: mode === "whatsapp" ? (waPhone ?? undefined) : undefined, mediaCodes: mode === "whatsapp" && waApi && draftMedia.length ? draftMedia : undefined } })
     }, toastText)
     if (ok) {
       setReply("")
       setUsedSuggestion(null)
+      setDraftMedia([])
     }
   }
 
@@ -256,6 +259,11 @@ function InboxPage() {
                       <BotIcon className="size-4" /> {t("agentInbox.proposal")}
                     </p>
                     <p className="whitespace-pre-wrap">{agent.pendingReply.text}</p>
+                    {agent.pendingReply.media.length > 0 && (
+                      <p className="text-xs text-muted-foreground" data-testid="agent-proposal-media">
+                        📎 {t("agentInbox.withFiles", { codes: agent.pendingReply.media.join(", ") })}
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
@@ -264,6 +272,7 @@ function InboxPage() {
                         onClick={() => {
                           setReply(agent.pendingReply!.text)
                           setUsedSuggestion(agent.pendingReply!.id)
+                          setDraftMedia(agent.pendingReply!.media)
                         }}
                       >
                         {t("agentInbox.use")}
@@ -278,6 +287,14 @@ function InboxPage() {
                       </Button>
                     </div>
                   </div>
+                )}
+                {draftMedia.length > 0 && mode === "whatsapp" && detail?.whatsappApi && (
+                  <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="draft-media">
+                    📎 {t("agentInbox.willSend", { codes: draftMedia.join(", ") })}
+                    <button type="button" className="underline" onClick={() => setDraftMedia([])}>
+                      {t("agentInbox.removeFiles")}
+                    </button>
+                  </p>
                 )}
                 {agent?.available && !detail.unmatched && (
                   <div className="flex flex-wrap items-center gap-2">
