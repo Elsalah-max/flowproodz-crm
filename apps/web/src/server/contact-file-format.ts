@@ -104,6 +104,8 @@ export function handoffTaskValues(p: { id: string; organizationId: string; conta
 }
 
 /** Message utilisateur envoyé au modèle : le dossier est dans son propre bloc, séparé de la conversation. */
-export function inboxUserMessage(p: { contactName: string; status: string; subject: string; dossier: string; transcript: string }) {
-  return `<client nom="${p.contactName}" statut="${p.status}" />\n${p.dossier}\n<sujet>${p.subject}</sujet>\n<conversation>\n${p.transcript}\n</conversation>\n\nRédige la prochaine réponse au client.`
+export function inboxUserMessage(p: { contactName: string; status: string; subject: string; dossier: string; transcript: string; facts?: string }) {
+  // Les faits datés (appels, derniers échanges, devis…) viennent après le dossier ; absents si l'identité du contact n'est pas certaine.
+  const facts = p.facts ? `${p.facts}\n` : ""
+  return `<client nom="${p.contactName}" statut="${p.status}" />\n${p.dossier}\n${facts}<sujet>${p.subject}</sujet>\n<conversation>\n${p.transcript}\n</conversation>\n\nRédige la prochaine réponse au client.`
 }
