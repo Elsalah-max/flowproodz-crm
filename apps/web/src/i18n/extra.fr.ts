@@ -589,6 +589,7 @@ export const extraFr = {
   "agentSet.mode.validationHint": "L'Agent prépare chaque réponse ; vous la relisez puis l'envoyez d'un clic.",
   "agentSet.mode.auto": "Automatique",
   "agentSet.mode.autoHint": "L'Agent répond seul, même la nuit. Il passe la main à l'équipe pour les réclamations, les remises et les sujets délicats.",
+  "agentSet.always": "L'Agent travaille 24h/24, 7j/7, sans limite de messages : il répond à toute heure et ne se met jamais en pause tout seul. Pour une question difficile (prix, devis, remise), il rassure le client et vous interroge sur WhatsApp.",
   "agentSet.offHours": "Automatique seulement en dehors des heures de bureau (pendant les heures de bureau : après validation)",
   "agentSet.officeStart": "Début des heures de bureau",
   "agentSet.officeEnd": "Fin des heures de bureau",

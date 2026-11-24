@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, notInArray, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, agentAction, agentOwnerQuestion, agentSettings, contact, contactNote, conversation, deal, member, message, organization, user } from "@/db/schema"
-import { MODEL_FAST, MODEL_SMART, isDialectMessage, isOfficeHours, isTrivialMessage } from "@/lib/agent-config"
+import { MODEL_FAST, MODEL_SMART, isDialectMessage, isTrivialMessage } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
@@ -68,11 +68,15 @@ const REPLY_SCHEMA = {
 type Draft = { analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; media: string[]; optOut: boolean }
 
 /** Rédige la prochaine réponse de la conversation (sans rien envoyer). */
+/** Question déjà posée au propriétaire, sans réponse : l'Agent continue la conversation sans jamais répondre à sa place. */
+export const waitingOwnerBlock = (question: string) =>
+  `\n\n=== TA QUESTION AU RESPONSABLE EST EN ATTENTE ===\nTu as déjà demandé à ton responsable : « ${question.replace(/[<>]/g, "").slice(0, 300)} ». Il n'a pas encore répondu. Tu ne réponds JAMAIS à sa place sur ce point : si le client y revient, dis-lui simplement que tu attends la confirmation de ton responsable et que tu reviens vers lui au plus tôt. Pour tout le reste, continue la conversation normalement, avec chaleur, sans silence : ne repose PAS la même question au responsable (ask_owner vide).`
+
 export async function draftReply(
   orgId: string,
   convId: string,
   kind = "inbox",
-  opts: { aliasConfirmed?: boolean } = {},
+  opts: { aliasConfirmed?: boolean; pendingOwnerQuestion?: string } = {},
 ): Promise<Draft & { problems: string[]; channel: string; contactId: string | null; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string }> {
   const [conv] = await db
     .select({ id: conversation.id, channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId })
@@ -113,7 +117,7 @@ export async function draftReply(
   // Bibliothèque de l'entreprise (photos, plans, brochures) : seulement sur WhatsApp, où l'envoi de fichiers est géré.
   const catalogItems = conv.channel === "WhatsApp" ? await catalogOf(orgId) : []
   const catalog = formatCatalog(catalogItems)
-  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog)}`
+  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog)}${opts.pendingOwnerQuestion ? waitingOwnerBlock(opts.pendingOwnerQuestion) : ""}`
   const generate = (extra: ChatMessage[] = []) =>
     callModel({
       orgId,
@@ -301,21 +305,17 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     // Si le propriétaire n'a jamais répondu, on ne bloque pas la conversation indéfiniment : passé ce délai, l'Agent reprend la main.
     const OWNER_QUESTION_TIMEOUT_MS = 6 * 60 * 60 * 1000
     const [awaitingOwner] = await db
-      .select({ id: agentOwnerQuestion.id })
+      .select({ id: agentOwnerQuestion.id, question: agentOwnerQuestion.question })
       .from(agentOwnerQuestion)
       .where(and(eq(agentOwnerQuestion.conversationId, convId), eq(agentOwnerQuestion.status, "pending"), gt(agentOwnerQuestion.createdAt, new Date(Date.now() - OWNER_QUESTION_TIMEOUT_MS))))
       .limit(1)
-    if (awaitingOwner) {
-      await explainSkip(orgId, convId, "awaiting_owner")
-      return { skipped: "awaiting_owner" }
-    }
+    // Une question est déjà posée au propriétaire : l'Agent ne reste PAS muet, il continue (voir waitingOwnerBlock).
     const [last] = await db.select({ content: message.content, fromCustomer: message.fromCustomer }).from(message).where(eq(message.conversationId, convId)).orderBy(desc(message.createdAt)).limit(1)
     if (!last?.fromCustomer || isTrivialMessage(last.content)) return { skipped: "trivial" }
-    if (conv.streak >= st.maxAutoReplies) {
-      // Trop de réponses de suite sans humain : la main passe à l'équipe (une seule note).
-      await db.update(conversation).set({ agentPaused: true, priority: "high" }).where(eq(conversation.id, convId))
-      // Jamais en silence : le propriétaire est prévenu et, en mode automatique, le client reçoit un message d'attente.
-      await reportFailure(orgId, convId, `il a déjà répondu ${conv.streak} fois de suite sans intervention humaine, il laisse la main à l'équipe`, `L'Agent a répondu ${conv.streak} fois de suite : il laisse la main à l'équipe pour cette conversation.`)
+    // Garde-fou technique (jamais une limite commerciale) : deux robots qui se répondent à l'infini. Alerte une fois, arrêt très loin.
+    if (conv.streak === LOOP_ALERT_AT) await notifyOwner(orgId, st.ownerWhatsapp, `🔁 L'Agent a déjà répondu ${LOOP_ALERT_AT} fois de suite dans la même conversation sans intervention humaine. Jette un œil dans l'Inbox : ça peut être une boucle avec un autre robot. Il continue de répondre.`)
+    if (conv.streak >= LOOP_STOP_AT) {
+      await reportFailure(orgId, convId, `il a déjà répondu ${conv.streak} fois de suite : boucle probable, il s'arrête par sécurité`, `L'Agent s'est arrêté par sécurité après ${conv.streak} réponses de suite (boucle probable).`)
       return { skipped: "streak" }
     }
     const { used, quota } = await agentQuota(orgId)
@@ -326,7 +326,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
 
     let d: Awaited<ReturnType<typeof draftReply>>
     try {
-      d = await draftReply(orgId, convId, "inbox", { aliasConfirmed: opts.aliasConfirmed })
+      d = await draftReply(orgId, convId, "inbox", { aliasConfirmed: opts.aliasConfirmed, pendingOwnerQuestion: awaitingOwner?.question })
     } catch (e) {
       // Panne du modèle, clé refusée, réseau… : jamais en silence (note + alerte au propriétaire + message d'attente en mode automatique).
       if (!(e instanceof AgentUnavailable)) console.error("[agent] réponse Inbox", e)
@@ -341,6 +341,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       await db.insert(contactNote).values({ id: newId(), organizationId: orgId, contactId: d.contactId, content: `${OPT_OUT_PREFIX} — il a écrit : « ${last.content.replace(/\s+/g, " ").slice(0, 160)} ».`, authorName: "Agent" })
       await notifyOwner(orgId, st.ownerWhatsapp, `⛔ ${d.contactName} (${d.channel}) ne souhaite plus être relancé : « ${last.content.replace(/\s+/g, " ").slice(0, 120)} ». C'est noté sur sa fiche, l'Agent ne le relancera plus.`)
     }
+    if (d.askOwner && awaitingOwner) d.askOwner = ""
     if (d.askOwner) {
       await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
       const questionId = newId()
@@ -350,7 +351,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       return { askOwner: true }
     }
     if (d.handoff) {
-      await db.update(conversation).set({ priority: "high", agentPaused: true }).where(eq(conversation.id, convId))
+      await db.update(conversation).set({ priority: "high" }).where(eq(conversation.id, convId))
       await note(convId, `L'Agent passe la main à l'équipe : ${d.reason || "à traiter par un humain"}.`)
       const openDeals = d.contactId
         ? await db.select({ id: deal.id }).from(deal).where(and(eq(deal.organizationId, orgId), eq(deal.contactId, d.contactId), eq(deal.archived, false), notInArray(deal.stage, ["Gagnée", "Perdue"]))).limit(2)
@@ -358,7 +359,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       await db.insert(activity).values(handoffTaskValues({ id: newId(), organizationId: orgId, contactName: d.contactName, contactId: d.contactId, reason: d.reason, openDeals, now: new Date() }))
       // Le client n'est jamais laissé sans nouvelle : un court message poli (« je transmets à mon responsable ») part en mode automatique.
       // Seule exception : une insulte ou une menace, où le modèle laisse la réponse vide.
-      if (d.reply && st.replyMode === "auto" && (!st.offHoursOnly || !isOfficeHours(st))) await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
+      if (d.reply && st.replyMode === "auto") await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
       await notifyOwner(orgId, st.ownerWhatsapp, `🔔 ${d.contactName} (${d.channel}) — besoin de toi : ${d.reason || "conversation à reprendre"}.`)
       return { handoff: true }
     }
@@ -367,7 +368,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     if (d.note && d.important) await notifyOwner(orgId, st.ownerWhatsapp, `💬 ${d.contactName} (${d.channel}) : ${d.note}`)
     // Une seule réponse en attente par conversation : la nouvelle remplace l'ancienne.
     await db.update(agentAction).set({ status: "cancelled", decidedAt: new Date() }).where(and(eq(agentAction.conversationId, convId), eq(agentAction.status, "pending")))
-    const autoNow = st.replyMode === "auto" && (!st.offHoursOnly || !isOfficeHours(st))
+    const autoNow = st.replyMode === "auto"
     // Contrôle avant envoi : si la réponse contient un prix, une promesse ou un délai absents de la fiche, elle n'est PAS envoyée.
     // Elle devient un brouillon, avec un avertissement dans la conversation ; en mode automatique, le propriétaire est prévenu.
     const held = d.problems.length > 0
@@ -417,6 +418,9 @@ export async function pendingReplyOf(orgId: string, convId: string) {
   const p = a ? (a.payload as { text?: string; media?: unknown }) : null
   return a ? { id: a.id, text: String(p?.text ?? ""), media: Array.isArray(p?.media) ? (p!.media as unknown[]).filter((x): x is string => typeof x === "string") : [], createdAt: a.createdAt } : null
 }
+
+export const LOOP_ALERT_AT = 40
+export const LOOP_STOP_AT = 150
 
 const DEFAULTS = { inboxEnabled: false, replyMode: "validation", offHoursOnly: false, officeStart: "08:30", officeEnd: "18:00", officeDays: [1, 2, 3, 4, 5, 6], maxAutoReplies: 8, agentName: null as string | null, ownerWhatsapp: null as string | null }
 
