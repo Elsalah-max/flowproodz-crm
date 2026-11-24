@@ -21,7 +21,7 @@ export const emptyBrief = (): Brief => ({ wants: "", known: [], promises: [], pe
 export const isEmptyBrief = (b: Brief) => !b.wants && !b.known.length && !b.promises.length && !b.pending.length && !b.nextAction
 
 /** Texte court, sans chevrons ni retours à la ligne (jamais d'injection de balises dans le prompt). */
-const clip = (v: unknown, n: number) => String(v ?? "").replace(/[<>\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n)
+const clip = (v: unknown, n: number) => String(v ?? "").split(String.fromCharCode(0)).join("").replace(/[<>\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n)
 
 const words = (s: string) =>
   new Set(

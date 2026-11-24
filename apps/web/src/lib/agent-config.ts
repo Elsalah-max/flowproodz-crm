@@ -36,6 +36,14 @@ export function isOfficeHours(h: OfficeHours, now = new Date()) {
   return h.officeDays.includes(day) && time >= h.officeStart && time < h.officeEnd
 }
 
+/**
+ * Retire le caractère « nul » (U+0000), brut ou écrit « \u0000 » dans un JSON : le modèle en glisse parfois un, et PostgreSQL REFUSE tout texte qui en contient
+ * (la réponse ne serait alors jamais enregistrée ni envoyée). À appliquer à tout texte produit par le modèle avant de le lire ou de le stocker.
+ */
+export function stripNul(s: string): string {
+  return s.split("\\u0000").join("").split(String.fromCharCode(0)).join("")
+}
+
 /** Messages qui n'appellent pas de réponse (merci, ok, emoji seul) : traités sans IA. */
 export function isTrivialMessage(text: string) {
   const t = text

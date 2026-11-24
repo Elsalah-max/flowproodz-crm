@@ -4,7 +4,7 @@ import { db } from "@/db"
 import { agentDocument, agentProfile, agentUsage, member, organization, user } from "@/db/schema"
 import { LANGUAGE_LABELS, SECTOR_LABELS, TONE_LABELS } from "@/lib/agent-profile"
 import type { Sector } from "@/lib/agent-profile"
-import { costUsd } from "@/lib/agent-config"
+import { costUsd, stripNul } from "@/lib/agent-config"
 import { offerPromptLines, quoteOnlyNumbers } from "@/lib/offer-rules"
 import { newId } from "./util"
 
@@ -129,7 +129,7 @@ export async function callModel(input: CallInput): Promise<CallResult> {
     .filter((t): t is OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall => t.type === "function")
     .map((t) => ({ id: t.id, name: t.function.name, input: safeParse(t.function.arguments) }))
   return {
-    text: (msg?.content ?? "").trim(),
+    text: stripNul(msg?.content ?? "").trim(),
     toolCalls,
     stopReason: choice?.finish_reason === "tool_calls" ? "tool_calls" : choice?.finish_reason === "length" ? "length" : "stop",
   }

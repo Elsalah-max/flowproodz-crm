@@ -52,3 +52,11 @@ test("« ok » / « merci » : silence si l'échange est clos, MAIS une vraie r�
   // Un message qui n'est pas trivial n'est jamais ignoré.
   assert.equal(shouldStaySilent("Je veux partir en août", "Merci."), false)
 })
+
+test("Caractère nul glissé par le modèle (brut ou écrit \u0000 dans le JSON) : retiré, car PostgreSQL refuse tout texte qui en contient", async () => {
+  const { stripNul } = await import("./agent-config.ts")
+  assert.equal(stripNul("cl" + String.fromCharCode(0) + "é"), "clé")
+  assert.equal(stripNul('{"reply":"cl\u0000é"}'), '{"reply":"clé"}')
+  assert.equal(stripNul("texte normal"), "texte normal")
+  assert.equal(JSON.parse(stripNul('{"reply":"un renseignement cl\u0000é"}')).reply, "un renseignement clé")
+})
