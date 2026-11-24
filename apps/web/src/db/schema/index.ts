@@ -246,6 +246,8 @@ export const message = pgTable("message", {
   delivery: text("delivery"),
   /** Adresse e-mail ou numéro auquel la réponse a été envoyée. */
   sentTo: text("sent_to"),
+  /** Photos et documents envoyés dans ce message (fiche de la bibliothèque et fichiers), null sinon. */
+  media: jsonb("media").$type<{ itemId: string; code: string; title: string; files: { id: string; kind: "image" | "document"; name: string }[] } | null>(),
   createdAt: createdAt(),
 })
 
@@ -897,5 +899,39 @@ export const auditLog = pgTable("audit_log", {
   targetType: text("target_type"),
   targetId: text("target_id"),
   ip: text("ip"),
+  createdAt: createdAt(),
+})
+
+// --- Bibliothèque de l'Agent : photos et documents que l'Agent peut envoyer à un client (migration 047) ---
+export const mediaItem = pgTable("media_item", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  /** Identifiant court et lisible que l'Agent utilise pour choisir la fiche (B1, B2…), unique dans l'espace. */
+  code: text("code").notNull(),
+  title: text("title").notNull(),
+  /** Ce que l'Agent est en droit de dire de cette fiche : il ne décrit jamais rien d'autre. */
+  description: text("description").notNull().default(""),
+  archived: boolean("archived").notNull().default(false),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const mediaFile = pgTable("media_file", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  itemId: text("item_id")
+    .notNull()
+    .references(() => mediaItem.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: bytea("data").notNull(),
+  caption: text("caption").notNull().default(""),
+  position: integer("position").notNull().default(0),
   createdAt: createdAt(),
 })
