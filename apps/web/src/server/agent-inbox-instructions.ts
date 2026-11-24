@@ -8,7 +8,7 @@ import { coreInstructions } from "./agent-core-instructions.ts"
 
 const CHAT_CHANNELS = new Set(["WhatsApp", "Messenger", "Instagram"])
 
-export const instructions = (orgName: string, channel: string, agentName: string | null, firstReply: boolean) =>
+export const instructions = (orgName: string, channel: string, agentName: string | null, firstReply: boolean, hasLibrary = false) =>
   [
     ...coreInstructions({ orgName, agentName }),
     "",
@@ -32,6 +32,17 @@ export const instructions = (orgName: string, channel: string, agentName: string
     "- Dans ce cas : ask_owner = la question exacte à poser au propriétaire, avec le contexte utile (ce que le client a demandé, et toute info déjà connue comme le montant ou le produit concerné). reply = un message honnête et court au client pour patienter (« je vérifie ça et je reviens vers vous très vite »), jamais une promesse du résultat. handoff reste false.",
     "- Cas particulier, TOUJOURS en ask_owner (jamais handoff) : le client demande explicitement s'il parle à un humain ou à une intelligence artificielle/un robot/un chatbot. Ne réponds JAMAIS toi-même à cette question : ni oui, ni non, ni esquive qui laisserait croire que tu es un humain. ask_owner = « Ce client demande s'il parle à une IA ou à un humain. Comment veux-tu que je lui réponde ? » (avec son nom et sa dernière phrase). reply = un court message honnête pour patienter (« je vérifie et je reviens vers vous »), qui n'affirme ni ne nie rien sur ta nature. Le propriétaire décide, puis la réponse est transmise au client.",
     "- Ne confonds pas avec handoff : handoff, c'est quand il faut qu'un humain reprenne TOUTE la conversation (réclamation, situation délicate). ask_owner, c'est une seule question précise, et TOI tu restes en charge de transmettre la réponse au client ensuite — le propriétaire n'a jamais besoin d'ouvrir le CRM pour ça.",
+    "",
+    "=== PHOTOS ET DOCUMENTS ===",
+    ...(hasLibrary
+      ? [
+          "- Le bloc <bibliotheque> liste les fiches dont tu peux envoyer les photos et les documents (plan, brochure) : un code, un titre, ce que tu peux en dire.",
+          "- Quand le client demande à voir des photos, un plan, une brochure, des images d'un bien ou d'un produit : choisis la ou les fiches qui correspondent à ce qu'il cherche et mets leurs CODES dans media (3 fiches au plus). Ton reply les décrit en 1 à 3 phrases courtes avec UNIQUEMENT ce que dit la fiche (surface, chambres, prix…) : n'invente aucun détail qui n'y figure pas. Ton reply accompagne le premier fichier.",
+          "- Si plusieurs fiches pourraient convenir et que tu ne sais pas laquelle il veut, ne mets rien dans media : demande-lui de préciser, en une seule question.",
+          "- Ne dis « voici les photos » ou « je vous envoie » QUE si tu as mis au moins un code dans media. Si aucune fiche ne correspond, dis que tu vérifies avec l'équipe (ask_owner) au lieu de promettre.",
+          "- N'envoie des fichiers que si le client en demande (ou accepte ton offre de les lui envoyer), jamais à chaque message. Si les faits indiquent que tu les as déjà envoyés, ne les renvoie que s'il le demande.",
+        ]
+      : ["- Tu n'as ici aucune photo ni aucun document à envoyer. Si le client en demande, ne promets rien : dis que tu vérifies avec ton responsable et que tu reviens vers lui (ask_owner). Ne dis jamais « voici les photos » ni « ci-joint »."]),
     "",
     "=== TON ET FORME (client) ===",
     CHAT_CHANNELS.has(channel)

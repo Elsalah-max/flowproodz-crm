@@ -24,6 +24,8 @@ export type ContactFacts = {
   lostDeals: number
   /** Date de la dernière note « ne souhaite plus être relancé » (refus du client). */
   optOutAt: Date | null
+  /** Photos et documents de la bibliothèque déjà envoyés à ce contact (les plus récents d'abord). */
+  mediaSent?: { code: string; title: string; at: Date }[]
 }
 
 /** Marque écrite au début de la note laissée quand un client dit qu'il ne veut plus être contacté. */
@@ -91,6 +93,7 @@ export function formatFacts(f: ContactFacts, now: Date, mode: "inbox" | "overvie
   for (const q of f.quotes.slice(0, 3)) L.push(`Devis ${clip(q.number, 30)} du ${q.issueDate.slice(8, 10)}/${q.issueDate.slice(5, 7)}/${q.issueDate.slice(0, 4)} — ${clip(q.total, 20)} ${clip(q.currency, 5)} — ${STATUS_FR[q.status] ?? clip(q.status, 20)}.`)
   if (f.openDealStage) L.push(`Opportunité ouverte : étape ${clip(f.openDealStage, 30)}${f.openDealName ? ` (« ${clip(f.openDealName, 80)} »)` : ""}.`)
   if (f.wonDeals + f.lostDeals > 0) L.push(`Opportunités passées : ${f.wonDeals} ${plural(f.wonDeals, "gagnée", "gagnées")}, ${f.lostDeals} ${plural(f.lostDeals, "perdue", "perdues")}.`)
+  if (f.mediaSent?.length) L.push(`Photos ou documents déjà envoyés à ce contact : ${f.mediaSent.slice(0, 5).map((m) => `${clip(m.code, 12)} — ${clip(m.title, 80)} (le ${dd(m.at)})`).join(" ; ")}.`)
   if (f.optOutAt) L.push(`⛔ Le ${dd(f.optOutAt)}, ce contact a dit ne plus vouloir être contacté. Ne le relance pas et ne lui vends rien de lui-même ; s'il écrit de nouveau, réponds poliment à ce qu'il demande.`)
 
   return `<faits_dates>\n${L.join("\n")}\n</faits_dates>`

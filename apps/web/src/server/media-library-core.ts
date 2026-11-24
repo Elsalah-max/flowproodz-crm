@@ -115,3 +115,22 @@ const ANNOUNCE_HERE = new RegExp(`${NOT_LETTER_BEFORE}(?:voici|voila|voilà)${NO
 const ANNOUNCE_SEND = new RegExp(`${NOT_LETTER_BEFORE}(?:je vous (?:envoie|joins?|transmets)|en pi[eè]ce jointe|je t'envoie)${NOT_LETTER_AFTER}[^.?!]{0,40}${NOT_LETTER_BEFORE}(?:${FILE_WORDS})${NOT_LETTER_AFTER}`, "iu")
 const ANNOUNCE_ATTACHED = new RegExp(`${NOT_LETTER_BEFORE}ci-joint${NOT_LETTER_AFTER}`, "iu")
 export const announcesFiles = (reply: string) => ANNOUNCE_HERE.test(reply) || ANNOUNCE_SEND.test(reply) || ANNOUNCE_ATTACHED.test(reply)
+
+/**
+ * Type RÉEL d'un fichier, lu dans ses premiers octets (jamais l'extension ni le type annoncé par le navigateur) : un exécutable
+ * renommé en « photo.jpg » est refusé. Renvoie null si ce n'est ni une image JPEG/PNG/WebP ni un PDF.
+ */
+export function detectMime(bytes: Uint8Array): (typeof ACCEPTED_MIME)[number] | null {
+  const at = (i: number) => bytes[i] ?? -1
+  if (at(0) === 0xff && at(1) === 0xd8 && at(2) === 0xff) return "image/jpeg"
+  if (at(0) === 0x89 && at(1) === 0x50 && at(2) === 0x4e && at(3) === 0x47 && at(4) === 0x0d && at(5) === 0x0a && at(6) === 0x1a && at(7) === 0x0a) return "image/png"
+  if (at(0) === 0x52 && at(1) === 0x49 && at(2) === 0x46 && at(3) === 0x46 && at(8) === 0x57 && at(9) === 0x45 && at(10) === 0x42 && at(11) === 0x50) return "image/webp"
+  if (at(0) === 0x25 && at(1) === 0x50 && at(2) === 0x44 && at(3) === 0x46 && at(4) === 0x2d) return "application/pdf"
+  return null
+}
+
+/** Nom de fichier sûr pour WhatsApp et le téléchargement (pas de chemin, pas de caractères de contrôle). */
+export const safeFileName = (name: string) => {
+  const base = name.split(/[\\/]/).pop() ?? "fichier"
+  return base.replace(/[^\w.\- ()À-ÿ]/g, "_").replace(/\s+/g, " ").trim().slice(0, 120) || "fichier"
+}

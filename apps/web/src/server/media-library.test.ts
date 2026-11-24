@@ -2,7 +2,7 @@
 // Bibliothèque de l'Agent (module pur) : catalogue, validation des choix de l'Agent, ordre d'envoi, annonce de fichiers.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { MEDIA_LIMITS, announcesFiles, formatCatalog, mediaKind, mediaMessageText, pickMedia, planFiles } from "./media-library-core.ts"
+import { MEDIA_LIMITS, announcesFiles, detectMime, formatCatalog, mediaKind, mediaMessageText, pickMedia, planFiles, safeFileName } from "./media-library-core.ts"
 import type { MediaFileLite, MediaItemLite } from "./media-library-core.ts"
 
 const item = (code: string, over: Partial<MediaItemLite> = {}): MediaItemLite => ({ id: `id-${code}`, code, title: `Bien ${code}`, description: "", images: 3, documents: 0, ...over })
@@ -65,4 +65,26 @@ test("Type de fichier et texte enregistré dans la conversation", () => {
 test("Annonce de fichiers : « voici les photos », « ci-joint », « je vous envoie le plan » sont repérés ; une phrase ordinaire non", () => {
   for (const t of ["Voici les photos de l'intérieur et de l'extérieur.", "Voilà le plan de l'appartement", "Je vous envoie la brochure tout de suite", "Ci-joint le PDF", "Je vous joins les photos.", "Voici quelques images du salon"]) assert.equal(announcesFiles(t), true, t)
   for (const t of ["Le S+2 fait 120 m² avec 2 salles de bain.", "Souhaitez-vous voir des photos ?", "Je peux vous montrer l'appartement sur rendez-vous.", "Voici le prix : 1800 TND."]) assert.equal(announcesFiles(t), false, t)
+})
+
+test("Type réel du fichier : lu dans les premiers octets ; un exécutable ou une page web renommés sont refusés", () => {
+  const bytes = (...b: number[]) => new Uint8Array([...b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  assert.equal(detectMime(bytes(0xff, 0xd8, 0xff, 0xe0)), "image/jpeg")
+  assert.equal(detectMime(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)), "image/png")
+  assert.equal(detectMime(new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50, 0])), "image/webp")
+  assert.equal(detectMime(bytes(0x25, 0x50, 0x44, 0x46, 0x2d, 0x31)), "application/pdf")
+  assert.equal(detectMime(new TextEncoder().encode("<html><script>alert(1)</script></html>")), null)
+  assert.equal(detectMime(new Uint8Array([0x4d, 0x5a, 0x90, 0x00])), null, "exécutable Windows (MZ)")
+  assert.equal(detectMime(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'></svg>")), null)
+  assert.equal(detectMime(new Uint8Array([])), null)
+  assert.equal(detectMime(new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x41, 0x56, 0x49, 0x20])), null, "RIFF mais pas WebP (AVI)")
+})
+
+test("Nom de fichier sûr : pas de chemin, pas de caractères dangereux, jamais vide", () => {
+  assert.equal(safeFileName("../../etc/passwd"), "passwd")
+  assert.equal(safeFileName("C:\\Users\\Karim\\plan S+2.pdf"), "plan S_2.pdf")
+  assert.equal(safeFileName("salon<script>.jpg"), "salon_script_.jpg")
+  assert.equal(safeFileName("   "), "fichier")
+  assert.equal(safeFileName("é.jpg"), "é.jpg")
+  assert.ok(safeFileName("a".repeat(500)).length <= 120)
 })

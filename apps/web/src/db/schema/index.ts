@@ -247,7 +247,7 @@ export const message = pgTable("message", {
   /** Adresse e-mail ou numéro auquel la réponse a été envoyée. */
   sentTo: text("sent_to"),
   /** Photos et documents envoyés dans ce message (fiche de la bibliothèque et fichiers), null sinon. */
-  media: jsonb("media").$type<{ itemId: string; code: string; title: string; files: { id: string; kind: "image" | "document"; name: string }[] } | null>(),
+  media: jsonb("media").$type<{ itemId: string; code: string; title: string; files: { id: string; kind: "image" | "document"; name: string }[] }[] | null>(),
   createdAt: createdAt(),
 })
 

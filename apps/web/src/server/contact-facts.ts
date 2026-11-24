@@ -62,6 +62,13 @@ export async function collectContactFacts(orgId: string, contactId: string): Pro
     .orderBy(desc(contactNote.createdAt))
     .limit(1)
 
+  // Photos et documents de la bibliothèque déjà envoyés à ce contact (colonne message.media, migration 047).
+  const sentMedia = await db.execute(sql`
+    select e->>'code' as code, e->>'title' as title, extract(epoch from (m.created_at at time zone 'UTC'))::float8 as at
+    from message m join conversation v on v.id = m.conversation_id, jsonb_array_elements(m.media) e
+    where v.organization_id = ${orgId} and v.contact_id = ${contactId} and m.media is not null and jsonb_typeof(m.media) = 'array'
+    order by m.created_at desc limit 5`)
+
   const lastIn = toDate(m.last_in)
   const lastOut = toDate(m.last_out)
   const lastCall = toDate(k.last_at)
@@ -86,6 +93,7 @@ export async function collectContactFacts(orgId: string, contactId: string): Pro
     wonDeals: deals.filter((d) => d.stage === "Gagnée").length,
     lostDeals: deals.filter((d) => d.stage === "Perdue").length,
     optOutAt: optOut?.at ?? null,
+    mediaSent: (sentMedia.rows as { code: string; title: string; at: number }[]).map((r) => ({ code: r.code, title: r.title, at: new Date(Number(r.at) * 1000) })),
   }
 }
 
