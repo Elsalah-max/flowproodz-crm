@@ -528,6 +528,8 @@ export const extraFr = {
   "agent.tab.chat": "Discuter",
   "agent.tab.train": "Former",
   "agent.tab.settings": "Réglages",
+  "agent.playbook.insert": "Insérer le modèle de mon secteur",
+  "agent.playbook.confirm": "Remplacer votre texte actuel par le modèle de votre secteur ? Vous pourrez le modifier ensuite.",
   "brief.title": "Mémoire de l'Agent",
   "brief.hint": "Ce que l'Agent sait de cette personne et utilise à chaque réponse. Vous pouvez le corriger : votre version prime.",
   "brief.edited": "Corrigée par vous",
