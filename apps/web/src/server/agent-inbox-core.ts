@@ -257,7 +257,7 @@ async function alertPausedMessage(orgId: string, convId: string) {
     if (!conv) return
     const [c] = conv.contactId ? await db.select({ firstName: contact.firstName, lastName: contact.lastName }).from(contact).where(eq(contact.id, conv.contactId)).limit(1) : []
     await note(convId, PAUSED_ALERT_NOTE)
-    await notifyOwner(orgId, st.ownerWhatsapp, `💬 ${c ? `${c.firstName} ${c.lastName}`.trim() : "Un client"} (${conv.channel}) a écrit de nouveau : l'Agent est en pause sur cette conversation. À toi de répondre dans l'Inbox.`)
+    await notifyOwner(orgId, st.ownerWhatsapp, `💬 ${c ? `${c.firstName} ${c.lastName}`.trim() : "Un client"} (${conv.channel}) a écrit de nouveau, mais l'Agent est en pause sur cette conversation (il s'est arrêté plus tôt : demande de ta part, limite de réponses ou question à trancher), donc il n'a pas répondu au client. Réponds-lui dans l'Inbox, ou ouvre la conversation et clique « Relancer l'Agent ici » pour qu'il reprenne.`)
   } catch (e) {
     console.error("[agent] alerte message pendant la pause", e)
   }

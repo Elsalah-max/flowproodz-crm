@@ -25,7 +25,12 @@ const numbersOf = (s: string) => (joinThousands(s).match(/\d+/g) ?? []).map(Numb
 /** Faux positifs évités : années, numéros de téléphone (7 chiffres ou plus), petits nombres (durées, étapes). */
 const significant = (n: number, raw: string) => n >= 50 && !(n >= 1900 && n <= 2100) && raw.length < 7
 
-const claimsHuman = (s: string) => /\b(je suis|moi c'est|c'est bien)\b[^.?!]{0,25}\b(humain|une personne|vrai(e)? (personne|humain)|un homme|une femme)\b/i.test(s)
+/** Un montant dans une réponse : nombre accompagné d'une devise. */
+const CURRENCY = /(dinars?|\bdt\b|\btnd\b|€|\beur\b|euros?|\busd\b|\$|dollars?|دينار|د\.ت)/i
+/** Le client a parlé de prix, de tarif, de budget ou de devis (français, anglais, darija en lettres latines ou arabes). */
+const PRICE_TALK = /(\b(prix|tarifs?|combien|co[uû]ts?|ch[eè]re?s?|budget|devis|montant|price|cost|how much|quote|b9adech|9adech|9deh|9adeh|chhal|chal|bch7al|ch7al)\b|قداش|بكم|سعر|ثمن|كم)/i
+
+const claimsHuman =(s: string) => /\b(je suis|moi c'est|c'est bien)\b[^.?!]{0,25}\b(humain|une personne|vrai(e)? (personne|humain)|un homme|une femme)\b/i.test(s)
 const claimsAI = (s: string) => /\b(je suis|c'est)\b[^.?!]{0,20}\b(une? )?(ia|intelligence artificielle|robot|bot|chatbot)\b/i.test(s)
 
 /**
@@ -80,6 +85,9 @@ export function checkReply(i: GuardInput): string[] {
 
   // 5. Photos et documents : la réponse ne doit pas en annoncer (« voici les photos », « ci-joint ») si aucun fichier ne part avec elle.
   if (announcesFiles(reply) && !(i.mediaCount && i.mediaCount > 0)) problems.push("annonce des photos ou des documents qui ne sont pas envoyés")
+
+  // 5 bis. Un montant n'est annoncé que si le client a parlé de prix : jamais de chiffre « volontaire » (cas d'une agence qui annonce 300 à 900 dinars à un client qui dit seulement chercher des pubs).
+  if (CURRENCY.test(reply) && numbersOf(reply).some((n) => significant(n, String(n))) && !PRICE_TALK.test(i.clientText)) problems.push("annonce un prix que le client n'a pas demandé")
 
   // 6. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.
   const clientArabic = (i.clientText.match(ARABIC) ?? []).length
