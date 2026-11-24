@@ -35,7 +35,7 @@ const DAY = 86_400_000
 // Dates à l'heure de Tunis (UTC+1 toute l'année) : un message écrit à 23 h 30 UTC est déjà « demain » pour le commercial.
 const TUNIS = 3_600_000
 const tunis = (d: Date) => new Date(d.getTime() + TUNIS)
-const dd = (d: Date) => {
+export const dd = (d: Date) => {
   const t = tunis(d)
   return `${String(t.getUTCDate()).padStart(2, "0")}/${String(t.getUTCMonth() + 1).padStart(2, "0")}/${t.getUTCFullYear()}`
 }

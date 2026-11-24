@@ -935,3 +935,25 @@ export const mediaFile = pgTable("media_file", {
   position: integer("position").notNull().default(0),
   createdAt: createdAt(),
 })
+
+/** Dossier commercial vivant d'un contact (migration 048) : besoin, faits, promesses, validations en attente, prochaine action. */
+export const contactBrief = pgTable(
+  "contact_brief",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    contactId: text("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    wants: text("wants").notNull().default(""),
+    known: jsonb("known").$type<string[]>().notNull().default([]),
+    promises: jsonb("promises").$type<{ text: string; since: string; done: boolean }[]>().notNull().default([]),
+    pending: jsonb("pending").$type<string[]>().notNull().default([]),
+    nextAction: text("next_action").notNull().default(""),
+    editedByOwner: boolean("edited_by_owner").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.contactId] })],
+)
