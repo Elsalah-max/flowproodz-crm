@@ -103,7 +103,7 @@ export function checkReply(i: GuardInput): string[] {
   if (announcesFiles(reply) && !(i.mediaCount && i.mediaCount > 0)) problems.push("annonce des photos ou des documents qui ne sont pas envoyés")
 
   // 5 bis. Un montant n'est annoncé que si le client a parlé de prix : jamais de chiffre « volontaire » (cas d'une agence qui annonce 300 à 900 dinars à un client qui dit seulement chercher des pubs).
-  if (CURRENCY.test(reply) && numbersOf(reply).some((n) => significant(n, String(n))) && !PRICE_TALK.test(i.clientText)) problems.push("annonce un prix que le client n'a pas demandé")
+  if (CURRENCY.test(reply) && numbersOf(reply).some((n) => significant(n, String(n))) && !PRICE_TALK.test(i.clientText) && !DISCOUNT_ASK.test(i.clientText)) problems.push("annonce un prix que le client n'a pas demandé")
 
   // 5 ter. Offre sur devis uniquement : aucun de ses montants ne doit être annoncé (la règle du propriétaire prime).
   if (i.quoteNumbers?.length) {

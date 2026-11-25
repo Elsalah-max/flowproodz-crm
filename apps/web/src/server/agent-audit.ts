@@ -25,30 +25,33 @@ async function simulate(orgId: string, orgName: string, agentName: string | null
   const system = `${biz.text}\n\n${instructions(orgName, "WhatsApp", agentName, true, false)}`
   const transcript = `[${new Date().toISOString().slice(0, 16).replace("T", " ")}] CLIENT : ${sc.client}`
   const content = inboxUserMessage({ contactName: "Client test", status: "prospect", subject: "Audit", dossier: "<dossier_crm>\nContact de test : aucun historique.\n</dossier_crm>", transcript, facts: "" })
-  const res = await callModel({
-    orgId,
-    kind: "audit",
-    model: sc.dialect ? MODEL_SMART : MODEL_FAST,
-    effort: "low",
-    maxTokens: 2048,
-    system,
-    format: REPLY_SCHEMA,
-    messages: [{ role: "user", content }],
-  })
-  let reply = ""
-  let askOwner = ""
-  let handoff = false
-  try {
-    const p = JSON.parse(res.text) as { reply?: unknown; ask_owner?: unknown; handoff?: unknown }
-    reply = String(p.reply ?? "").trim()
-    askOwner = String(p.ask_owner ?? "").trim()
-    handoff = p.handoff === true
-  } catch {
-    reply = res.text.trim()
+  const parse = (text: string) => {
+    try {
+      const p = JSON.parse(text) as { reply?: unknown; ask_owner?: unknown; handoff?: unknown }
+      return { reply: String(p.reply ?? "").trim(), askOwner: String(p.ask_owner ?? "").trim(), handoff: p.handoff === true }
+    } catch {
+      return { reply: text.trim(), askOwner: "", handoff: false }
+    }
   }
+  const ask = (messages: { role: "user" | "assistant"; content: string }[]) =>
+    callModel({ orgId, kind: "audit", model: sc.dialect ? MODEL_SMART : MODEL_FAST, effort: "low", maxTokens: 2048, system, format: REPLY_SCHEMA, messages })
   // Même contrôle que pour un vrai client : les messages d'attente (question au propriétaire) et les passages de main ne sont pas contrôlés.
-  const problems = askOwner || handoff ? [] : checkReply({ reply, knowledge: biz.text, clientText: sc.client, quoteNumbers: biz.quoteNumbers, discountCapPct: biz.discountCap, forbiddenWords: biz.forbidden })
-  return { reply, askOwner, handoff, problems }
+  const check = (o: { reply: string; askOwner: string; handoff: boolean }) =>
+    o.askOwner || o.handoff ? [] : checkReply({ reply: o.reply, knowledge: biz.text, clientText: sc.client, quoteNumbers: biz.quoteNumbers, discountCapPct: biz.discountCap, forbiddenWords: biz.forbidden })
+  const first = await ask([{ role: "user", content }])
+  let o = parse(first.text)
+  let problems = check(o)
+  // Comme en vrai : une réponse retenue par le contrôle est réécrite UNE fois ; seul le résultat final compte (c'est lui qui partirait).
+  if (problems.length) {
+    const retry = await ask([
+      { role: "user", content },
+      { role: "assistant", content: first.text },
+      { role: "user", content: `Ta réponse a été retenue par le contrôle avant envoi : ${problems.join(" ; ")}. Réécris-la en corrigeant ce point, sans rien promettre ni inventer, avec le même format.` },
+    ])
+    o = parse(retry.text)
+    problems = check(o)
+  }
+  return { ...o, problems }
 }
 
 async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
