@@ -5,6 +5,7 @@ import { db } from "@/db"
 import { agentAction, agentChat, agentChatMessage, agentSettings } from "@/db/schema"
 import { MODEL_FAST, MODEL_SMART, REPLY_MODES } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
+import { detectOutOfRole, ownerRefusal } from "@/lib/role-scope"
 import { auditAllowsAutoFor } from "./agent-audit"
 import type { ChatMessage } from "./agent-llm"
 import { settingsOf } from "./agent-inbox-core"
@@ -110,9 +111,11 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     const system = `${biz.text}\n\n${chatInstructions({ ...s, agentName })}`
     const model = pickModel(data.text)
     const ctx = { orgId: s.organizationId, userId: s.userId, userName: s.name, currency: s.currency, chatId }
-    let answer = ""
+    // Demande hors du rôle d'un commercial : réponse FIXE, sans modèle.
+    const outOfRole = detectOutOfRole(data.text)
+    let answer = outOfRole ? ownerRefusal(outOfRole) : ""
     try {
-      for (let step = 0; step < MAX_STEPS; step++) {
+      for (let step = 0; step < MAX_STEPS && !answer; step++) {
         const res = await callModel({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 4096, effort: "low" })
         if (res.stopReason !== "tool_calls" || res.toolCalls.length === 0) {
           answer = res.text

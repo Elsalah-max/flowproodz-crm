@@ -154,3 +154,12 @@ test("REMISE NON DEMANDÉE : même dans la marge, proposer un pourcentage avant 
   assert.deepEqual(run("Le canapé est à 1500 TND, livraison offerte.", "C'est combien ?").filter((x) => /remise/.test(x)), [])
   assert.deepEqual(checkReply({ reply: "Une remise de 2 % est possible.", knowledge, clientText: "Bonjour", discountCapPct: null }).filter((x) => /demandée/.test(x)), [], "sans marge : comportement d'avant")
 })
+
+test("RÔLE DE COMMERCIAL : « oui, je peux générer des images / des vidéos » est retenu ; parler de l'offre de l'entreprise reste permis", () => {
+  const run = (reply: string) => checkReply({ reply, knowledge: "Proodz crée des visuels pour ses clients.", clientText: "Bonjour" })
+  for (const bad of ["Oui, je peux générer des images pour vous !", "Bien sûr, je peux créer une vidéo", "Je génère des visuels en quelques minutes", "Je vais produire un logo pour vous"])
+    assert.ok(run(bad).some((x) => /prétend générer des images/.test(x)), bad)
+  assert.deepEqual(run("Notre équipe crée des visuels pour vos réseaux sociaux."), [])
+  assert.deepEqual(run("Nous pouvons créer une vidéo pour votre agence : je vous mets en relation avec l'équipe."), [])
+  assert.deepEqual(run("Je peux vous envoyer les photos du bien."), [])
+})

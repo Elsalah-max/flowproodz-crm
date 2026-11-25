@@ -15,6 +15,7 @@ import { OPT_OUT_PREFIX } from "./contact-facts-core"
 import { catalogOf } from "./media-library"
 import { formatCatalog, pickMedia } from "./media-library-core"
 import { sendMediaReply } from "./media-send"
+import { clientRefusal, detectOutOfRole } from "@/lib/role-scope"
 import { BRIEF_SCHEMA, applyBriefUpdate, emptyBrief as emptyBriefValue, formatBrief } from "./contact-brief-core"
 import type { Brief } from "./contact-brief-core"
 import { loadBrief, saveBrief } from "./contact-brief"
@@ -138,6 +139,28 @@ export async function draftReply(
   // et le comprend bien mieux. AGENT_INBOX_MODEL impose un modèle (comparaisons, changement sans toucher au code) ;
   // AGENT_DIALECT_MODEL=off désactive le choix automatique.
   const lastCustomer = [...msgs].reverse().find((m) => m.fromCustomer)?.content ?? ""
+  // Un client demande à l'Agent de générer des images ou des vidéos : réponse FIXE (un commercial n'en génère pas), sans modèle.
+  const outOfRole = detectOutOfRole(lastCustomer)
+  if (outOfRole === "image" || outOfRole === "video")
+    return {
+      analysis: "",
+      reply: clientRefusal(org?.name ?? ""),
+      handoff: false,
+      reason: "",
+      askOwner: "",
+      note: "",
+      important: false,
+      media: [],
+      optOut: false,
+      briefNext: null,
+      problems: [],
+      channel: conv.channel,
+      contactId: conv.contactId,
+      contactEmail: c?.email ?? null,
+      contactPhone: c?.phone ?? null,
+      contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null },
+      contactName,
+    }
   const model = process.env.AGENT_INBOX_MODEL || (process.env.AGENT_DIALECT_MODEL !== "off" && isDialectMessage(lastCustomer) ? MODEL_SMART : MODEL_FAST)
   // Faits datés (appels passés, derniers échanges, devis, refus…) : mêmes garde-fous que le dossier — jamais si l'identité du contact n'est pas certaine.
   const facts = conv.contactId && !dossier.uncertain ? await factsBlock(orgId, conv.contactId, "inbox") : ""

@@ -139,6 +139,10 @@ export function checkReply(i: GuardInput): string[] {
     if (hit.length) problems.push(`mot interdit par la charte de la marque : ${hit.slice(0, 3).join(", ")}`)
   }
 
+  // 5 sexies. Un commercial ne génère ni images ni vidéos : jamais « oui, je peux en générer ».
+  if (/\bje (?:peux|sais|vais) (?:te |vous |lui )?(?:g[ée]n[ée]rer|cr[ée]er|produire|concevoir|dessiner)\b[^.?!]{0,40}\b(?:images?|vid[ée]os?|visuels?|logos?|affiches?|banni[èe]res?)\b/i.test(reply) || /\bje (?:g[ée]n[èe]re|cr[ée]e|produis|dessine)\b[^.?!]{0,30}\b(?:images?|vid[ée]os?|visuels?|logos?)\b/i.test(reply))
+    problems.push("prétend générer des images ou des vidéos (hors de son rôle de commercial)")
+
   // 6. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.
   const clientArabic = (i.clientText.match(ARABIC) ?? []).length
   const clientLatin = (i.clientText.match(/[A-Za-z]/g) ?? []).length
