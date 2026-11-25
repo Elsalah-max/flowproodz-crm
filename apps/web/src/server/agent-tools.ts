@@ -24,6 +24,7 @@ import { ensureSettings } from "./billing-core"
 import { contactFile } from "./contact-file"
 import { reviewProspects } from "./prospect-review"
 import { factsBlock } from "./contact-facts"
+import { executeQuoteSend } from "./grid-quote"
 import { sendOrgMail } from "./mailer"
 import { sendWhatsAppText } from "./meta-messaging"
 import { DEAL_STAGES, STAGE_PROBABILITY, newId } from "./util"
@@ -280,6 +281,8 @@ async function proposeAction(ctx: ToolCtx, kind: string, input: In): Promise<{ t
 /** Exécute une action confirmée par l'utilisateur. Renvoie une phrase de résultat (et un lien éventuel). */
 export async function executeAction(orgId: string, actor: { id: string; name: string; currency: string }, a: typeof agentAction.$inferSelect): Promise<{ result: string; link?: string }> {
   const p = a.payload as In
+  // Devis calculé depuis la grille de prix, confirmé par le propriétaire : création, envoi au client, opportunité « Proposition ».
+  if (a.kind === "quote_send") return executeQuoteSend(orgId, actor, p)
   if (a.kind === "create_task") {
     const due = /^\d{4}-\d{2}-\d{2}$/.test(txt(p.due_date, 10)) ? new Date(`${txt(p.due_date, 10)}T09:00:00+01:00`) : null
     const contactId = txt(p.contact_id, 64)

@@ -18,6 +18,8 @@ import { sendMediaReply } from "./media-send"
 import { BRIEF_SCHEMA, applyBriefUpdate, emptyBrief as emptyBriefValue, formatBrief } from "./contact-brief-core"
 import type { Brief } from "./contact-brief-core"
 import { loadBrief, saveBrief } from "./contact-brief"
+import { prepareGridQuote } from "./grid-quote"
+import type { QuoteRequest } from "./grid-quote"
 import { dossierForInbox } from "./contact-file"
 import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from "./contact-file-format"
 
@@ -63,13 +65,25 @@ export const REPLY_SCHEMA = {
       description:
         "true UNIQUEMENT si le client dit clairement qu'il ne veut plus être contacté ou qu'il n'est plus intéressé (« j'ai plus besoin », « pas intéressé », « arrêtez de m'écrire », « j'ai déjà acheté ailleurs »). Dans ce cas : remercie poliment, ne vends rien, ne pose aucune question de vente, n'insiste pas. false pour une simple hésitation (« je dois réfléchir », « c'est cher »).",
     },
+    quote_request: {
+      type: "object",
+      description:
+        "Uniquement si une offre de la fiche a une GRILLE DE PRIX et que le client veut un devis : le nom exact de l'offre, ses réponses aux questions de la grille (par clé) et ready = true SEULEMENT quand tu as TOUTES les réponses. Sinon offer = \"\", answers = [] et ready = false. Tu n'écris JAMAIS un prix ni un total : le logiciel calcule.",
+      properties: {
+        offer: { type: "string" },
+        ready: { type: "boolean" },
+        answers: { type: "array", items: { type: "object", properties: { key: { type: "string" }, value: { type: "string" } }, required: ["key", "value"], additionalProperties: false } },
+      },
+      required: ["offer", "ready", "answers"],
+      additionalProperties: false,
+    },
     brief: { ...BRIEF_SCHEMA, description: "Le dossier commercial de cette personne, MIS À JOUR après son dernier message et ta réponse (jamais montré au client). Repars du <dossier_commercial> fourni s'il existe : garde ce qui reste vrai, corrige ce qui a changé, ajoute ce qui est nouveau." },
   },
-  required: ["analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "media", "opt_out", "brief"],
+  required: ["analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "media", "opt_out", "brief", "quote_request"],
   additionalProperties: false,
 }
 
-type Draft = { analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; media: string[]; optOut: boolean; briefRaw?: unknown }
+type Draft = { analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; media: string[]; optOut: boolean; briefRaw?: unknown; quoteRequest?: unknown }
 
 /** Rédige la prochaine réponse de la conversation (sans rien envoyer). */
 /** Question déjà posée au propriétaire, sans réponse : l'Agent continue la conversation sans jamais répondre à sa place. */
@@ -142,7 +156,7 @@ export async function draftReply(
     let d: Draft
     try {
       const parsed = JSON.parse(text) as Partial<Draft> & { ask_owner?: string }
-      d = { analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true, briefRaw: (parsed as { brief?: unknown }).brief }
+      d = { analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true, briefRaw: (parsed as { brief?: unknown }).brief, quoteRequest: (parsed as { quote_request?: unknown }).quote_request }
     } catch {
       d = { analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, media: [], optOut: false }
     }
@@ -353,7 +367,15 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     await noteContact(orgId, d.contactId, d.note)
     // Dossier commercial vivant : enregistré même si la réponse est retenue (ce que le client a dit reste vrai).
     if (d.contactId && d.briefNext) await saveBrief(orgId, d.contactId, d.briefNext).catch((e) => console.error("[agent] dossier commercial", e))
-    // Mode d'inspection (AGENT_DEBUG_ANALYSIS=1) : la réflexion interne de l'Agent est laissée en note, pour comprendre ses choix. Jamais envoyée au client.
+    // Devis calculé par le LOGICIEL à partir de la grille de prix de l'offre : le propriétaire valide (OUI sur WhatsApp) avant tout envoi au client.
+    if (d.contactId && d.quoteRequest) {
+      const r = await prepareGridQuote(orgId, convId, d.contactId, d.quoteRequest as QuoteRequest, (t) => notifyOwner(orgId, st.ownerWhatsapp, t)).catch((e) => {
+        console.error("[agent] devis depuis la grille", e)
+        return { status: "error" as const, reason: "erreur technique" }
+      })
+      if (r.status === "proposed") await note(convId, `📄 Devis préparé par le logiciel (${r.total} HT) : en attente de la validation du propriétaire.`)
+      else if (r.status === "incomplete" || r.status === "error") await note(convId, `Devis non préparé : ${r.reason ?? "informations incomplètes"}.`)
+    }    // Mode d'inspection (AGENT_DEBUG_ANALYSIS=1) : la réflexion interne de l'Agent est laissée en note, pour comprendre ses choix. Jamais envoyée au client.
     if (process.env.AGENT_DEBUG_ANALYSIS === "1" && d.analysis) await note(convId, `🧠 Analyse de l'Agent : ${d.analysis}`)
     // Le client dit qu'il ne veut plus être contacté : trace écrite dans sa fiche (les relances automatiques s'arrêtent) et propriétaire prévenu.
     if (d.optOut && d.contactId) {
@@ -386,7 +408,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     // jamais à chaque message. La note, elle, reste dans le dossier du contact.
     if (d.note && d.important) await notifyOwner(orgId, st.ownerWhatsapp, `💬 ${d.contactName} (${d.channel}) : ${d.note}`)
     // Une seule réponse en attente par conversation : la nouvelle remplace l'ancienne.
-    await db.update(agentAction).set({ status: "cancelled", decidedAt: new Date() }).where(and(eq(agentAction.conversationId, convId), eq(agentAction.status, "pending")))
+    await db.update(agentAction).set({ status: "cancelled", decidedAt: new Date() }).where(and(eq(agentAction.conversationId, convId), eq(agentAction.status, "pending"), eq(agentAction.kind, "reply")))
     const autoNow = st.replyMode === "auto"
     // Contrôle avant envoi : si la réponse contient un prix, une promesse ou un délai absents de la fiche, elle n'est PAS envoyée.
     // Elle devient un brouillon, avec un avertissement dans la conversation ; en mode automatique, le propriétaire est prévenu.

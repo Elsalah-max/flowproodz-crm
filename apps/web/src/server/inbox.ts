@@ -271,7 +271,7 @@ export const postMessage = createServerFn({ method: "POST" })
         await tx
           .update(agentAction)
           .set({ status: "cancelled", decidedAt: new Date() })
-          .where(and(eq(agentAction.conversationId, conv.id), eq(agentAction.status, "pending")))
+          .where(and(eq(agentAction.conversationId, conv.id), eq(agentAction.status, "pending"), eq(agentAction.kind, "reply")))
     })
     return { ok: true, delivery, viaApi: !!externalId }
   })

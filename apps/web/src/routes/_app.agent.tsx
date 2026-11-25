@@ -29,6 +29,8 @@ import { deleteAgentDocument, draftAgentSummary, getAgentProfile, saveAgentProfi
 import { getAgentSettings, listAgentChats } from "@/server/agent-chat"
 import { AgentChat } from "@/components/agent/agent-chat"
 import { MediaLibrary } from "@/components/agent/media-library"
+import { PriceGridEditor } from "@/components/agent/price-grid-editor"
+import { sanitizeGrid } from "@/lib/price-grid"
 import { playbookFor } from "@/lib/sales-playbooks"
 import { listMedia } from "@/server/media-fns"
 import { AgentSettingsPanel } from "@/components/agent/agent-settings"
@@ -522,6 +524,7 @@ function OffersStep({ onDone }: { onDone: () => void }) {
       hint={t("agent.offers.hint")}
       onSave={async () => {
         if (!rows.some((r) => r.name.trim())) throw new Error(t("agent.offers.required"))
+        if (rows.some((r) => r.name.trim() && r.grid && (!sanitizeGrid(r.grid) || sanitizeGrid(r.grid)!.options.length !== r.grid.options.length))) throw new Error(t("agrid.invalid"))
         if (rows.some((r) => r.name.trim() && r.discountRule === "margin" && !(r.marginPct && r.marginPct >= 1 && r.marginPct <= 50))) throw new Error(t("agent.rules.marginMissing"))
         await save({ offers: rows }, onDone)
       }}
@@ -582,6 +585,7 @@ function OffersStep({ onDone }: { onDone: () => void }) {
               />
             </label>
           </div>
+          <PriceGridEditor grid={r.grid} onChange={(g) => set(i, { grid: g })} />
           {r.discountRule === "margin" && (
             <div className="grid gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 sm:col-span-3 sm:grid-cols-[160px_1fr]" data-testid="agent-offer-margin">
               <label className="grid gap-1 text-xs text-muted-foreground">
