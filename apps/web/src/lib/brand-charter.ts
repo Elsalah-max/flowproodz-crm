@@ -38,7 +38,8 @@ export function findForbidden(text: string, words: string[]): string[] {
   for (const w of words) {
     const f = fold(w)
     if (!f) continue
-    const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(f)}(?![\\p{L}\\p{N}])`, "u")
+    // Le pluriel et le féminin comptent (« pas cher » interdit aussi « pas chers », « bradé » aussi « bradée »), mais pas un autre mot (« chercher », « promotionnel »).
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(f)}(?:s|x|e|es)?(?![\\p{L}\\p{N}])`, "u")
     if (re.test(t)) found.push(w)
   }
   return found

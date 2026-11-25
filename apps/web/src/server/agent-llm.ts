@@ -1,5 +1,5 @@
 import OpenAI, { toFile } from "openai"
-import { and, asc, count, eq, gte } from "drizzle-orm"
+import { and, asc, count, eq, gte, ne } from "drizzle-orm"
 import { db } from "@/db"
 import { agentDocument, agentProfile, agentUsage, member, organization, user } from "@/db/schema"
 import { LANGUAGE_LABELS, SECTOR_LABELS, TONE_LABELS } from "@/lib/agent-profile"
@@ -35,7 +35,7 @@ export async function agentQuota(orgId: string) {
   const [{ n } = { n: 0 }] = await db
     .select({ n: count() })
     .from(agentUsage)
-    .where(and(eq(agentUsage.organizationId, orgId), gte(agentUsage.createdAt, monthStart())))
+    .where(and(eq(agentUsage.organizationId, orgId), gte(agentUsage.createdAt, monthStart()), ne(agentUsage.kind, "audit")))
   return { used: n, quota: org?.quota ?? 0 }
 }
 
@@ -92,8 +92,9 @@ const safeParse = (s: string): Record<string, unknown> => {
 
 /** Un appel au modèle : vérifie la limite du mois, enregistre la consommation. */
 export async function callModel(input: CallInput): Promise<CallResult> {
+  // L'audit de fiabilité est un service de la plateforme : il ne consomme pas le quota mensuel du client (limité à 3 audits par jour).
   const { used, quota } = await agentQuota(input.orgId)
-  if (used >= quota) throw new AgentUnavailable("Limite mensuelle de l'Agent atteinte pour cet espace. Elle se renouvelle le 1er du mois.")
+  if (input.kind !== "audit" && used >= quota) throw new AgentUnavailable("Limite mensuelle de l'Agent atteinte pour cet espace. Elle se renouvelle le 1er du mois.")
   let res: OpenAI.Chat.Completions.ChatCompletion
   try {
     res = await openai().chat.completions.create({

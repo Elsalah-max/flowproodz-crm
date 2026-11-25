@@ -25,7 +25,7 @@ import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from 
 // L'Agent lit le message du client et, selon le réglage choisi,
 // prépare une réponse à valider, l'envoie seul (mode automatique, e-mail), ou passe la main à un humain.
 
-const REPLY_SCHEMA = {
+export const REPLY_SCHEMA = {
   type: "object",
   properties: {
     // Écrite EN PREMIER : l'Agent réfléchit avant de répondre. Jamais envoyée au client.

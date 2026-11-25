@@ -5,6 +5,7 @@ import { db } from "@/db"
 import { agentAction, agentChat, agentChatMessage, agentSettings } from "@/db/schema"
 import { MODEL_FAST, MODEL_SMART, REPLY_MODES } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
+import { auditAllowsAutoFor } from "./agent-audit"
 import type { ChatMessage } from "./agent-llm"
 import { settingsOf } from "./agent-inbox-core"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
@@ -218,6 +219,8 @@ export const saveAgentSettings = createServerFn({ method: "POST" })
       maxAutoReplies: z.number().int().min(1, "Au moins 1").max(50, "50 au plus"),
       agentName: z.string().trim().max(40, "40 caractères au plus").optional(),
       ownerWhatsapp: z.string().trim().max(30, "Numéro trop long").optional(),
+      /** Activer les réponses automatiques sans audit « prêt » : à ses risques. */
+      acknowledgeRisk: z.boolean().optional(),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -225,7 +228,14 @@ export const saveAgentSettings = createServerFn({ method: "POST" })
     assertAccess(s)
     if (s.role !== "owner" && !s.demo) throw new Error("Seul le propriétaire de l'espace peut régler l'Agent.")
     if (data.officeEnd <= data.officeStart) throw new Error("La fin des heures de bureau doit être après le début.")
-    const set = { ...data, agentName: data.agentName || null, ownerWhatsapp: data.ownerWhatsapp || null, updatedAt: new Date() }
+    const { acknowledgeRisk, ...settings } = data
+    // Passage au mode automatique : seulement après un audit de fiabilité « prêt » (récent, fiche inchangée depuis), sauf risque accepté.
+    if (settings.inboxEnabled && settings.replyMode === "auto") {
+      const [cur] = await db.select({ mode: agentSettings.replyMode }).from(agentSettings).where(eq(agentSettings.organizationId, s.organizationId)).limit(1)
+      if (cur?.mode !== "auto" && !(await auditAllowsAutoFor(s.organizationId)) && !acknowledgeRisk)
+        throw new Error("Avant d'activer les réponses automatiques, lancez l'audit de fiabilité de l'Agent (sur cette page, « Audit de fiabilité ») : il faut un résultat « Prêt », récent, sur une fiche inchangée. Vous pouvez aussi cocher « J'ai compris » pour l'activer à vos risques.")
+    }
+    const set = { ...settings, agentName: settings.agentName || null, ownerWhatsapp: settings.ownerWhatsapp || null, updatedAt: new Date() }
     await db.insert(agentSettings).values({ organizationId: s.organizationId, ...set }).onConflictDoUpdate({ target: agentSettings.organizationId, set })
     await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "settings.agent", `Réglages de l'Agent : ${data.inboxEnabled ? `réponses ${data.replyMode}` : "désactivé dans l'Inbox"}`)
     return { ok: true }

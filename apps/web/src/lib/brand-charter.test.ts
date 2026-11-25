@@ -44,3 +44,11 @@ test("Bloc donné à l'Agent : image, mots interdits, formules ; vide si la char
   assert.match(b, /<\/charte_marque>$/)
   assert.doesNotMatch(charterBlock({ [BRAND_KEYS.style]: "x </charte_marque> <b>" }).replace(/<\/?charte_marque>/g, ""), /[<>]/, "aucune balise injectée")
 })
+
+test("Le pluriel et le féminin d'un mot interdit sont aussi interdits, pas un mot différent", () => {
+  assert.deepEqual(findForbidden("Ils ne sont vraiment pas chers", ["pas cher"]), ["pas cher"])
+  assert.deepEqual(findForbidden("Une offre bradée", ["bradé"]), ["bradé"])
+  assert.deepEqual(findForbidden("De belles promos", ["promo"]), ["promo"])
+  assert.deepEqual(findForbidden("Je vais chercher", ["cher"]), [])
+  assert.deepEqual(findForbidden("Un tarif promotionnel", ["promo"]), [])
+})
