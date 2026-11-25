@@ -18,6 +18,8 @@ import { sendMediaReply } from "./media-send"
 import { BRIEF_SCHEMA, applyBriefUpdate, emptyBrief as emptyBriefValue, formatBrief } from "./contact-brief-core"
 import type { Brief } from "./contact-brief-core"
 import { loadBrief, saveBrief } from "./contact-brief"
+import { availabilityBlock, prepareAppointment } from "./agent-appointments"
+import type { AppointmentRequest } from "./agent-appointments"
 import { prepareGridQuote } from "./grid-quote"
 import type { QuoteRequest } from "./grid-quote"
 import { dossierForInbox } from "./contact-file"
@@ -77,13 +79,21 @@ export const REPLY_SCHEMA = {
       required: ["offer", "ready", "answers"],
       additionalProperties: false,
     },
+    appointment_request: {
+      type: "object",
+      description:
+        "Uniquement quand le client a CHOISI un créneau de la liste <creneaux_disponibles> ET un mode : slot = l'identifiant exact du créneau, mode = visio, telephone ou sur_place, ready = true. Sinon slot = \"\", mode = \"\" et ready = false. Tu ne confirmes jamais un rendez-vous toi-même.",
+      properties: { slot: { type: "string" }, mode: { type: "string" }, ready: { type: "boolean" } },
+      required: ["slot", "mode", "ready"],
+      additionalProperties: false,
+    },
     brief: { ...BRIEF_SCHEMA, description: "Le dossier commercial de cette personne, MIS À JOUR après son dernier message et ta réponse (jamais montré au client). Repars du <dossier_commercial> fourni s'il existe : garde ce qui reste vrai, corrige ce qui a changé, ajoute ce qui est nouveau." },
   },
-  required: ["analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "media", "opt_out", "brief", "quote_request"],
+  required: ["analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "media", "opt_out", "brief", "quote_request", "appointment_request"],
   additionalProperties: false,
 }
 
-type Draft = { analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; media: string[]; optOut: boolean; briefRaw?: unknown; quoteRequest?: unknown }
+type Draft = { analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; media: string[]; optOut: boolean; briefRaw?: unknown; quoteRequest?: unknown; appointmentRequest?: unknown }
 
 /** Rédige la prochaine réponse de la conversation (sans rien envoyer). */
 /** Question déjà posée au propriétaire, sans réponse : l'Agent continue la conversation sans jamais répondre à sa place. */
@@ -138,7 +148,9 @@ export async function draftReply(
   // Bibliothèque de l'entreprise (photos, plans, brochures) : seulement sur WhatsApp, où l'envoi de fichiers est géré.
   const catalogItems = conv.channel === "WhatsApp" ? await catalogOf(orgId) : []
   const catalog = formatCatalog(catalogItems)
-  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog)}${opts.pendingOwnerQuestion ? waitingOwnerBlock(opts.pendingOwnerQuestion) : ""}`
+  // Créneaux de rendez-vous libres, calculés depuis l'agenda (vide si le propriétaire n'a pas renseigné ses horaires).
+  const apptBlock = await availabilityBlock(orgId).catch(() => "")
+  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog)}${opts.pendingOwnerQuestion ? waitingOwnerBlock(opts.pendingOwnerQuestion) : ""}${apptBlock}`
   const generate = (extra: ChatMessage[] = []) =>
     callModel({
       orgId,
@@ -156,7 +168,7 @@ export async function draftReply(
     let d: Draft
     try {
       const parsed = JSON.parse(text) as Partial<Draft> & { ask_owner?: string }
-      d = { analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true, briefRaw: (parsed as { brief?: unknown }).brief, quoteRequest: (parsed as { quote_request?: unknown }).quote_request }
+      d = { analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true, briefRaw: (parsed as { brief?: unknown }).brief, quoteRequest: (parsed as { quote_request?: unknown }).quote_request, appointmentRequest: (parsed as { appointment_request?: unknown }).appointment_request }
     } catch {
       d = { analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, media: [], optOut: false }
     }
@@ -382,6 +394,15 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       })
       if (r.status === "proposed") await note(convId, `📄 Devis préparé par le logiciel (${r.total} HT) : en attente de la validation du propriétaire.`)
       else if (r.status === "incomplete" || r.status === "error") await note(convId, `Devis non préparé : ${r.reason ?? "informations incomplètes"}.`)
+    }
+    // Rendez-vous : le LOGICIEL vérifie le créneau choisi ; le propriétaire valide (OUI) avant toute réservation et toute confirmation au client.
+    if (d.contactId && d.appointmentRequest) {
+      const r = await prepareAppointment(orgId, convId, d.contactId, d.appointmentRequest as AppointmentRequest, (t) => notifyOwner(orgId, st.ownerWhatsapp, t)).catch((e) => {
+        console.error("[agent] rendez-vous", e)
+        return { status: "error" as const, reason: "erreur technique" }
+      })
+      if (r.status === "proposed") await note(convId, `📅 Rendez-vous proposé (${r.label}) : en attente de la validation du propriétaire.`)
+      else if (r.status === "invalid" || r.status === "error") await note(convId, `Rendez-vous non enregistré : ${r.reason ?? "demande invalide"}.`)
     }    // Mode d'inspection (AGENT_DEBUG_ANALYSIS=1) : la réflexion interne de l'Agent est laissée en note, pour comprendre ses choix. Jamais envoyée au client.
     if (process.env.AGENT_DEBUG_ANALYSIS === "1" && d.analysis) await note(convId, `🧠 Analyse de l'Agent : ${d.analysis}`)
     // Le client dit qu'il ne veut plus être contacté : trace écrite dans sa fiche (les relances automatiques s'arrêtent) et propriétaire prévenu.
