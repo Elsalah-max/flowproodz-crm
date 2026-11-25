@@ -522,6 +522,7 @@ function OffersStep({ onDone }: { onDone: () => void }) {
       hint={t("agent.offers.hint")}
       onSave={async () => {
         if (!rows.some((r) => r.name.trim())) throw new Error(t("agent.offers.required"))
+        if (rows.some((r) => r.name.trim() && r.discountRule === "margin" && !(r.marginPct && r.marginPct >= 1 && r.marginPct <= 50))) throw new Error(t("agent.rules.marginMissing"))
         await save({ offers: rows }, onDone)
       }}
     >
@@ -566,6 +567,7 @@ function OffersStep({ onDone }: { onDone: () => void }) {
               >
                 <option value="">{t("agent.rules.discount.default")}</option>
                 <option value="owner">{t("agent.rules.discount.owner")}</option>
+                <option value="margin">{t("agent.rules.discount.margin")}</option>
                 <option value="none">{t("agent.rules.discount.none")}</option>
               </select>
             </label>
@@ -580,6 +582,28 @@ function OffersStep({ onDone }: { onDone: () => void }) {
               />
             </label>
           </div>
+          {r.discountRule === "margin" && (
+            <div className="grid gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 sm:col-span-3 sm:grid-cols-[160px_1fr]" data-testid="agent-offer-margin">
+              <label className="grid gap-1 text-xs text-muted-foreground">
+                {t("agent.rules.marginPct")}
+                <Input
+                  type="number"
+                  min={1}
+                  max={50}
+                  step={1}
+                  value={r.marginPct ?? ""}
+                  onChange={(e) => set(i, { marginPct: e.target.value === "" ? undefined : Math.round(Number(e.target.value)) })}
+                  aria-label={`${t("agent.rules.marginPct")} ${i + 1}`}
+                  data-testid="agent-rule-margin"
+                />
+              </label>
+              <label className="grid gap-1 text-xs text-muted-foreground">
+                {t("agent.rules.counterpart")}
+                <Input maxLength={150} placeholder={t("agent.rules.counterpartPh")} value={r.counterpart ?? ""} onChange={(e) => set(i, { counterpart: e.target.value })} aria-label={`${t("agent.rules.counterpart")} ${i + 1}`} />
+              </label>
+              <p className="text-xs text-muted-foreground sm:col-span-2">{t("agent.rules.marginHint")}</p>
+            </div>
+          )}
         </div>
       ))}
       <Button type="button" variant="outline" className="w-fit" onClick={() => setRows((r) => [...r, { name: "", price: "", description: "" }])}>

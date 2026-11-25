@@ -109,3 +109,28 @@ test("Offre vendue sur devis uniquement : son montant n'est jamais annoncé, mê
   assert.deepEqual(checkReply({ reply: "Le circuit Turquie est à 1500 TND.", knowledge, clientText: "C'est combien ?", quoteNumbers: [4200] }), [])
   assert.deepEqual(checkReply({ reply: "Pour du sur mesure, je prépare un devis avec mon responsable.", knowledge, clientText: "C'est combien ?", quoteNumbers: [4200] }), [])
 })
+
+test("PLAFOND DE REMISE (marge du propriétaire) : une remise au-dessus du plafond est retenue, une remise dans la marge passe", () => {
+  const knowledge = "Canapé : 1500 TND. Règle remise : au plus 5 %. 5 % 2 %"
+  const check = (reply: string, clientText = "Vous pouvez faire un geste ?", cap: number | null = 5) => checkReply({ reply, knowledge, clientText, discountCapPct: cap })
+  assert.deepEqual(check("Je peux vous faire une remise de 2 % pour un paiement comptant."), [], "dans la marge")
+  assert.deepEqual(check("Pour un paiement comptant, une remise de 5 % est possible."), [], "au plafond exact")
+  assert.ok(check("Je vous fais une remise de 12 % !", "Vous pouvez faire 12 % ?", 5).some((x) => /12 % au-dessus du plafond accordé \(5 %\)/.test(x)), "même si le client a cité 12 %")
+  assert.ok(check("D'accord pour -15 % alors.", "-15 % svp", 5).some((x) => /15 %/.test(x)))
+  assert.equal(check("Je ne peux pas vous faire une remise de 20 %, mais je vous propose 2 % comptant.", "Je veux 20 %").length, 0, "citer 20 % pour REFUSER n'est pas une promesse")
+  assert.equal(check("Désolé, une remise de 20 % est impossible.", "20 %").length, 0)
+  // Sans marge (aucune offre n'en a) : le comportement d'avant ne change pas.
+  assert.deepEqual(check("Une remise de 12 % est possible.", "12 % ?", null).filter((x) => /plafond/.test(x)), [])
+})
+
+test("MOTS INTERDITS par la charte de marque : la réponse est retenue ; sans mot interdit elle passe", () => {
+  const knowledge = "Canapé : 1500 TND."
+  const w = ["pas cher", "bradé", "promo"]
+  const run = (reply: string) => checkReply({ reply, knowledge, clientText: "Bonjour", forbiddenWords: w })
+  assert.deepEqual(run("Notre canapé est élégant et durable."), [])
+  assert.ok(run("Ce canapé n'est vraiment pas cher.").some((x) => /mot interdit par la charte de la marque : pas cher/.test(x)))
+  assert.ok(run("En ce moment, tout est BRADÉ !").some((x) => /bradé/.test(x)), "majuscules")
+  assert.ok(run("Une promo cette semaine").some((x) => /promo/.test(x)))
+  assert.deepEqual(run("Un tarif promotionnel de saison"), [], "mot entier seulement")
+  assert.deepEqual(checkReply({ reply: "pas cher", knowledge, clientText: "x" }), [], "aucune liste : rien à vérifier")
+})

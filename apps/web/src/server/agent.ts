@@ -78,7 +78,7 @@ const saveInput = z.object({
   answers: z.record(z.string().max(60), text(3000)).optional(),
   tone: z.enum(TONES).optional(),
   languages: z.array(z.enum(LANGUAGES)).min(1, "Choisissez au moins une langue").optional(),
-  offers: z.array(z.object({ name: text(150), description: text(500), price: text(80), priceRule: z.enum(["direct", "indicative", "quote"]).optional(), discountRule: z.enum(["owner", "none"]).optional(), askFirst: z.string().max(150).optional() })).max(200, "200 offres au plus").optional(),
+  offers: z.array(z.object({ name: text(150), description: text(500), price: text(80), priceRule: z.enum(["direct", "indicative", "quote"]).optional(), discountRule: z.enum(["owner", "none", "margin"]).optional(), marginPct: z.number().int().min(1).max(50).optional(), counterpart: z.string().max(150).optional(), askFirst: z.string().max(150).optional() })).max(200, "200 offres au plus").optional(),
   faq: z.array(z.object({ q: text(300), a: text(2000) })).max(100, "100 questions au plus").optional(),
 })
 

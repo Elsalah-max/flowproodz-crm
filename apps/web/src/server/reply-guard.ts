@@ -3,6 +3,7 @@
 // ni dans ce que le client vient d'écrire. Au moindre doute, la réponse n'est PAS envoyée : elle devient un brouillon et le propriétaire est prévenu.
 // Mieux vaut retenir une bonne réponse que laisser partir une mauvaise.
 
+import { findForbidden } from "../lib/brand-charter.ts"
 import { announcesFiles } from "./media-library-core.ts"
 
 export type GuardInput = {
@@ -16,6 +17,10 @@ export type GuardInput = {
   mediaCount?: number
   /** Montants d'offres « sur devis uniquement » : ils ne doivent jamais figurer dans la réponse. */
   quoteNumbers?: number[]
+  /** Plafond de remise (en %) que l'Agent peut accorder seul (marge du propriétaire) ; null ou absent : aucune marge. */
+  discountCapPct?: number | null
+  /** Mots et expressions interdits par la charte de marque de l'entreprise. */
+  forbiddenWords?: string[]
 }
 
 const ARABIC = /[؀-ۿ]/g
@@ -31,6 +36,11 @@ const significant = (n: number, raw: string) => n >= 50 && !(n >= 1900 && n <= 2
 const CURRENCY = /(dinars?|\bdt\b|\btnd\b|€|\beur\b|euros?|\busd\b|\$|dollars?|دينار|د\.ت)/i
 /** Le client a parlé de prix, de tarif, de budget ou de devis (français, anglais, darija en lettres latines ou arabes). */
 const PRICE_TALK = /(\b(prix|tarifs?|combien|co[uû]ts?|ch[eè]re?s?|budget|devis|montant|price|cost|how much|quote|b9adech|9adech|9deh|9adeh|chhal|chal|bch7al|ch7al)\b|قداش|بكم|سعر|ثمن|كم)/i
+
+/** Un pourcentage présenté comme une remise (« remise de 12 % », « -15 % »). */
+const DISCOUNT_PCT = /(?:remise|réduction|reduction|rabais|ristourne|geste commercial|discount|ta5fiid)[^.?!\n]{0,50}?(\d+(?:[.,]\d+)?) ?%|-\s?(\d+(?:[.,]\d+)?) ?%/giu
+/** Phrase qui REFUSE : citer le pourcentage du client pour dire non n'est pas une promesse. */
+const REFUSAL = /(ne (peux|puis|pourrai|pourrais|suis)|pas possible|impossible|malheureusement|désolé|pas en mesure|je ne|pas la possibilité|dépasse)/iu
 
 const claimsHuman =(s: string) => /\b(je suis|moi c'est|c'est bien)\b[^.?!]{0,25}\b(humain|une personne|vrai(e)? (personne|humain)|un homme|une femme)\b/i.test(s)
 const claimsAI = (s: string) => /\b(je suis|c'est)\b[^.?!]{0,20}\b(une? )?(ia|intelligence artificielle|robot|bot|chatbot)\b/i.test(s)
@@ -95,6 +105,23 @@ export function checkReply(i: GuardInput): string[] {
   if (i.quoteNumbers?.length) {
     const leaked = numbersOf(reply).filter((n) => i.quoteNumbers!.includes(n))
     if (leaked.length) problems.push(`prix d'une offre vendue uniquement sur devis : ${[...new Set(leaked)].slice(0, 2).join(", ")}`)
+  }
+
+  // 5 quater. Remise au-dessus du plafond accordé à l'Agent : jamais, même si le client a lui-même cité ce pourcentage (sauf une phrase qui REFUSE).
+  if (i.discountCapPct != null) {
+    for (const sentence of reply.split(/(?<=[.!?\n])/)) {
+      if (REFUSAL.test(sentence)) continue
+      for (const m of sentence.matchAll(DISCOUNT_PCT)) {
+        const p = Number((m[1] ?? m[2] ?? "0").replace(",", "."))
+        if (p > i.discountCapPct) problems.push(`remise de ${p} % au-dessus du plafond accordé (${i.discountCapPct} %)`)
+      }
+    }
+  }
+
+  // 5 quinquies. Mots interdits par la charte de marque de l'entreprise.
+  if (i.forbiddenWords?.length) {
+    const hit = findForbidden(reply, i.forbiddenWords)
+    if (hit.length) problems.push(`mot interdit par la charte de la marque : ${hit.slice(0, 3).join(", ")}`)
   }
 
   // 6. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.

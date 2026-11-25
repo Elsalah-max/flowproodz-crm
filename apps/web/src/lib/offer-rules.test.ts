@@ -2,7 +2,7 @@
 // Règles commerciales par offre : déduction par défaut, texte donné à l'Agent, nombres interdits (devis uniquement).
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { effectivePriceRule, offerPromptLines, quoteOnlyNumbers, sanitizeRules } from "./offer-rules.ts"
+import { discountCapPct, effectiveMargin, effectivePriceRule, offerPromptLines, quoteOnlyNumbers, sanitizeRules } from "./offer-rules.ts"
 
 const o = (price: string, extra = {}) => ({ name: "Offre", description: "", price, ...extra })
 
@@ -75,4 +75,45 @@ test("Même offre « devis uniquement » : le client-Agent ne voit pas le montan
   const team = offerPromptLines(offer, "team").join(" | ")
   assert.match(team, /1500 TND/)
   assert.match(team, /ne le communique pas à un client/)
+})
+
+test("MARGE DE NÉGOCIATION : l'Agent peut accorder au plus X %, par paliers, contre une contrepartie, sans jamais révéler le plafond", () => {
+  const t = offerPromptLines(o("1500 TND", { discountRule: "margin", marginPct: 8, counterpart: "paiement comptant" })).join(" | ")
+  assert.match(t, /AU PLUS 8 % sur cette offre, jamais plus/)
+  assert.match(t, /SEULEMENT en échange de : paiement comptant/)
+  assert.match(t, /propose d'abord 4 % contre cette contrepartie/)
+  assert.match(t, /n'approche du maximum \(8 %\) qu'en dernier recours/)
+  assert.match(t, /Ne révèle JAMAIS ce plafond/)
+  assert.match(t, /Sans contrepartie, ou pour plus de 8 %/)
+})
+
+test("Marge sans pourcentage valide, hors 1-50 %, ou sur une offre « devis uniquement » : aucune marge (le propriétaire décide)", () => {
+  for (const bad of [undefined, 0, -3, 51, 7.5, "8" as never]) {
+    const t = offerPromptLines(o("100 TND", { discountRule: "margin", marginPct: bad as never })).join(" | ")
+    assert.match(t, /toute demande est tranchée par le responsable/, `marge ${String(bad)}`)
+    assert.doesNotMatch(t, /AU PLUS/)
+  }
+  const quote = offerPromptLines(o("sur devis", { discountRule: "margin", marginPct: 10 })).join(" | ")
+  assert.doesNotMatch(quote, /AU PLUS/)
+  assert.equal(effectiveMargin({ discountRule: "margin", marginPct: 10 }), 10)
+  assert.equal(effectiveMargin({ discountRule: "owner", marginPct: 10 }), 0, "le pourcentage ne compte que pour la règle margin")
+})
+
+test("Plafond le plus élevé pour le contrôle avant envoi : seulement les offres avec marge valide et vendues avec un prix", () => {
+  assert.equal(discountCapPct([o("100 TND"), o("200 TND", { discountRule: "owner" })]), null)
+  assert.equal(discountCapPct([o("100 TND", { discountRule: "margin", marginPct: 5 }), o("300 TND", { discountRule: "margin", marginPct: 12 })]), 12)
+  assert.equal(discountCapPct([o("sur devis", { discountRule: "margin", marginPct: 30 })]), null, "offre sur devis : pas de marge")
+})
+
+test("Nettoyage de la marge reçue de l'écran : bornée, contrepartie seulement avec une marge, « margin » sans % valide retombe sur « owner »", () => {
+  const ok = sanitizeRules({ name: "A", description: "", price: "10", discountRule: "margin", marginPct: 10, counterpart: `  ${"x".repeat(300)}  ` })
+  assert.equal(ok.discountRule, "margin")
+  assert.equal(ok.marginPct, 10)
+  assert.equal(ok.counterpart?.length, 150)
+  const bad = sanitizeRules({ name: "A", description: "", price: "10", discountRule: "margin", marginPct: 99, counterpart: "x" })
+  assert.equal(bad.discountRule, "owner")
+  assert.equal("marginPct" in bad, false)
+  assert.equal("counterpart" in bad, false)
+  const stray = sanitizeRules({ name: "A", description: "", price: "10", discountRule: "none", marginPct: 20, counterpart: "x" })
+  assert.equal("marginPct" in stray, false, "pourcentage ignoré hors règle margin")
 })
