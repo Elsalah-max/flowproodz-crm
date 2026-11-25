@@ -9,7 +9,7 @@ import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection 
 import { newId } from "./util"
 import { questionRef } from "./owner-answer"
 import { instructions } from "./agent-inbox-instructions"
-import { checkReply, normalizeForClient } from "./reply-guard"
+import { checkReply, normalizeForClient, stripRepeatedIntro } from "./reply-guard"
 import { factsBlock } from "./contact-facts"
 import { OPT_OUT_PREFIX } from "./contact-facts-core"
 import { catalogOf } from "./media-library"
@@ -197,7 +197,7 @@ export async function draftReply(
     }
     if (d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie ça et je reviens vers vous très vite." }
     if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie avec mon responsable et je reviens vers vous très vite.", handoff: true, reason: "Réponse impossible à préparer" }
-    return { ...d, reply: normalizeForClient(d.reply, customerText) }
+    return { ...d, reply: stripRepeatedIntro(normalizeForClient(d.reply, customerText), msgs.some((m) => !m.fromCustomer && m.byAgent && m.delivery), lastCustomer) }
   }
   // Contrôle avant envoi : prix, promesses, délais, identité, alphabet. Les messages d'attente (ask_owner) et les passages de main ne sont pas concernés.
   const customerText = msgs.filter((m) => m.fromCustomer).map((m) => m.content).join("\n")

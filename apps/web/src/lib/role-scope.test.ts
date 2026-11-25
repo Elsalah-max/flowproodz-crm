@@ -86,3 +86,13 @@ test("OUI/NON : retiré d'une simple question, conservé quand une action vient 
   assert.equal(stripUnneededConfirm("Je réponds oui à ta question."), "Je réponds oui à ta question.", "un « oui » seul n'est pas touché")
   assert.equal(stripUnneededConfirm("Réponds OUI pour confirmer, ou NON pour annuler."), "Réponds OUI pour confirmer, ou NON pour annuler.", "jamais de réponse vide")
 })
+
+test("« Tu sais qui je suis ? » : reconnu, réponse FIXE avec son nom et son entreprise, sans demander CRM ni numéro", async () => {
+  const { detectIdentityQuestion, ownerIdentityReply } = await import("./role-scope.ts")
+  for (const t of ["Tu sais qui je suis ?", "tu sais qui je suis? Dis-moi dans quelle agence tu travailles", "Qui suis-je ?", "Tu me connais ?", "vous savez qui je suis"]) assert.equal(detectIdentityQuestion(t), true, t)
+  for (const t of ["Qui est Karim ?", "Tu sais qui est Souha ?", "Prépare un devis", ""]) assert.equal(detectIdentityQuestion(t), false, t)
+  const r = ownerIdentityReply("Mohamed", "Youssef", "Proodz")
+  assert.match(r, /tu es Mohamed, le propriétaire de Proodz/)
+  assert.match(r, /Youssef, ton commercial chez Proodz/)
+  assert.doesNotMatch(r, /CRM \?|numéro \?|quel est ton num/i)
+})

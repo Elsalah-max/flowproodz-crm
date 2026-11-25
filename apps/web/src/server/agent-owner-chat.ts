@@ -4,7 +4,7 @@ import { MODEL_FAST } from "@/lib/agent-config"
 import { agentAction, agentChat, agentChatMessage, agentOwnerQuestion, contact, conversation, member, message, organization, user } from "@/db/schema"
 import { AgentUnavailable, businessContext, callModel } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
-import { detectOutOfRole, ownerRefusal, stripUnneededConfirm } from "@/lib/role-scope"
+import { detectIdentityQuestion, detectOutOfRole, ownerIdentityReply, ownerRefusal, stripUnneededConfirm } from "@/lib/role-scope"
 import { MAX_STEPS, chatInstructions, ownerGreeting, pickModel, selfIntro } from "./agent-chat"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
 import { sendToChannel, settingsOf } from "./agent-inbox-core"
@@ -143,6 +143,14 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     const outOfRole = detectOutOfRole(clean)
     if (outOfRole) {
       const reply = ownerRefusal(outOfRole)
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
+      await sendWhatsAppText(orgId, fromPhone, reply)
+      return
+    }
+    // « Tu sais qui je suis ? » : réponse FIXE (il connaît toujours son propriétaire), sans modèle.
+    if (!pending && detectIdentityQuestion(clean)) {
+      const reply = ownerIdentityReply(owner.name, (await settingsOf(orgId)).agentName ?? "", org.name)
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
       await sendWhatsAppText(orgId, fromPhone, reply)

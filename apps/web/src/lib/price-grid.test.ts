@@ -111,3 +111,12 @@ test("Arrondi à 3 décimales (dinar) : pas de dérive de calcul", () => {
   const g = sanitizeGrid({ base: 0.1, options: [{ type: "quantity", label: "U", included: 0, unitPrice: 0.2, max: 10 }] })!
   assert.equal(computeGridQuote(g, { u: "3" }).total, 0.7)
 })
+
+test("Lecture tolérante des réponses du modèle : « moderne animé », « 8 pages », « oui, je veux » ; ambiguïté = invalide", () => {
+  const q = computeGridQuote(grid, { pages: "8 pages", paiement_en_ligne: "Oui, je veux le paiement en ligne", style: "moderne, animé" })
+  assert.equal(q.invalid.length, 0, JSON.stringify(q.invalid))
+  const q2 = computeGridQuote(grid, { pages: "8", paiement_en_ligne: "oui", style: "moderne animé" })
+  assert.equal(q2.total, 2140)
+  assert.equal(computeGridQuote(grid, { pages: "entre 8 et 10", paiement_en_ligne: "non", style: "statique" }).invalid[0]?.key, "pages")
+  assert.equal(computeGridQuote(grid, { pages: "8", paiement_en_ligne: "non merci", style: "statique ou animé" }).invalid[0]?.key, "style")
+})

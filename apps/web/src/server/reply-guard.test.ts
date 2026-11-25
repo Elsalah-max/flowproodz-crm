@@ -172,3 +172,11 @@ test("RÔLE DE COMMERCIAL : « oui, je peux générer des images / des vidéos �
   assert.deepEqual(run("Nous pouvons créer une vidéo pour votre agence : je vous mets en relation avec l'équipe."), [])
   assert.deepEqual(run("Je peux vous envoyer les photos du bien."), [])
 })
+
+test("PRÉSENTATION UNIQUE : retirée si l'Agent a déjà écrit, gardée au premier message ou quand le client demande qui il est", async () => {
+  const { stripRepeatedIntro } = await import("./reply-guard.ts")
+  assert.equal(stripRepeatedIntro("Bonjour, je suis Salma, le commercial de Voyages Soleil. Avec plaisir — pour quelle période ?", true), "Avec plaisir — pour quelle période ?")
+  assert.equal(stripRepeatedIntro("Bonjour, je suis Salma, le commercial de Voyages Soleil. Avec plaisir — pour quelle période ?", false), "Bonjour, je suis Salma, le commercial de Voyages Soleil. Avec plaisir — pour quelle période ?")
+  assert.match(stripRepeatedIntro("Je suis Salma, le commercial de Voyages Soleil. Je m'occupe de votre voyage.", true, "Vous êtes qui ?"), /^Je suis Salma/)
+  assert.equal(stripRepeatedIntro("Très bien, quelle destination ?", true), "Très bien, quelle destination ?")
+})

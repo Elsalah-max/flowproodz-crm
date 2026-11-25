@@ -93,3 +93,11 @@ export function stripUnneededConfirm(answer: string): string {
   const out = kept.join(" ").trim()
   return out || answer.trim()
 }
+
+/** Le propriétaire demande si l'Agent le connaît (« tu sais qui je suis ? », « tu me connais ? », « qui suis-je ? »). */
+const IDENTITY = /\b(?:tu|vous)\s+(?:sais|savez|connais|connaissez)\s+(?:qui\s+(?:je\s+suis|c'est\s+moi|est\s+(?:ton|votre)\s+(?:patron|propri[eé]taire))|(?:qui\s+)?(?:je\s+suis|moi))\b|\bqui\s+suis[- ]je\b|\btu\s+me\s+connais\b|\bvous\s+me\s+connaissez\b|\bc'est\s+qui\s+(?:ton|le)\s+patron\b/i
+export const detectIdentityQuestion = (text: string | null | undefined) => IDENTITY.test(String(text ?? "").normalize("NFC").replace(/[’`]/g, "'"))
+
+/** Réponse FIXE : l'Agent connaît toujours son propriétaire (nom, entreprise) et ne lui demande ni CRM ni numéro. */
+export const ownerIdentityReply = (ownerName: string, agentName: string, orgName: string) =>
+  `Oui, bien sûr : tu es ${ownerName}, le propriétaire de ${orgName}. Moi je suis ${agentName ? `${agentName}, ` : ""}ton commercial chez ${orgName} : je réponds à tes clients, je note tout dans le CRM, je prépare les devis et les rendez-vous. Je ne fais ni images, ni vidéos, ni stratégie. Que veux-tu que je fasse ?`

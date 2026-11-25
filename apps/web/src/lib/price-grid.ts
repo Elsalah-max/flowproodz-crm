@@ -114,16 +114,21 @@ export function computeGridQuote(grid: PriceGrid, answers: Record<string, string
     }
     const a = fold(String(raw))
     if (o.type === "toggle") {
-      if (YES.test(a)) {
+      const first = a.split(/[\s,.!;:]+/)[0] ?? ""
+      if (YES.test(a) || /^(oui|yes|ey|eyh|iyeh)$/.test(first)) {
         if (o.price > 0) lines.push({ description: o.label, quantity: 1, unitPrice: o.price })
-      } else if (!NO.test(a)) invalid.push({ key: o.key, reason: "réponse attendue : oui ou non" })
+      } else if (!NO.test(a) && !/^(non|no|sans)$/.test(first)) invalid.push({ key: o.key, reason: "réponse attendue : oui ou non" })
     } else if (o.type === "choice") {
-      const c = o.choices.find((x) => fold(x.key) === a || fold(x.label) === a)
+      // Exact d'abord ; sinon un seul choix dont la clé ou le libellé figure en mot entier dans la réponse (« moderne animé » → « anime »).
+      const inText = (w: string) => w.length >= 3 && new RegExp(`(?:^|[^a-z0-9])${w.replace(/[^a-z0-9 ]/g, " ").trim().replace(/ +/g, " ")}(?:s|x)?(?:[^a-z0-9]|$)`).test(a)
+      const near = o.choices.filter((x) => inText(fold(x.key)) || inText(fold(x.label)))
+      const c = o.choices.find((x) => fold(x.key) === a || fold(x.label) === a) ?? (near.length === 1 ? near[0] : undefined)
       if (!c) invalid.push({ key: o.key, reason: `choix attendu : ${o.choices.map((x) => x.key).join(", ")}` })
       else if (c.price > 0) lines.push({ description: `${o.label} : ${c.label}`, quantity: 1, unitPrice: c.price })
     } else {
-      const m = a.match(/^\d{1,4}$/)
-      const n = m ? Number(m[0]) : NaN
+      // « 8 » ou « 8 pages » : un seul nombre dans la réponse ; deux nombres différents = ambigu, donc invalide.
+      const nums = /-\s?\d/.test(a) ? [] : [...new Set(a.match(/\d{1,4}/g) ?? [])]
+      const n = nums.length === 1 ? Number(nums[0]) : NaN
       if (!Number.isInteger(n) || n < 0 || n > o.max) invalid.push({ key: o.key, reason: `nombre attendu entre 0 et ${o.max}` })
       else if (n > o.included && o.unitPrice > 0) lines.push({ description: `${o.label} supplémentaires (au-delà de ${o.included} inclus)`, quantity: n - o.included, unitPrice: o.unitPrice })
     }

@@ -156,3 +156,14 @@ export function checkReply(i: GuardInput): string[] {
 
   return problems
 }
+
+/**
+ * L'Agent ne se présente qu'UNE fois par conversation : si un message de l'Agent est déjà parti, « Bonjour, je suis Salma, le commercial de X. » est retiré
+ * (sauf si le client vient de demander qui il est). Ne touche à rien d'autre ; s'il ne reste rien, la réponse est gardée telle quelle.
+ */
+export function stripRepeatedIntro(reply: string, alreadyIntroduced: boolean, lastCustomerText = ""): string {
+  if (!alreadyIntroduced || /\bqui\s+(?:es|êtes|etes)[- ]?(?:tu|vous)\b|\bvous êtes qui\b|\btu es qui\b|\bqui parle\b|\bqui est (?:là|la)\b/i.test(lastCustomerText)) return reply
+  const re = /^\s*(?:(?:bonjour|bonsoir|salut|marhba|ahla)[\s,!.👋😊]*)?(?:je suis|moi c'est|ana)\s+[^.,\n]{1,40}?,?\s+(?:le|la|l')\s*(?:commercial(?:e)?|agent(?:e)?(?: commercial(?:e)?)?)\s+(?:de|d'|du)\s*[^.!?\n]{1,60}[.!]?\s*/iu
+  const out = reply.replace(re, "").trim()
+  return out && out.length >= 8 ? out.charAt(0).toUpperCase() + out.slice(1) : reply
+}
