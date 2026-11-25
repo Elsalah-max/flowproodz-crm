@@ -134,3 +134,23 @@ test("MOTS INTERDITS par la charte de marque : la réponse est retenue ; sans mo
   assert.deepEqual(run("Un tarif promotionnel de saison"), [], "mot entier seulement")
   assert.deepEqual(checkReply({ reply: "pas cher", knowledge, clientText: "x" }), [], "aucune liste : rien à vérifier")
 })
+
+test("DÉLAI INVENTÉ (« d'ici 48 heures », « d'ici la fin de la journée », « dans 2 jours ») : retenu ; « très vite » et « dès que possible » restent permis ; permis seulement s'il est dans la fiche", () => {
+  const knowledge = "Canapé Aria : 1500 TND. Réponse sous 24 h pour une réservation."
+  const run = (reply: string, k = knowledge) => checkReply({ reply, knowledge: k, clientText: "Bonjour" })
+  for (const bad of ["Je reviens vers vous d'ici 48 heures.", "Je reviens vers vous d’ici la fin de la journée.", "Je vous réponds dans 2 jours.", "Réponse avant 3 jours.", "On revient vers vous en quelques jours."])
+    assert.ok(run(bad).some((x) => /délai/.test(x)), bad)
+  assert.deepEqual(run("Je vérifie et je reviens vers vous très vite."), [])
+  assert.deepEqual(run("Je reviens vers vous dès que possible."), [])
+  assert.deepEqual(run("Je reviens vers vous d'ici 48 heures.", "Le délai est d'ici 48 heures."), [], "permis quand la fiche le dit")
+})
+
+test("REMISE NON DEMANDÉE : même dans la marge, proposer un pourcentage avant que le client parle de prix ou de remise est retenu ; après sa demande, c'est permis", () => {
+  const knowledge = "Canapé : 1500 TND. Règle remise : au plus 5 %. 2 % 5 %"
+  const run = (reply: string, clientText: string) => checkReply({ reply, knowledge, clientText, discountCapPct: 5 })
+  assert.ok(run("Si vous payez comptant, je peux vous proposer une remise de 2 %.", "Le canapé Aria, c'est combien ?").some((x) => /remise que le client n'a pas demandée/.test(x)))
+  assert.deepEqual(run("Si vous payez comptant, je peux vous proposer une remise de 2 %.", "C'est cher, vous pouvez faire un geste ?"), [])
+  assert.deepEqual(run("Si vous payez comptant, je peux vous proposer une remise de 2 %.", "Ça rentre dans mon budget ?"), [])
+  assert.deepEqual(run("Le canapé est à 1500 TND, livraison offerte.", "C'est combien ?").filter((x) => /remise/.test(x)), [])
+  assert.deepEqual(checkReply({ reply: "Une remise de 2 % est possible.", knowledge, clientText: "Bonjour", discountCapPct: null }).filter((x) => /demandée/.test(x)), [], "sans marge : comportement d'avant")
+})

@@ -167,7 +167,11 @@ export async function draftReply(
   // Contrôle avant envoi : prix, promesses, délais, identité, alphabet. Les messages d'attente (ask_owner) et les passages de main ne sont pas concernés.
   const customerText = msgs.filter((m) => m.fromCustomer).map((m) => m.content).join("\n")
   // Ce que l'Agent est en droit de citer : la fiche de l'entreprise ET ce que le CRM sait de CE contact (devis, dates, appels) — sinon un devis rappelé à un client serait pris pour un prix inventé.
-  const check = (x: Draft) => (x.askOwner || x.handoff ? [] : checkReply({ reply: x.reply, knowledge: `${biz.text}\n${catalog}\n${dossier.block}\n${facts}\n${briefBlock}`, clientText: customerText, mediaCount: x.media.length, quoteNumbers: biz.quoteNumbers, discountCapPct: biz.discountCap, forbiddenWords: biz.forbidden }))
+  // Une question au propriétaire (ou un passage de main) n'exempte pas la réponse de tout contrôle : un délai inventé ou un mot interdit y est aussi bloqué.
+  const askSafe = (p: string) => /^(promesse|mot interdit|remise de|répond en lettres arabes)/.test(p)
+  const fullCheck = (x: Draft) =>
+    checkReply({ reply: x.reply, knowledge: `${biz.text}\n${catalog}\n${dossier.block}\n${facts}\n${briefBlock}`, clientText: customerText, mediaCount: x.media.length, quoteNumbers: biz.quoteNumbers, discountCapPct: biz.discountCap, forbiddenWords: biz.forbidden })
+  const check = (x: Draft) => (x.handoff || (x.askOwner && !opts.pendingOwnerQuestion) ? [] : fullCheck(x))
   const res = await generate()
   let d = parseDraft(res.text)
   let problems = check(d)
@@ -176,7 +180,7 @@ export async function draftReply(
     try {
       const retry = await generate([
         { role: "assistant", content: res.text },
-        { role: "user", content: `Ta réponse ne peut pas être envoyée telle quelle : ${problems.join(" ; ")}. Réécris-la en corrigeant ces points : n'utilise que les prix et informations de la fiche de l'entreprise, ne promets rien qui n'y figure pas, et écris dans l'alphabet du client. Même format de réponse.` },
+        { role: "user", content: `Ta réponse ne peut pas être envoyée telle quelle : ${problems.join(" ; ")}. Réécris-la en corrigeant ces points : ${problems.some((p) => /prix que le client n'a pas demandé|chiffre absent/.test(p)) ? "supprime TOUS les montants et les prix de ta réponse (le client ne les a pas demandés) et pose à la place une question sur son besoin ; " : ""}${problems.some((p) => /délai/.test(p)) ? "n'annonce AUCUN délai chiffré : dis « dès que possible » ; " : ""}${problems.some((p) => /remise/.test(p)) ? "ne parle d'aucune remise tant que le client n'en parle pas ; " : ""}n'utilise que les informations de la fiche de l'entreprise, ne promets rien qui n'y figure pas, et écris dans l'alphabet du client. Même format de réponse.` },
       ])
       const d2 = parseDraft(retry.text)
       const p2 = check(d2)
@@ -188,6 +192,9 @@ export async function draftReply(
       if (!(e instanceof AgentUnavailable)) console.error("[agent] réécriture", e)
     }
   }
+  // Réponse « je demande au propriétaire » ou passage de main : seuls les contrôles de sécurité s'appliquent (délai inventé, mot interdit, remise hors plafond, alphabet) ;
+  // s'ils échouent, le message d'attente standard remplace la réponse. Jamais de délai promis au client dans un message d'attente.
+  if ((d.askOwner || d.handoff) && d.reply && !opts.pendingOwnerQuestion && fullCheck(d).some(askSafe)) d = { ...d, reply: FAILURE_HOLD_TEXT }
   // Dossier mis à jour (validé et borné par le logiciel) ; jamais pour un contact dont l'identité n'est pas certaine.
   const briefNext = conv.contactId && !dossier.uncertain ? applyBriefUpdate(prevBrief?.brief ?? emptyBriefValue(), d.briefRaw, new Date()) : null
   return { ...d, briefNext, problems, channel: conv.channel, contactId: conv.contactId, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName }

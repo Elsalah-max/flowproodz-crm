@@ -39,6 +39,8 @@ const PRICE_TALK = /(\b(prix|tarifs?|combien|co[uû]ts?|ch[eè]re?s?|budget|devi
 
 /** Un pourcentage présenté comme une remise (« remise de 12 % », « -15 % »). */
 const DISCOUNT_PCT = /(?:remise|réduction|reduction|rabais|ristourne|geste commercial|discount|ta5fiid)[^.?!\n]{0,50}?(\d+(?:[.,]\d+)?) ?%|-\s?(\d+(?:[.,]\d+)?) ?%/giu
+/** Le client a parlé de remise, de prix trop élevé, de budget ou de négociation (français, anglais, darija latin). */
+const DISCOUNT_ASK = /(remise|réduction|reduction|rabais|ristourne|geste|promo|ta5fiid|discount|moins cher|trop cher|\bcher\b|budget|négoci|negoci|baisse|baisser|%)/i
 /** Phrase qui REFUSE : citer le pourcentage du client pour dire non n'est pas une promesse. */
 const REFUSAL = /(ne (peux|puis|pourrai|pourrais|suis)|pas possible|impossible|malheureusement|désolé|pas en mesure|je ne|pas la possibilité|dépasse)/iu
 
@@ -56,6 +58,8 @@ const PROMISE_WORDS: { re: RegExp; stem: string | null; label: string }[] = [
   { re: /\bsans frais\b/i, stem: "sans frais", label: "« sans frais »" },
   { re: /\b(demain|ce soir|dans l'heure|immédiatement|aujourd'hui même)(?![\p{L}])/iu, stem: null, label: "un délai (demain / ce soir / dans l'heure)" },
   { re: /\bsous \d+ ?(heures?|h|jours?)\b/i, stem: null, label: "un délai chiffré (« sous X jours »)" },
+  // « d'ici 48 heures », « d'ici la fin de la journée », « dans 2 jours » : un délai que la fiche ne donne pas n'est jamais promis.
+  { re: /\b(d['’]ici|dans|avant|en)\s+(la fin de la journée|(?:les\s+)?\d+\s?(?:minutes?|heures?|h|jours?|semaines?)|quelques\s+(?:minutes|heures|jours)|une\s+(?:heure|journée|semaine)|deux\s+jours|trois\s+jours)(?![\p{L}])/iu, stem: null, label: "un délai que la fiche ne donne pas (« d'ici 48 heures », « dans la journée »)" },
 ]
 
 /**
@@ -115,6 +119,17 @@ export function checkReply(i: GuardInput): string[] {
         const p = Number((m[1] ?? m[2] ?? "0").replace(",", "."))
         if (p > i.discountCapPct) problems.push(`remise de ${p} % au-dessus du plafond accordé (${i.discountCapPct} %)`)
       }
+    }
+  }
+
+  // 5 quater bis. Une remise n'est JAMAIS proposée avant que le client en parle : même dans la marge, la première concession se fait après une vraie hésitation.
+  if (i.discountCapPct != null && !DISCOUNT_ASK.test(i.clientText)) {
+    for (const sentence of reply.split(/(?<=[.!?\n])/)) {
+      if (!REFUSAL.test(sentence) && DISCOUNT_PCT.test(sentence)) {
+        problems.push("propose une remise que le client n'a pas demandée")
+        break
+      }
+      DISCOUNT_PCT.lastIndex = 0
     }
   }
 
