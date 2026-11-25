@@ -411,7 +411,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     if (d.contactId && d.briefNext) await saveBrief(orgId, d.contactId, d.briefNext).catch((e) => console.error("[agent] dossier commercial", e))
     // Devis calculé par le LOGICIEL à partir de la grille de prix de l'offre : le propriétaire valide (OUI sur WhatsApp) avant tout envoi au client.
     if (d.contactId && d.quoteRequest) {
-      const r = await prepareGridQuote(orgId, convId, d.contactId, d.quoteRequest as QuoteRequest, (t) => notifyOwner(orgId, st.ownerWhatsapp, t)).catch((e) => {
+      const r = await prepareGridQuote(orgId, convId, d.contactId, d.quoteRequest as QuoteRequest, (t) => notifyOwner(orgId, st.ownerWhatsapp, t), last.content).catch((e) => {
         console.error("[agent] devis depuis la grille", e)
         return { status: "error" as const, reason: "erreur technique" }
       })

@@ -143,8 +143,11 @@ export function answersFromModel(grid: PriceGrid, raw: unknown): Record<string, 
   const keys = new Set(grid.options.map((o) => o.key))
   for (const a of Array.isArray(raw) ? raw : []) {
     if (!a || typeof a !== "object") continue
-    const k = clean((a as { key?: unknown }).key, 24)
-    if (keys.has(k)) out[k] = clean((a as { value?: unknown }).value, 80)
+    const raw = clean((a as { key?: unknown }).key, 60)
+    // Clé exacte d'abord ; sinon la clé ou le libellé de l'option reconnu sans tenir compte des accents, de la casse et des « _ » (« Paiement en ligne » → paiement_en_ligne).
+    const norm = (s: string) => fold(s).replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")
+    const k = keys.has(raw) ? raw : (grid.options.find((o) => norm(o.key) === norm(raw) || norm(o.label) === norm(raw))?.key ?? "")
+    if (k) out[k] = clean((a as { value?: unknown }).value, 80)
   }
   return out
 }

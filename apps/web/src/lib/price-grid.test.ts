@@ -120,3 +120,8 @@ test("Lecture tolérante des réponses du modèle : « moderne animé », « 8 p
   assert.equal(computeGridQuote(grid, { pages: "entre 8 et 10", paiement_en_ligne: "non", style: "statique" }).invalid[0]?.key, "pages")
   assert.equal(computeGridQuote(grid, { pages: "8", paiement_en_ligne: "non merci", style: "statique ou animé" }).invalid[0]?.key, "style")
 })
+
+test("Clés des réponses du modèle : tolérantes (libellé, accents, espaces) ; une clé inconnue reste ignorée", () => {
+  const a = answersFromModel(grid, [{ key: "Pages", value: "8" }, { key: "Paiement en ligne", value: "oui" }, { key: "style", value: "animé" }, { key: "inconnue", value: "x" }])
+  assert.deepEqual(a, { pages: "8", paiement_en_ligne: "oui", style: "animé" })
+})

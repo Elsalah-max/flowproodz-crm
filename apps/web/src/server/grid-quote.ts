@@ -33,15 +33,22 @@ export type PrepareResult = { status: "proposed" | "skipped" | "incomplete" | "e
  * Le modèle dit « j'ai toutes les réponses » : le LOGICIEL calcule, enregistre une action en attente de validation et prévient le propriétaire.
  * Rien n'est envoyé au client à ce stade. Une demande incomplète ou impossible ne crée rien (jamais de devis inventé).
  */
-export async function prepareGridQuote(orgId: string, convId: string, contactId: string | null, request: QuoteRequest, notify: (text: string) => Promise<void>): Promise<PrepareResult> {
-  if (!request || request.ready !== true || !contactId) return { status: "skipped" }
+export async function prepareGridQuote(orgId: string, convId: string, contactId: string | null, request: QuoteRequest, notify: (text: string) => Promise<void>, lastCustomer = ""): Promise<PrepareResult> {
+  if (!request || !contactId) return { status: "skipped" }
   const [p] = await db.select({ offers: agentProfile.offers }).from(agentProfile).where(eq(agentProfile.organizationId, orgId)).limit(1)
   const wanted = fold(String(request.offer ?? ""))
-  const offer = (p?.offers ?? []).find((o) => o.name && fold(o.name) === wanted)
+  const all = p?.offers ?? []
+  // Nom exact d'abord ; sinon un nom qui contient l'autre ; sinon la seule offre qui a une grille (le modèle écrit parfois le nom de l'offre un peu différemment).
+  const withGrid = all.filter((o) => o.name && sanitizeGrid((o as { grid?: unknown }).grid))
+  const offer = all.find((o) => o.name && fold(o.name) === wanted) ?? (wanted ? withGrid.find((o) => fold(o.name).includes(wanted) || wanted.includes(fold(o.name))) : undefined) ?? (!wanted && withGrid.length === 1 ? withGrid[0] : undefined)
   const grid = offer ? sanitizeGrid((offer as { grid?: unknown }).grid) : null
   if (!offer || !grid) return { status: "skipped", reason: "offre sans grille de prix" }
+  const answers = answersFromModel(grid, request.answers)
+  const calcTry = computeGridQuote(grid, answers)
+  // « ready » du modèle OU toutes les réponses valides et le client vient de demander le devis : le logiciel décide, le propriétaire valide de toute façon.
+  if (request.ready !== true && !(calcTry.complete && /devis/i.test(lastCustomer))) return { status: "skipped", reason: "pas prêt" }
 
-  const calc = computeGridQuote(grid, answersFromModel(grid, request.answers))
+  const calc = calcTry
   if (!calc.complete) return { status: "incomplete", reason: calc.missing.length ? `réponses manquantes : ${calc.missing.join(", ")}` : `réponses impossibles : ${calc.invalid.map((x) => `${x.key} (${x.reason})`).join(" ; ")}` }
 
   const [c] = await db.select({ id: contact.id, firstName: contact.firstName, lastName: contact.lastName }).from(contact).where(and(eq(contact.id, contactId), eq(contact.organizationId, orgId))).limit(1)
