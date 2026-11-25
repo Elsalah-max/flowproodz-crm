@@ -9,15 +9,20 @@ import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection 
 import { newId } from "./util"
 import { questionRef } from "./owner-answer"
 import { instructions } from "./agent-inbox-instructions"
-import { checkReply, normalizeForClient } from "./reply-guard"
+import { checkReply, normalizeForClient, stripRepeatedIntro } from "./reply-guard"
 import { factsBlock } from "./contact-facts"
 import { OPT_OUT_PREFIX } from "./contact-facts-core"
 import { catalogOf } from "./media-library"
 import { formatCatalog, pickMedia } from "./media-library-core"
 import { sendMediaReply } from "./media-send"
+import { clientRefusal, detectOutOfRole } from "@/lib/role-scope"
 import { BRIEF_SCHEMA, applyBriefUpdate, emptyBrief as emptyBriefValue, formatBrief } from "./contact-brief-core"
 import type { Brief } from "./contact-brief-core"
 import { loadBrief, saveBrief } from "./contact-brief"
+import { availabilityBlock, prepareAppointment } from "./agent-appointments"
+import type { AppointmentRequest } from "./agent-appointments"
+import { prepareGridQuote } from "./grid-quote"
+import type { QuoteRequest } from "./grid-quote"
 import { dossierForInbox } from "./contact-file"
 import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from "./contact-file-format"
 
@@ -25,7 +30,7 @@ import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from 
 // L'Agent lit le message du client et, selon le réglage choisi,
 // prépare une réponse à valider, l'envoie seul (mode automatique, e-mail), ou passe la main à un humain.
 
-const REPLY_SCHEMA = {
+export const REPLY_SCHEMA = {
   type: "object",
   properties: {
     // Écrite EN PREMIER : l'Agent réfléchit avant de répondre. Jamais envoyée au client.
@@ -63,13 +68,33 @@ const REPLY_SCHEMA = {
       description:
         "true UNIQUEMENT si le client dit clairement qu'il ne veut plus être contacté ou qu'il n'est plus intéressé (« j'ai plus besoin », « pas intéressé », « arrêtez de m'écrire », « j'ai déjà acheté ailleurs »). Dans ce cas : remercie poliment, ne vends rien, ne pose aucune question de vente, n'insiste pas. false pour une simple hésitation (« je dois réfléchir », « c'est cher »).",
     },
+    quote_request: {
+      type: "object",
+      description:
+        "Uniquement si une offre de la fiche a une GRILLE DE PRIX et que le client veut un devis : le nom exact de l'offre, ses réponses aux questions de la grille (par clé) et ready = true SEULEMENT quand tu as TOUTES les réponses. Sinon offer = \"\", answers = [] et ready = false. Tu n'écris JAMAIS un prix ni un total : le logiciel calcule.",
+      properties: {
+        offer: { type: "string" },
+        ready: { type: "boolean" },
+        answers: { type: "array", items: { type: "object", properties: { key: { type: "string" }, value: { type: "string" } }, required: ["key", "value"], additionalProperties: false } },
+      },
+      required: ["offer", "ready", "answers"],
+      additionalProperties: false,
+    },
+    appointment_request: {
+      type: "object",
+      description:
+        "Uniquement quand le client a CHOISI un créneau de la liste <creneaux_disponibles> ET un mode : slot = l'identifiant exact du créneau, mode = visio, telephone ou sur_place, ready = true. Sinon slot = \"\", mode = \"\" et ready = false. Tu ne confirmes jamais un rendez-vous toi-même.",
+      properties: { slot: { type: "string" }, mode: { type: "string" }, ready: { type: "boolean" } },
+      required: ["slot", "mode", "ready"],
+      additionalProperties: false,
+    },
     brief: { ...BRIEF_SCHEMA, description: "Le dossier commercial de cette personne, MIS À JOUR après son dernier message et ta réponse (jamais montré au client). Repars du <dossier_commercial> fourni s'il existe : garde ce qui reste vrai, corrige ce qui a changé, ajoute ce qui est nouveau." },
   },
-  required: ["analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "media", "opt_out", "brief"],
+  required: ["analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "media", "opt_out", "brief", "quote_request", "appointment_request"],
   additionalProperties: false,
 }
 
-type Draft = { analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; media: string[]; optOut: boolean; briefRaw?: unknown }
+type Draft = { analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; media: string[]; optOut: boolean; briefRaw?: unknown; quoteRequest?: unknown; appointmentRequest?: unknown }
 
 /** Rédige la prochaine réponse de la conversation (sans rien envoyer). */
 /** Question déjà posée au propriétaire, sans réponse : l'Agent continue la conversation sans jamais répondre à sa place. */
@@ -114,6 +139,28 @@ export async function draftReply(
   // et le comprend bien mieux. AGENT_INBOX_MODEL impose un modèle (comparaisons, changement sans toucher au code) ;
   // AGENT_DIALECT_MODEL=off désactive le choix automatique.
   const lastCustomer = [...msgs].reverse().find((m) => m.fromCustomer)?.content ?? ""
+  // Un client demande à l'Agent de générer des images ou des vidéos : réponse FIXE (un commercial n'en génère pas), sans modèle.
+  const outOfRole = detectOutOfRole(lastCustomer)
+  if (outOfRole === "image" || outOfRole === "video")
+    return {
+      analysis: "",
+      reply: clientRefusal(org?.name ?? ""),
+      handoff: false,
+      reason: "",
+      askOwner: "",
+      note: "",
+      important: false,
+      media: [],
+      optOut: false,
+      briefNext: null,
+      problems: [],
+      channel: conv.channel,
+      contactId: conv.contactId,
+      contactEmail: c?.email ?? null,
+      contactPhone: c?.phone ?? null,
+      contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null },
+      contactName,
+    }
   const model = process.env.AGENT_INBOX_MODEL || (process.env.AGENT_DIALECT_MODEL !== "off" && isDialectMessage(lastCustomer) ? MODEL_SMART : MODEL_FAST)
   // Faits datés (appels passés, derniers échanges, devis, refus…) : mêmes garde-fous que le dossier — jamais si l'identité du contact n'est pas certaine.
   const facts = conv.contactId && !dossier.uncertain ? await factsBlock(orgId, conv.contactId, "inbox") : ""
@@ -124,7 +171,9 @@ export async function draftReply(
   // Bibliothèque de l'entreprise (photos, plans, brochures) : seulement sur WhatsApp, où l'envoi de fichiers est géré.
   const catalogItems = conv.channel === "WhatsApp" ? await catalogOf(orgId) : []
   const catalog = formatCatalog(catalogItems)
-  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog)}${opts.pendingOwnerQuestion ? waitingOwnerBlock(opts.pendingOwnerQuestion) : ""}`
+  // Créneaux de rendez-vous libres, calculés depuis l'agenda (vide si le propriétaire n'a pas renseigné ses horaires).
+  const apptBlock = await availabilityBlock(orgId).catch(() => "")
+  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog)}${opts.pendingOwnerQuestion ? waitingOwnerBlock(opts.pendingOwnerQuestion) : ""}${apptBlock}`
   const generate = (extra: ChatMessage[] = []) =>
     callModel({
       orgId,
@@ -142,18 +191,22 @@ export async function draftReply(
     let d: Draft
     try {
       const parsed = JSON.parse(text) as Partial<Draft> & { ask_owner?: string }
-      d = { analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true, briefRaw: (parsed as { brief?: unknown }).brief }
+      d = { analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true, briefRaw: (parsed as { brief?: unknown }).brief, quoteRequest: (parsed as { quote_request?: unknown }).quote_request, appointmentRequest: (parsed as { appointment_request?: unknown }).appointment_request }
     } catch {
       d = { analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, media: [], optOut: false }
     }
     if (d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie ça et je reviens vers vous très vite." }
     if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie avec mon responsable et je reviens vers vous très vite.", handoff: true, reason: "Réponse impossible à préparer" }
-    return { ...d, reply: normalizeForClient(d.reply, customerText) }
+    return { ...d, reply: stripRepeatedIntro(normalizeForClient(d.reply, customerText), msgs.some((m) => !m.fromCustomer && m.byAgent && m.delivery), lastCustomer) }
   }
   // Contrôle avant envoi : prix, promesses, délais, identité, alphabet. Les messages d'attente (ask_owner) et les passages de main ne sont pas concernés.
   const customerText = msgs.filter((m) => m.fromCustomer).map((m) => m.content).join("\n")
   // Ce que l'Agent est en droit de citer : la fiche de l'entreprise ET ce que le CRM sait de CE contact (devis, dates, appels) — sinon un devis rappelé à un client serait pris pour un prix inventé.
-  const check = (x: Draft) => (x.askOwner || x.handoff ? [] : checkReply({ reply: x.reply, knowledge: `${biz.text}\n${catalog}\n${dossier.block}\n${facts}\n${briefBlock}`, clientText: customerText, mediaCount: x.media.length, quoteNumbers: biz.quoteNumbers }))
+  // Une question au propriétaire (ou un passage de main) n'exempte pas la réponse de tout contrôle : un délai inventé ou un mot interdit y est aussi bloqué.
+  const askSafe = (p: string) => /^(promesse|mot interdit|remise de|répond en lettres arabes)/.test(p)
+  const fullCheck = (x: Draft) =>
+    checkReply({ reply: x.reply, knowledge: `${biz.text}\n${catalog}\n${dossier.block}\n${facts}\n${briefBlock}`, clientText: customerText, mediaCount: x.media.length, quoteNumbers: biz.quoteNumbers, discountCapPct: biz.discountCap, forbiddenWords: biz.forbidden })
+  const check = (x: Draft) => (x.handoff || (x.askOwner && !opts.pendingOwnerQuestion) ? [] : fullCheck(x))
   const res = await generate()
   let d = parseDraft(res.text)
   let problems = check(d)
@@ -162,7 +215,7 @@ export async function draftReply(
     try {
       const retry = await generate([
         { role: "assistant", content: res.text },
-        { role: "user", content: `Ta réponse ne peut pas être envoyée telle quelle : ${problems.join(" ; ")}. Réécris-la en corrigeant ces points : n'utilise que les prix et informations de la fiche de l'entreprise, ne promets rien qui n'y figure pas, et écris dans l'alphabet du client. Même format de réponse.` },
+        { role: "user", content: `Ta réponse ne peut pas être envoyée telle quelle : ${problems.join(" ; ")}. Réécris-la en corrigeant ces points : ${problems.some((p) => /prix que le client n'a pas demandé|chiffre absent/.test(p)) ? "supprime TOUS les montants et les prix de ta réponse (le client ne les a pas demandés) et pose à la place une question sur son besoin ; " : ""}${problems.some((p) => /délai/.test(p)) ? "n'annonce AUCUN délai chiffré : dis « dès que possible » ; " : ""}${problems.some((p) => /remise/.test(p)) ? "ne parle d'aucune remise tant que le client n'en parle pas ; " : ""}n'utilise que les informations de la fiche de l'entreprise, ne promets rien qui n'y figure pas, et écris dans l'alphabet du client. Même format de réponse.` },
       ])
       const d2 = parseDraft(retry.text)
       const p2 = check(d2)
@@ -174,6 +227,9 @@ export async function draftReply(
       if (!(e instanceof AgentUnavailable)) console.error("[agent] réécriture", e)
     }
   }
+  // Réponse « je demande au propriétaire » ou passage de main : seuls les contrôles de sécurité s'appliquent (délai inventé, mot interdit, remise hors plafond, alphabet) ;
+  // s'ils échouent, le message d'attente standard remplace la réponse. Jamais de délai promis au client dans un message d'attente.
+  if ((d.askOwner || d.handoff) && d.reply && !opts.pendingOwnerQuestion && fullCheck(d).some(askSafe)) d = { ...d, reply: FAILURE_HOLD_TEXT }
   // Dossier mis à jour (validé et borné par le logiciel) ; jamais pour un contact dont l'identité n'est pas certaine.
   const briefNext = conv.contactId && !dossier.uncertain ? applyBriefUpdate(prevBrief?.brief ?? emptyBriefValue(), d.briefRaw, new Date()) : null
   return { ...d, briefNext, problems, channel: conv.channel, contactId: conv.contactId, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName }
@@ -353,7 +409,24 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     await noteContact(orgId, d.contactId, d.note)
     // Dossier commercial vivant : enregistré même si la réponse est retenue (ce que le client a dit reste vrai).
     if (d.contactId && d.briefNext) await saveBrief(orgId, d.contactId, d.briefNext).catch((e) => console.error("[agent] dossier commercial", e))
-    // Mode d'inspection (AGENT_DEBUG_ANALYSIS=1) : la réflexion interne de l'Agent est laissée en note, pour comprendre ses choix. Jamais envoyée au client.
+    // Devis calculé par le LOGICIEL à partir de la grille de prix de l'offre : le propriétaire valide (OUI sur WhatsApp) avant tout envoi au client.
+    if (d.contactId && d.quoteRequest) {
+      const r = await prepareGridQuote(orgId, convId, d.contactId, d.quoteRequest as QuoteRequest, (t) => notifyOwner(orgId, st.ownerWhatsapp, t), last.content).catch((e) => {
+        console.error("[agent] devis depuis la grille", e)
+        return { status: "error" as const, reason: "erreur technique" }
+      })
+      if (r.status === "proposed") await note(convId, `📄 Devis préparé par le logiciel (${r.total} HT) : en attente de la validation du propriétaire.`)
+      else if (r.status === "incomplete" || r.status === "error") await note(convId, `Devis non préparé : ${r.reason ?? "informations incomplètes"}.`)
+    }
+    // Rendez-vous : le LOGICIEL vérifie le créneau choisi ; le propriétaire valide (OUI) avant toute réservation et toute confirmation au client.
+    if (d.contactId && d.appointmentRequest) {
+      const r = await prepareAppointment(orgId, convId, d.contactId, d.appointmentRequest as AppointmentRequest, (t) => notifyOwner(orgId, st.ownerWhatsapp, t)).catch((e) => {
+        console.error("[agent] rendez-vous", e)
+        return { status: "error" as const, reason: "erreur technique" }
+      })
+      if (r.status === "proposed") await note(convId, `📅 Rendez-vous proposé (${r.label}) : en attente de la validation du propriétaire.`)
+      else if (r.status === "invalid" || r.status === "error") await note(convId, `Rendez-vous non enregistré : ${r.reason ?? "demande invalide"}.`)
+    }    // Mode d'inspection (AGENT_DEBUG_ANALYSIS=1) : la réflexion interne de l'Agent est laissée en note, pour comprendre ses choix. Jamais envoyée au client.
     if (process.env.AGENT_DEBUG_ANALYSIS === "1" && d.analysis) await note(convId, `🧠 Analyse de l'Agent : ${d.analysis}`)
     // Le client dit qu'il ne veut plus être contacté : trace écrite dans sa fiche (les relances automatiques s'arrêtent) et propriétaire prévenu.
     if (d.optOut && d.contactId) {
@@ -386,7 +459,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     // jamais à chaque message. La note, elle, reste dans le dossier du contact.
     if (d.note && d.important) await notifyOwner(orgId, st.ownerWhatsapp, `💬 ${d.contactName} (${d.channel}) : ${d.note}`)
     // Une seule réponse en attente par conversation : la nouvelle remplace l'ancienne.
-    await db.update(agentAction).set({ status: "cancelled", decidedAt: new Date() }).where(and(eq(agentAction.conversationId, convId), eq(agentAction.status, "pending")))
+    await db.update(agentAction).set({ status: "cancelled", decidedAt: new Date() }).where(and(eq(agentAction.conversationId, convId), eq(agentAction.status, "pending"), eq(agentAction.kind, "reply")))
     const autoNow = st.replyMode === "auto"
     // Contrôle avant envoi : si la réponse contient un prix, une promesse ou un délai absents de la fiche, elle n'est PAS envoyée.
     // Elle devient un brouillon, avec un avertissement dans la conversation ; en mode automatique, le propriétaire est prévenu.

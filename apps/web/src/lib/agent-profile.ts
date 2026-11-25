@@ -81,6 +81,34 @@ export const GENERAL_QUESTIONS: Question[] = [
     hintEn: "E.g. complaint, discount request, amount above 10,000, unhappy client.",
     long: true,
   }),
+  q("appt_hours", "Vos horaires de rendez-vous", "Your appointment hours", {
+    hintFr: "Pour que l'Agent propose des créneaux. Ex. : Lun-Sam 09:00-12:00 / 14:00-17:00 ; Dim fermé.",
+    hintEn: "So the Agent can offer time slots. E.g. Mon-Sat 09:00-12:00 / 14:00-17:00; Sun closed.",
+  }),
+  q("appt_duration", "Durée d'un rendez-vous (minutes)", "Appointment length (minutes)", { hintFr: "15 à 240. Par défaut : 30.", hintEn: "15 to 240. Default: 30." }),
+  q("appt_modes", "Types de rendez-vous proposés", "Appointment types offered", {
+    hintFr: "Ex. : visio, téléphone, sur place. « Sur place » n'est proposé que si vous donnez une adresse.",
+    hintEn: "E.g. video, phone, on site. On-site is only offered if you give an address.",
+  }),
+  q("appt_link", "Votre lien de visio permanent (facultatif)", "Your permanent video link (optional)", {
+    hintFr: "Ex. : https://meet.google.com/xxx-xxxx-xxx. Sans lien, l'Agent crée un lien Jitsi unique pour chaque rendez-vous.",
+    hintEn: "E.g. https://meet.google.com/xxx-xxxx-xxx. Without a link, the Agent creates a unique Jitsi link for each appointment.",
+  }),
+  q("appt_address", "Adresse des rendez-vous sur place (facultatif)", "On-site appointment address (optional)", {}),
+  q("brand_style", "Votre image de marque : comment l'Agent doit parler en votre nom", "Your brand image: how the Agent should speak on your behalf", {
+    hintFr: "Ex. : marque premium et élégante, vouvoiement, jamais familier ; ou jeune, dynamique, tutoiement et emojis.",
+    hintEn: "E.g. premium and elegant, formal, never casual; or young, dynamic, informal with emojis.",
+    long: true,
+  }),
+  q("brand_forbidden", "Mots et expressions à ne JAMAIS utiliser", "Words and phrases to NEVER use", {
+    hintFr: "Séparés par des virgules. Ex. : pas cher, bradé, promo, discount. L'Agent ne les écrira jamais, et une réponse qui en contient est retenue.",
+    hintEn: "Separated by commas. E.g. cheap, bargain, promo. The Agent will never write them, and a reply containing one is held back.",
+  }),
+  q("brand_signature", "Formules à privilégier", "Phrases to prefer", {
+    hintFr: "Ex. : « Au plaisir de vous accompagner », « Votre projet, notre priorité ».",
+    hintEn: "E.g. \"Happy to help\", \"Your project, our priority\".",
+    long: true,
+  }),
   q("never", "Ce que l'Agent ne doit JAMAIS dire ou promettre", "What the Agent must NEVER say or promise", {
     hintFr: "Ex. : ne jamais promettre une date de livraison, ne jamais donner de remise.",
     hintEn: "E.g. never promise a delivery date, never give a discount.",

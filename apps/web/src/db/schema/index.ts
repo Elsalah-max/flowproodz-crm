@@ -663,7 +663,7 @@ export const agentProfile = pgTable("agent_profile", {
   answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
   tone: text("tone").notNull().default("vous_chaleureux"),
   languages: jsonb("languages").$type<string[]>().notNull().default(["fr"]),
-  offers: jsonb("offers").$type<{ name: string; description: string; price: string; priceRule?: "direct" | "indicative" | "quote"; discountRule?: "owner" | "none"; askFirst?: string }[]>().notNull().default([]),
+  offers: jsonb("offers").$type<{ name: string; description: string; price: string; priceRule?: "direct" | "indicative" | "quote"; discountRule?: "owner" | "none" | "margin"; marginPct?: number; counterpart?: string; askFirst?: string; grid?: import("../../lib/price-grid").PriceGrid }[]>().notNull().default([]),
   faq: jsonb("faq").$type<{ q: string; a: string }[]>().notNull().default([]),
   summary: text("summary"),
   summaryValidatedAt: timestamp("summary_validated_at"),
@@ -957,3 +957,21 @@ export const contactBrief = pgTable(
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.contactId] })],
 )
+
+/** Audit de fiabilité de l'Agent (migration 049) : situations types rejouées sur la fiche de l'entreprise, score et détail. */
+export const agentAudit = pgTable("agent_audit", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("running"),
+  score: integer("score"),
+  critical: integer("critical"),
+  verdict: text("verdict"),
+  details: jsonb("details").$type<unknown[]>().notNull().default([]),
+  profileUpdatedAt: timestamp("profile_updated_at"),
+  error: text("error"),
+  startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  finishedAt: timestamp("finished_at"),
+})

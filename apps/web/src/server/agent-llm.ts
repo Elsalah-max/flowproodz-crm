@@ -1,11 +1,12 @@
 import OpenAI, { toFile } from "openai"
-import { and, asc, count, eq, gte } from "drizzle-orm"
+import { and, asc, count, eq, gte, ne } from "drizzle-orm"
 import { db } from "@/db"
 import { agentDocument, agentProfile, agentUsage, member, organization, user } from "@/db/schema"
 import { LANGUAGE_LABELS, SECTOR_LABELS, TONE_LABELS } from "@/lib/agent-profile"
 import type { Sector } from "@/lib/agent-profile"
 import { costUsd, stripNul } from "@/lib/agent-config"
-import { offerPromptLines, quoteOnlyNumbers } from "@/lib/offer-rules"
+import { charterBlock, parseForbidden } from "@/lib/brand-charter"
+import { discountCapPct, offerPromptLines, quoteOnlyNumbers } from "@/lib/offer-rules"
 import { newId } from "./util"
 
 // Appels à OpenAI pour l'Agent : clé, limite mensuelle par espace, journal de consommation, contexte de l'entreprise.
@@ -34,7 +35,7 @@ export async function agentQuota(orgId: string) {
   const [{ n } = { n: 0 }] = await db
     .select({ n: count() })
     .from(agentUsage)
-    .where(and(eq(agentUsage.organizationId, orgId), gte(agentUsage.createdAt, monthStart())))
+    .where(and(eq(agentUsage.organizationId, orgId), gte(agentUsage.createdAt, monthStart()), ne(agentUsage.kind, "audit")))
   return { used: n, quota: org?.quota ?? 0 }
 }
 
@@ -91,8 +92,9 @@ const safeParse = (s: string): Record<string, unknown> => {
 
 /** Un appel au modèle : vérifie la limite du mois, enregistre la consommation. */
 export async function callModel(input: CallInput): Promise<CallResult> {
+  // L'audit de fiabilité est un service de la plateforme : il ne consomme pas le quota mensuel du client (limité à 3 audits par jour).
   const { used, quota } = await agentQuota(input.orgId)
-  if (used >= quota) throw new AgentUnavailable("Limite mensuelle de l'Agent atteinte pour cet espace. Elle se renouvelle le 1er du mois.")
+  if (input.kind !== "audit" && used >= quota) throw new AgentUnavailable("Limite mensuelle de l'Agent atteinte pour cet espace. Elle se renouvelle le 1er du mois.")
   let res: OpenAI.Chat.Completions.ChatCompletion
   try {
     res = await openai().chat.completions.create({
@@ -149,6 +151,9 @@ export async function businessContext(orgId: string, orgName: string, audience: 
   if (p?.languages?.length) lines.push(`Langues : ${p.languages.map((l) => LANGUAGE_LABELS[l as keyof typeof LANGUAGE_LABELS]?.fr ?? l).join(", ")}`)
   if (p?.summary) lines.push("", "<fiche>", p.summary, "</fiche>")
   else if (p?.answers) lines.push("", "<reponses>", ...Object.entries(p.answers).map(([k, v]) => `${k} : ${v}`), "</reponses>")
+  // Charte de marque (image, mots interdits, formules) : donnée à l'Agent qui parle aux clients, indépendamment de la fiche validée.
+  const charter = audience === "client" ? charterBlock(p?.answers ?? {}) : ""
+  if (charter) lines.push("", charter)
   const offers = (p?.offers ?? []).filter((o) => o.name)
   if (offers.length) lines.push("", "<offres>", "Les lignes « Règle » sont des PERMISSIONS du propriétaire : elles priment sur tout le reste et tu ne les contournes jamais.", ...offers.flatMap((o) => offerPromptLines(o, audience)), "</offres>")
   const faq = (p?.faq ?? []).filter((f) => f.q && f.a)
@@ -162,5 +167,11 @@ export async function businessContext(orgId: string, orgName: string, audience: 
     } else lines.push("", `<document nom="${d.name}" type="${d.mime}">(document fourni, non lu automatiquement)</document>`)
   }
   lines.push("</entreprise>")
-  return { text: lines.join("\n"), trained: !!p?.summaryValidatedAt, quoteNumbers: quoteOnlyNumbers(offers) }
+  return {
+    text: lines.join("\n"),
+    trained: !!p?.summaryValidatedAt,
+    quoteNumbers: quoteOnlyNumbers(offers),
+    discountCap: discountCapPct(offers),
+    forbidden: audience === "client" ? parseForbidden(p?.answers?.brand_forbidden) : ([] as string[]),
+  }
 }

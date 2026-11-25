@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "@tanstack/react-router"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -9,6 +9,9 @@ import { errorMessage } from "@/lib/format"
 import { REPLY_MODES } from "@/lib/agent-config"
 import type { ReplyMode } from "@/lib/agent-config"
 import { saveAgentSettings } from "@/server/agent-chat"
+import { getAgentAudit, startAgentAudit } from "@/server/audit-fns"
+import type { AuditState } from "@/server/agent-audit"
+import { AuditCard } from "./audit-card"
 
 type Settings = { inboxEnabled: boolean; replyMode: string; offHoursOnly: boolean; officeStart: string; officeEnd: string; officeDays: number[]; maxAutoReplies: number; agentName: string | null; ownerWhatsapp: string | null }
 
@@ -19,11 +22,44 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
   const router = useRouter()
   const [f, setF] = useState({ ...settings, agentName: settings.agentName ?? "", ownerWhatsapp: settings.ownerWhatsapp ?? "" })
   const [busy, setBusy] = useState(false)
+  // Audit de fiabilité : état lu au chargement, puis toutes les 3 secondes tant qu'un audit tourne.
+  const [audit, setAudit] = useState<AuditState | null>(null)
+  const [auditBusy, setAuditBusy] = useState(false)
+  const [ack, setAck] = useState(false)
+  const loadAudit = async () => {
+    try {
+      const r = await getAgentAudit()
+      setAudit(r.access ? r.state : null)
+    } catch {
+      /* l'audit est facultatif : l'écran reste utilisable */
+    }
+  }
+  useEffect(() => {
+    void loadAudit()
+  }, [])
+  const auditRunning = audit?.latest?.status === "running"
+  useEffect(() => {
+    if (!auditRunning) return
+    const id = setInterval(() => void loadAudit(), 3000)
+    return () => clearInterval(id)
+  }, [auditRunning])
+  const runAudit = async () => {
+    setAuditBusy(true)
+    try {
+      await startAgentAudit()
+      await loadAudit()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setAuditBusy(false)
+    }
+  }
+  const needsAck = f.inboxEnabled && f.replyMode === "auto" && settings.replyMode !== "auto" && !audit?.allowsAuto
   const pct = usage.quota ? Math.min(100, Math.round((usage.used / usage.quota) * 100)) : 0
   const save = async () => {
     setBusy(true)
     try {
-      await saveAgentSettings({ data: { ...f, replyMode: f.replyMode as ReplyMode, offHoursOnly: false, maxAutoReplies: Math.round(Number(f.maxAutoReplies) || 8) } })
+      await saveAgentSettings({ data: { ...f, replyMode: f.replyMode as ReplyMode, offHoursOnly: false, maxAutoReplies: Math.round(Number(f.maxAutoReplies) || 8), acknowledgeRisk: needsAck ? ack : undefined } })
       toast.ok(t("agentSet.saved"))
       await router.invalidate()
     } catch (e) {
@@ -34,6 +70,7 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
   }
   return (
     <div className="grid gap-4">
+      <AuditCard state={audit} canRun={canEdit} busy={auditBusy} onRun={() => void runAudit()} />
       <form
         className="grid gap-5 rounded-xl border bg-card p-5"
         onSubmit={(e) => {
@@ -72,6 +109,12 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
             ))}
           </fieldset>
 
+          {needsAck && (
+            <label className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm" data-testid="as-ack">
+              <input type="checkbox" className="mt-1 size-4 accent-[#FC5F00]" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+              <span>{t("agaudit.ack")}</span>
+            </label>
+          )}
           <p className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm" data-testid="as-always">{t("agentSet.always")}</p>
 
           <Field label={t("agentSet.ownerWhatsapp")} htmlFor="as-owner-wa">

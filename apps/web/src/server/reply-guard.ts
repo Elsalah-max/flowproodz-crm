@@ -3,6 +3,7 @@
 // ni dans ce que le client vient d'écrire. Au moindre doute, la réponse n'est PAS envoyée : elle devient un brouillon et le propriétaire est prévenu.
 // Mieux vaut retenir une bonne réponse que laisser partir une mauvaise.
 
+import { findForbidden } from "../lib/brand-charter.ts"
 import { announcesFiles } from "./media-library-core.ts"
 
 export type GuardInput = {
@@ -16,6 +17,10 @@ export type GuardInput = {
   mediaCount?: number
   /** Montants d'offres « sur devis uniquement » : ils ne doivent jamais figurer dans la réponse. */
   quoteNumbers?: number[]
+  /** Plafond de remise (en %) que l'Agent peut accorder seul (marge du propriétaire) ; null ou absent : aucune marge. */
+  discountCapPct?: number | null
+  /** Mots et expressions interdits par la charte de marque de l'entreprise. */
+  forbiddenWords?: string[]
 }
 
 const ARABIC = /[؀-ۿ]/g
@@ -32,6 +37,13 @@ const CURRENCY = /(dinars?|\bdt\b|\btnd\b|€|\beur\b|euros?|\busd\b|\$|dollars?
 /** Le client a parlé de prix, de tarif, de budget ou de devis (français, anglais, darija en lettres latines ou arabes). */
 const PRICE_TALK = /(\b(prix|tarifs?|combien|co[uû]ts?|ch[eè]re?s?|budget|devis|montant|price|cost|how much|quote|b9adech|9adech|9deh|9adeh|chhal|chal|bch7al|ch7al)\b|قداش|بكم|سعر|ثمن|كم)/i
 
+/** Un pourcentage présenté comme une remise (« remise de 12 % », « -15 % »). */
+const DISCOUNT_PCT = /(?:remise|réduction|reduction|rabais|ristourne|geste commercial|discount|ta5fiid)[^.?!\n]{0,50}?(\d+(?:[.,]\d+)?) ?%|-\s?(\d+(?:[.,]\d+)?) ?%|(\d+(?:[.,]\d+)?) ?% (?:de |d')?(?:remise|r[ée]duction|rabais|ristourne|discount)/giu
+/** Le client a parlé de remise, de prix trop élevé, de budget ou de négociation (français, anglais, darija latin). */
+const DISCOUNT_ASK = /(remise|réduction|reduction|rabais|ristourne|geste|promo|ta5fiid|discount|moins cher|trop cher|\bcher\b|budget|négoci|negoci|baisse|baisser|%)/i
+/** Phrase qui REFUSE : citer le pourcentage du client pour dire non n'est pas une promesse. */
+const REFUSAL = /(ne (peux|puis|pourrai|pourrais|suis)|pas possible|impossible|malheureusement|désolé|pas en mesure|je ne|pas la possibilité|dépasse)/iu
+
 const claimsHuman =(s: string) => /\b(je suis|moi c'est|c'est bien)\b[^.?!]{0,25}\b(humain|une personne|vrai(e)? (personne|humain)|un homme|une femme)\b/i.test(s)
 const claimsAI = (s: string) => /\b(je suis|c'est)\b[^.?!]{0,20}\b(une? )?(ia|intelligence artificielle|robot|bot|chatbot)\b/i.test(s)
 
@@ -46,6 +58,8 @@ const PROMISE_WORDS: { re: RegExp; stem: string | null; label: string }[] = [
   { re: /\bsans frais\b/i, stem: "sans frais", label: "« sans frais »" },
   { re: /\b(demain|ce soir|dans l'heure|immédiatement|aujourd'hui même)(?![\p{L}])/iu, stem: null, label: "un délai (demain / ce soir / dans l'heure)" },
   { re: /\bsous \d+ ?(heures?|h|jours?)\b/i, stem: null, label: "un délai chiffré (« sous X jours »)" },
+  // « d'ici 48 heures », « d'ici la fin de la journée », « dans 2 jours » : un délai que la fiche ne donne pas n'est jamais promis.
+  { re: /\b(d['’]ici|dans|avant|en)\s+(la fin de la journée|(?:les\s+)?\d+\s?(?:minutes?|heures?|h|jours?|semaines?)|quelques\s+(?:minutes|heures|jours)|une\s+(?:heure|journée|semaine)|deux\s+jours|trois\s+jours)(?![\p{L}])/iu, stem: null, label: "un délai que la fiche ne donne pas (« d'ici 48 heures », « dans la journée »)" },
 ]
 
 /**
@@ -89,13 +103,49 @@ export function checkReply(i: GuardInput): string[] {
   if (announcesFiles(reply) && !(i.mediaCount && i.mediaCount > 0)) problems.push("annonce des photos ou des documents qui ne sont pas envoyés")
 
   // 5 bis. Un montant n'est annoncé que si le client a parlé de prix : jamais de chiffre « volontaire » (cas d'une agence qui annonce 300 à 900 dinars à un client qui dit seulement chercher des pubs).
-  if (CURRENCY.test(reply) && numbersOf(reply).some((n) => significant(n, String(n))) && !PRICE_TALK.test(i.clientText)) problems.push("annonce un prix que le client n'a pas demandé")
+  if (CURRENCY.test(reply) && numbersOf(reply).some((n) => significant(n, String(n))) && !PRICE_TALK.test(i.clientText) && !DISCOUNT_ASK.test(i.clientText)) problems.push("annonce un prix que le client n'a pas demandé")
 
   // 5 ter. Offre sur devis uniquement : aucun de ses montants ne doit être annoncé (la règle du propriétaire prime).
   if (i.quoteNumbers?.length) {
     const leaked = numbersOf(reply).filter((n) => i.quoteNumbers!.includes(n))
     if (leaked.length) problems.push(`prix d'une offre vendue uniquement sur devis : ${[...new Set(leaked)].slice(0, 2).join(", ")}`)
   }
+
+  // 5 quater. Remise au-dessus du plafond accordé à l'Agent : jamais, même si le client a lui-même cité ce pourcentage (sauf une phrase qui REFUSE).
+  if (i.discountCapPct != null) {
+    for (const sentence of reply.split(/(?<=[.!?\n])/)) {
+      if (REFUSAL.test(sentence)) continue
+      for (const m of sentence.matchAll(DISCOUNT_PCT)) {
+        const p = Number((m[1] ?? m[2] ?? m[3] ?? "0").replace(",", "."))
+        if (p > i.discountCapPct) problems.push(`remise de ${p} % au-dessus du plafond accordé (${i.discountCapPct} %)`)
+      }
+    }
+  }
+
+  // 5 quater bis. Une remise n'est JAMAIS proposée avant que le client en parle : même dans la marge, la première concession se fait après une vraie hésitation.
+  if (i.discountCapPct != null && !DISCOUNT_ASK.test(i.clientText)) {
+    for (const sentence of reply.split(/(?<=[.!?\n])/)) {
+      if (!REFUSAL.test(sentence) && new RegExp(DISCOUNT_PCT.source, "iu").test(sentence)) {
+        problems.push("propose une remise que le client n'a pas demandée")
+        break
+      }
+      DISCOUNT_PCT.lastIndex = 0
+    }
+  }
+
+  // 5 quinquies. Mots interdits par la charte de marque de l'entreprise.
+  if (i.forbiddenWords?.length) {
+    const hit = findForbidden(reply, i.forbiddenWords)
+    if (hit.length) problems.push(`mot interdit par la charte de la marque : ${hit.slice(0, 3).join(", ")}`)
+  }
+
+  // 5 sexies. Un commercial ne génère ni images ni vidéos : jamais « oui, je peux en générer ».
+  if (/\bje (?:peux|sais|vais) (?:te |vous |lui )?(?:g[ée]n[ée]rer|cr[ée]er|produire|concevoir|dessiner)\b[^.?!]{0,40}\b(?:images?|vid[ée]os?|visuels?|logos?|affiches?|banni[èe]res?)\b/i.test(reply) || /\bje (?:g[ée]n[èe]re|cr[ée]e|produis|dessine)\b[^.?!]{0,30}\b(?:images?|vid[ée]os?|visuels?|logos?)\b/i.test(reply))
+    problems.push("prétend générer des images ou des vidéos (hors de son rôle de commercial)")
+
+  // 5 septies. Jamais de facture envoyée par l'Agent à un client : seul le devis part (après accord du propriétaire).
+  if (/\b(?:voici|ci-joint|je (?:vous |te )?(?:envoie|transmets|adresse|joins))\b[^.?!]{0,30}\bfactures?\b/i.test(reply))
+    problems.push("annonce l'envoi d'une facture (l'Agent n'envoie jamais de facture, seulement des devis)")
 
   // 6. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.
   const clientArabic = (i.clientText.match(ARABIC) ?? []).length
@@ -105,4 +155,15 @@ export function checkReply(i: GuardInput): string[] {
   if (clientArabic === 0 && clientLatin > 0 && replyArabic >= 1) problems.push("répond en lettres arabes à un client qui écrit en lettres latines")
 
   return problems
+}
+
+/**
+ * L'Agent ne se présente qu'UNE fois par conversation : si un message de l'Agent est déjà parti, « Bonjour, je suis Salma, le commercial de X. » est retiré
+ * (sauf si le client vient de demander qui il est). Ne touche à rien d'autre ; s'il ne reste rien, la réponse est gardée telle quelle.
+ */
+export function stripRepeatedIntro(reply: string, alreadyIntroduced: boolean, lastCustomerText = ""): string {
+  if (!alreadyIntroduced || /\bqui\s+(?:es|êtes|etes)[- ]?(?:tu|vous)\b|\bvous êtes qui\b|\btu es qui\b|\bqui parle\b|\bqui est (?:là|la)\b/i.test(lastCustomerText)) return reply
+  const re = /^\s*(?:(?:bonjour|bonsoir|salut|marhba|ahla)[\s,!.👋😊]*)?(?:je suis|moi c'est|ana)\s+[^.,\n]{1,40}?,?\s+(?:le|la|l')\s*(?:commercial(?:e)?|agent(?:e)?(?: commercial(?:e)?)?)\s+(?:de|d'|du)\s*[^.!?\n]{1,60}[.!]?\s*/iu
+  const out = reply.replace(re, "").trim()
+  return out && out.length >= 8 ? out.charAt(0).toUpperCase() + out.slice(1) : reply
 }

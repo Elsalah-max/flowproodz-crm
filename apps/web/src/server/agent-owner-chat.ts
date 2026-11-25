@@ -4,6 +4,7 @@ import { MODEL_FAST } from "@/lib/agent-config"
 import { agentAction, agentChat, agentChatMessage, agentOwnerQuestion, contact, conversation, member, message, organization, user } from "@/db/schema"
 import { AgentUnavailable, businessContext, callModel } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
+import { detectIdentityQuestion, detectOutOfRole, ownerIdentityReply, ownerRefusal, stripUnneededConfirm } from "@/lib/role-scope"
 import { MAX_STEPS, chatInstructions, ownerGreeting, pickModel, selfIntro } from "./agent-chat"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
 import { sendToChannel, settingsOf } from "./agent-inbox-core"
@@ -138,6 +139,23 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       await sendWhatsAppText(orgId, fromPhone, result)
       return
     }
+    // Demande hors du rôle d'un commercial (images, vidéos, stratégie, contenu, code) : réponse FIXE, jamais « oui je peux », sans passer par le modèle.
+    const outOfRole = detectOutOfRole(clean)
+    if (outOfRole) {
+      const reply = ownerRefusal(outOfRole)
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
+      await sendWhatsAppText(orgId, fromPhone, reply)
+      return
+    }
+    // « Tu sais qui je suis ? » : réponse FIXE (il connaît toujours son propriétaire), sans modèle.
+    if (!pending && detectIdentityQuestion(clean)) {
+      const reply = ownerIdentityReply(owner.name, (await settingsOf(orgId)).agentName ?? "", org.name)
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
+      await sendWhatsAppText(orgId, fromPhone, reply)
+      return
+    }
     if (!pending && GREETING.test(clean)) {
       const firstName = owner.name.split(/\s+/)[0] || owner.name
       // Présentation complète une seule fois (premier message de la discussion) ; ensuite il ne se représente plus.
@@ -162,7 +180,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       chatInstructions({ organizationName: org.name, name: owner.name, currency: org.currency, agentName: (await settingsOf(orgId)).agentName }),
       "",
       "- Tu réponds par WhatsApp : reste très court (3-4 lignes au plus), sans mise en forme markdown. Exception : quand tu présentes des prospects après analyze_prospects, donne pour chacun 3 lignes au plus (niveau, pourquoi maintenant, comment le contacter), sans markdown ; un accusé « je vérifie » est déjà parti, donne directement le résultat sans le répéter.",
-      "- Pour toute action proposée, termine par « Réponds OUI pour confirmer, ou NON pour annuler. »",
+      "- Termine par « Réponds OUI pour confirmer, ou NON pour annuler. » UNIQUEMENT quand tu viens d'enregistrer une action avec un outil propose_… ; jamais après une simple question (pour une question, pose-la normalement, sans OUI/NON).",
       "- Ici tu parles au propriétaire de l'entreprise, ton collègue, jamais à un client : ne lui présente pas les offres ou les prix de l'entreprise comme si tu essayais de les lui vendre. Les informations « entreprise » ci-dessus te servent à répondre à SES questions et à préparer le travail commercial (prospects à relancer, messages à envoyer aux clients).",
       isFirstMessage
         ? `- C'est le tout premier message de cette discussion : avant de répondre à sa demande (s'il y en a une), présente-toi en une phrase : « ${selfIntro((await settingsOf(orgId)).agentName, org.name)} » (jamais comme l'assistant de ${owner.name}), avec 1-2 exemples concrets de ce qu'il peut te demander (ex. « donne-moi 3 prospects à relancer », « où en est [contact] ? »).`
@@ -173,6 +191,8 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     let answer = ""
     // Analyse de prospects : première réponse immédiate (« je vérifie »), le résultat arrive ensuite dans un second message.
     let ackSent = false
+    // Une action a-t-elle été enregistrée à ce tour ? Sinon « Réponds OUI pour confirmer » n'a aucun sens et est retiré.
+    let actionProposed = false
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
         const res = await callModel({ orgId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 1600, effort: "low" })
@@ -193,6 +213,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
         for (const tc of res.toolCalls) {
           try {
             const r = await runChatTool(ctx, tc.name, tc.input)
+            if (r.actionId) actionProposed = true
             messages.push({ role: "tool", toolCallId: tc.id, content: r.text })
           } catch (e) {
             messages.push({ role: "tool", toolCallId: tc.id, content: `Erreur : ${e instanceof Error ? e.message : "inconnue"}` })
@@ -204,7 +225,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       answer = e instanceof AgentUnavailable ? e.message : "L'Agent n'a pas pu répondre, réessaie dans un instant."
     }
     // Des questions clients attendent : rappeler comment y répondre explicitement (rien n'est transmis sinon).
-    const finalAnswer = (answer || "…") + answerHowTo(pendingQs)
+    const finalAnswer = ((actionProposed ? answer : stripUnneededConfirm(answer)) || "…") + answerHowTo(pendingQs)
     await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: finalAnswer })
     await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
     await sendWhatsAppText(orgId, fromPhone, finalAnswer)
