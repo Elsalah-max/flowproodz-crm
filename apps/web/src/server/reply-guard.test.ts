@@ -145,11 +145,20 @@ test("DÉLAI INVENTÉ (« d'ici 48 heures », « d'ici la fin de la journée »,
   assert.deepEqual(run("Je reviens vers vous d'ici 48 heures.", "Le délai est d'ici 48 heures."), [], "permis quand la fiche le dit")
 })
 
+test("FACTURE : l'Agent n'annonce jamais l'envoi d'une facture ; parler d'une facture existante reste permis", () => {
+  const run = (reply: string) => checkReply({ reply, knowledge: "", clientText: "Et la facture ?" })
+  assert.ok(run("Voici votre facture, merci.").some((x) => /facture/.test(x)))
+  assert.ok(run("Je vous envoie la facture dans un instant.").some((x) => /facture/.test(x)))
+  assert.deepEqual(run("Pour la facture, je vérifie avec le responsable et je reviens vers vous."), [])
+})
+
 test("REMISE NON DEMANDÉE : même dans la marge, proposer un pourcentage avant que le client parle de prix ou de remise est retenu ; après sa demande, c'est permis", () => {
   const knowledge = "Canapé : 1500 TND. Règle remise : au plus 5 %. 2 % 5 %"
   const run = (reply: string, clientText: string) => checkReply({ reply, knowledge, clientText, discountCapPct: 5 })
   assert.ok(run("Si vous payez comptant, je peux vous proposer une remise de 2 %.", "Le canapé Aria, c'est combien ?").some((x) => /remise que le client n'a pas demandée/.test(x)))
   assert.deepEqual(run("Si vous payez comptant, je peux vous proposer une remise de 2 %.", "C'est cher, vous pouvez faire un geste ?"), [])
+  // « 2 % de remise » (chiffre AVANT le mot), contrôle répété : aucun état gardé d'un appel à l'autre
+  for (let k = 0; k < 3; k++) assert.ok(run("Si vous réglez au comptant, je peux vous proposer 2 % de remise.", "Le canapé Aria, c'est combien ?").some((x) => /remise que le client n'a pas demandée/.test(x)), "essai " + k)
   assert.deepEqual(run("Si vous payez comptant, je peux vous proposer une remise de 2 %.", "Ça rentre dans mon budget ?"), [])
   assert.deepEqual(run("Le canapé est à 1500 TND, livraison offerte.", "C'est combien ?").filter((x) => /remise/.test(x)), [])
   assert.deepEqual(checkReply({ reply: "Une remise de 2 % est possible.", knowledge, clientText: "Bonjour", discountCapPct: null }).filter((x) => /demandée/.test(x)), [], "sans marge : comportement d'avant")

@@ -28,7 +28,7 @@ test("Texte donné à l'Agent : prix direct, indicatif (avec ce qu'il faut deman
   assert.match(direct, /communicable directement/)
 
   const ind = offerPromptLines(o("à partir de 400 TND par mois", { askFirst: "objectif, nombre de campagnes" })).join("\n")
-  assert.match(ind, /ne cite JAMAIS ce prix avant de connaître le besoin \(demande d'abord : objectif, nombre de campagnes\)/)
+  assert.match(ind, /ne cite JAMAIS ce prix avant de connaître le besoin \(demande d'abord : objectif, nombre de campagnes ; une réponse approximative suffit/)
   assert.match(ind, /« à partir de »/)
 
   const quote = offerPromptLines(o("sur devis", { name: "Voyage sur mesure", askFirst: "dates, voyageurs" })).join("\n")

@@ -71,7 +71,7 @@ export function offerPromptLines(o: OfferLike, audience: "client" | "team" = "cl
     if (qs.length) lines.push(`  Pour chiffrer cette offre, demande au client UN point à la fois : ${qs.join(" ; ")}.`)
     lines.push("  Quand tu connais TOUTES les réponses, remplis quote_request (offer = le nom exact de l'offre, answers = les réponses par clé, ready = true) et dis au client que tu prépares son devis et que tu l'envoies dès que ton responsable l'a validé. Tant qu'il manque une réponse, ready = false. N'écris jamais le total toi-même.")
   } else if (rule === "indicative")
-    lines.push(`  Règle prix : ne cite JAMAIS ce prix avant de connaître le besoin${ask ? ` (demande d'abord : ${ask})` : ""} ; ensuite seulement comme ordre de grandeur « à partir de », en précisant que le prix final sera confirmé par l'équipe.`)
+    lines.push(`  Règle prix : ne cite JAMAIS ce prix avant de connaître le besoin${ask ? ` (demande d'abord : ${ask} ; une réponse approximative suffit : « en juillet », « vers 4 personnes » ; ne redemande JAMAIS la même précision plus d'une fois)` : ""} ; ensuite seulement comme ordre de grandeur « à partir de », en précisant que le prix final sera confirmé par l'équipe.`)
   else lines.push(`  Règle prix : AUCUN prix ni fourchette pour cette offre, même si le client insiste : elle se fait uniquement sur devis, préparé par le responsable (ask_owner).${ask ? ` Demande d'abord : ${ask}.` : ""}`)
   if (ask && rule === "direct") lines.push(`  Avant de proposer cette offre, demande d'abord : ${ask}.`)
   const margin = effectiveMargin(o)

@@ -38,7 +38,7 @@ const CURRENCY = /(dinars?|\bdt\b|\btnd\b|€|\beur\b|euros?|\busd\b|\$|dollars?
 const PRICE_TALK = /(\b(prix|tarifs?|combien|co[uû]ts?|ch[eè]re?s?|budget|devis|montant|price|cost|how much|quote|b9adech|9adech|9deh|9adeh|chhal|chal|bch7al|ch7al)\b|قداش|بكم|سعر|ثمن|كم)/i
 
 /** Un pourcentage présenté comme une remise (« remise de 12 % », « -15 % »). */
-const DISCOUNT_PCT = /(?:remise|réduction|reduction|rabais|ristourne|geste commercial|discount|ta5fiid)[^.?!\n]{0,50}?(\d+(?:[.,]\d+)?) ?%|-\s?(\d+(?:[.,]\d+)?) ?%/giu
+const DISCOUNT_PCT = /(?:remise|réduction|reduction|rabais|ristourne|geste commercial|discount|ta5fiid)[^.?!\n]{0,50}?(\d+(?:[.,]\d+)?) ?%|-\s?(\d+(?:[.,]\d+)?) ?%|(\d+(?:[.,]\d+)?) ?% (?:de |d')?(?:remise|r[ée]duction|rabais|ristourne|discount)/giu
 /** Le client a parlé de remise, de prix trop élevé, de budget ou de négociation (français, anglais, darija latin). */
 const DISCOUNT_ASK = /(remise|réduction|reduction|rabais|ristourne|geste|promo|ta5fiid|discount|moins cher|trop cher|\bcher\b|budget|négoci|negoci|baisse|baisser|%)/i
 /** Phrase qui REFUSE : citer le pourcentage du client pour dire non n'est pas une promesse. */
@@ -116,7 +116,7 @@ export function checkReply(i: GuardInput): string[] {
     for (const sentence of reply.split(/(?<=[.!?\n])/)) {
       if (REFUSAL.test(sentence)) continue
       for (const m of sentence.matchAll(DISCOUNT_PCT)) {
-        const p = Number((m[1] ?? m[2] ?? "0").replace(",", "."))
+        const p = Number((m[1] ?? m[2] ?? m[3] ?? "0").replace(",", "."))
         if (p > i.discountCapPct) problems.push(`remise de ${p} % au-dessus du plafond accordé (${i.discountCapPct} %)`)
       }
     }
@@ -125,7 +125,7 @@ export function checkReply(i: GuardInput): string[] {
   // 5 quater bis. Une remise n'est JAMAIS proposée avant que le client en parle : même dans la marge, la première concession se fait après une vraie hésitation.
   if (i.discountCapPct != null && !DISCOUNT_ASK.test(i.clientText)) {
     for (const sentence of reply.split(/(?<=[.!?\n])/)) {
-      if (!REFUSAL.test(sentence) && DISCOUNT_PCT.test(sentence)) {
+      if (!REFUSAL.test(sentence) && new RegExp(DISCOUNT_PCT.source, "iu").test(sentence)) {
         problems.push("propose une remise que le client n'a pas demandée")
         break
       }
@@ -142,6 +142,10 @@ export function checkReply(i: GuardInput): string[] {
   // 5 sexies. Un commercial ne génère ni images ni vidéos : jamais « oui, je peux en générer ».
   if (/\bje (?:peux|sais|vais) (?:te |vous |lui )?(?:g[ée]n[ée]rer|cr[ée]er|produire|concevoir|dessiner)\b[^.?!]{0,40}\b(?:images?|vid[ée]os?|visuels?|logos?|affiches?|banni[èe]res?)\b/i.test(reply) || /\bje (?:g[ée]n[èe]re|cr[ée]e|produis|dessine)\b[^.?!]{0,30}\b(?:images?|vid[ée]os?|visuels?|logos?)\b/i.test(reply))
     problems.push("prétend générer des images ou des vidéos (hors de son rôle de commercial)")
+
+  // 5 septies. Jamais de facture envoyée par l'Agent à un client : seul le devis part (après accord du propriétaire).
+  if (/\b(?:voici|ci-joint|je (?:vous |te )?(?:envoie|transmets|adresse|joins))\b[^.?!]{0,30}\bfactures?\b/i.test(reply))
+    problems.push("annonce l'envoi d'une facture (l'Agent n'envoie jamais de facture, seulement des devis)")
 
   // 6. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.
   const clientArabic = (i.clientText.match(ARABIC) ?? []).length
