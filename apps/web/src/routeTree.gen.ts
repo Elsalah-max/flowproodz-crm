@@ -72,6 +72,7 @@ import { Route as AppBillingRecurringNewRouteImport } from './routes/_app.billin
 import { Route as ApiAgentDocumentIdRouteImport } from './routes/api.agent.document.$id'
 import { Route as ApiContactDocumentIdRouteImport } from './routes/api.contact.document.$id'
 import { Route as ApiConversionsGoogleTokenRouteImport } from './routes/api.conversions.google.$token'
+import { Route as ApiIntegrationsGcalStartRouteImport } from './routes/api.integrations.gcal.start'
 import { Route as ApiIntegrationsGmailCallbackRouteImport } from './routes/api.integrations.gmail.callback'
 import { Route as ApiIntegrationsGmailStartRouteImport } from './routes/api.integrations.gmail.start'
 import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api.integrations.meta.callback'
@@ -397,6 +398,12 @@ const ApiConversionsGoogleTokenRoute =
     path: '/api/conversions/google/$token',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiIntegrationsGcalStartRoute =
+  ApiIntegrationsGcalStartRouteImport.update({
+    id: '/api/integrations/gcal/start',
+    path: '/api/integrations/gcal/start',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiIntegrationsGmailCallbackRoute =
   ApiIntegrationsGmailCallbackRouteImport.update({
     id: '/api/integrations/gmail/callback',
@@ -500,6 +507,7 @@ export interface FileRoutesByFullPath {
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/conversions/google/$token': typeof ApiConversionsGoogleTokenRoute
+  '/api/integrations/gcal/start': typeof ApiIntegrationsGcalStartRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
@@ -571,6 +579,7 @@ export interface FileRoutesByTo {
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/conversions/google/$token': typeof ApiConversionsGoogleTokenRoute
+  '/api/integrations/gcal/start': typeof ApiIntegrationsGcalStartRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
@@ -644,6 +653,7 @@ export interface FileRoutesById {
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/conversions/google/$token': typeof ApiConversionsGoogleTokenRoute
+  '/api/integrations/gcal/start': typeof ApiIntegrationsGcalStartRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
@@ -717,6 +727,7 @@ export interface FileRouteTypes {
     | '/api/agent/document/$id'
     | '/api/contact/document/$id'
     | '/api/conversions/google/$token'
+    | '/api/integrations/gcal/start'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
@@ -788,6 +799,7 @@ export interface FileRouteTypes {
     | '/api/agent/document/$id'
     | '/api/contact/document/$id'
     | '/api/conversions/google/$token'
+    | '/api/integrations/gcal/start'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
@@ -860,6 +872,7 @@ export interface FileRouteTypes {
     | '/api/agent/document/$id'
     | '/api/contact/document/$id'
     | '/api/conversions/google/$token'
+    | '/api/integrations/gcal/start'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
     | '/api/integrations/meta/callback'
@@ -902,6 +915,7 @@ export interface RootRouteChildren {
   ApiAgentDocumentIdRoute: typeof ApiAgentDocumentIdRoute
   ApiContactDocumentIdRoute: typeof ApiContactDocumentIdRoute
   ApiConversionsGoogleTokenRoute: typeof ApiConversionsGoogleTokenRoute
+  ApiIntegrationsGcalStartRoute: typeof ApiIntegrationsGcalStartRoute
   ApiIntegrationsGmailCallbackRoute: typeof ApiIntegrationsGmailCallbackRoute
   ApiIntegrationsGmailStartRoute: typeof ApiIntegrationsGmailStartRoute
   ApiIntegrationsMetaCallbackRoute: typeof ApiIntegrationsMetaCallbackRoute
@@ -1352,6 +1366,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiConversionsGoogleTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/integrations/gcal/start': {
+      id: '/api/integrations/gcal/start'
+      path: '/api/integrations/gcal/start'
+      fullPath: '/api/integrations/gcal/start'
+      preLoaderRoute: typeof ApiIntegrationsGcalStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/integrations/gmail/callback': {
       id: '/api/integrations/gmail/callback'
       path: '/api/integrations/gmail/callback'
@@ -1514,6 +1535,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentDocumentIdRoute: ApiAgentDocumentIdRoute,
   ApiContactDocumentIdRoute: ApiContactDocumentIdRoute,
   ApiConversionsGoogleTokenRoute: ApiConversionsGoogleTokenRoute,
+  ApiIntegrationsGcalStartRoute: ApiIntegrationsGcalStartRoute,
   ApiIntegrationsGmailCallbackRoute: ApiIntegrationsGmailCallbackRoute,
   ApiIntegrationsGmailStartRoute: ApiIntegrationsGmailStartRoute,
   ApiIntegrationsMetaCallbackRoute: ApiIntegrationsMetaCallbackRoute,

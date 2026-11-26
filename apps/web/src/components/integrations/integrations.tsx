@@ -36,6 +36,7 @@ import {
 } from "@/server/integrations"
 import type { getIntegrations } from "@/server/integrations"
 import { disableGoogleConversions, disconnectMetaConversions, enableGoogleConversions, getConversionSettings, saveMetaConversions, sendConversionsNow } from "@/server/ad-conversions"
+import { disconnectGoogleCalendar, getGoogleCalendarStatus } from "@/server/gcal-fns"
 import { disconnectKonnect, disconnectPaymentGateway, getKonnectSettings, getPaymentGateways, saveKonnect, savePaymentGateway } from "@/server/konnect"
 import type { MetaKind } from "@/server/util"
 
@@ -171,7 +172,12 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
     case "outlook":
       return <EmailCard data={data} />
     case "calendar":
-      return <CalendarCard data={data} />
+      return (
+        <div className="grid gap-5">
+          <GoogleCalendarCard />
+          <CalendarCard data={data} />
+        </div>
+      )
     case "webhooks":
       return <WebhooksCard data={data} />
     case "api":
@@ -1146,6 +1152,59 @@ function GatewayCard({ provider }: { provider: "flouci" | "clictopay" }) {
               {t("gw.disconnect")}
             </Button>
           </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+/** Google Agenda : rendez-vous de l'Agent créés avec un vrai lien Google Meet ; créneaux occupés exclus. */
+function GoogleCalendarCard() {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const [st, setSt] = useState<Awaited<ReturnType<typeof getGoogleCalendarStatus>> | null>(null)
+  const back = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("gcal") : null
+  const load = () => getGoogleCalendarStatus().then(setSt)
+  useEffect(() => {
+    void load()
+  }, [])
+  if (!st) return null
+  return (
+    <Card
+      title={t("gcal.title")}
+      hint={t("gcal.hint")}
+      icon={<CalendarIcon className="size-4" />}
+      status={<Pill tone={st.connected ? "green" : "neutral"}>{st.connected ? t("int.connected") : t("int.notConnected")}</Pill>}
+    >
+      {back === "connected" && <p className="mb-2 text-sm text-green-700 dark:text-green-400">{t("gcal.back.ok")}</p>}
+      {back && back !== "connected" && <p className="mb-2 text-sm text-destructive">{t("gcal.back.error")}</p>}
+      {!st.available ? (
+        <p className="text-sm text-muted-foreground">{t("gcal.unavailable")}</p>
+      ) : !st.owner ? (
+        <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
+      ) : st.connected ? (
+        <div className="grid gap-3" data-testid="gcal-ready">
+          <p className="text-sm font-medium">{t("gcal.connectedAs", { email: st.email })}</p>
+          <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
+            <li>{t("gcal.does1")}</li>
+            <li>{t("gcal.does2")}</li>
+            <li>{t("gcal.does3")}</li>
+          </ul>
+          <Button variant="outline" className="w-fit" disabled={busy} onClick={async () => (await run(() => disconnectGoogleCalendar(), t("gcal.disconnected"))) && (await load())}>
+            {t("gcal.disconnect")}
+          </Button>
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
+            <li>{t("gcal.does1")}</li>
+            <li>{t("gcal.does2")}</li>
+            <li>{t("gcal.does3")}</li>
+          </ul>
+          <a href="/api/integrations/gcal/start" className={`${buttonVariants({ variant: "default" })} w-fit`} data-testid="gcal-connect">
+            {t("gcal.connect")}
+          </a>
+          <p className="text-xs text-muted-foreground">{t("gcal.note")}</p>
         </div>
       )}
     </Card>
