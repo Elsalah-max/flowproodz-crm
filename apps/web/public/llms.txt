@@ -7,10 +7,16 @@ Flowproodz centralise les contacts, le pipeline commercial, les devis, les factu
 ## Pages
 
 - [Accueil](https://flowproodz.com/) : présentation du produit et de l'offre.
+- [À propos et contact](https://flowproodz.com/a-propos) : qui édite Flowproodz et comment nous joindre.
 - [Documentation API](https://flowproodz.com/docs/api) : points d'entrée disponibles pour intégrer la CRM.
 - [Conditions générales d'utilisation](https://flowproodz.com/cgu)
 - [Politique de confidentialité](https://flowproodz.com/confidentialite)
 - [Suppression des données](https://flowproodz.com/suppression-donnees)
+
+## Pour les agents
+
+- Serveur MCP (Streamable HTTP) : https://flowproodz.com/api/mcp — accès par clé d'API d'un espace client (en-tête « Authorization: Bearer fp_… »), pack IA requis.
+- Carte du serveur MCP : https://flowproodz.com/.well-known/mcp/server-card.json
 
 ## Contact
 

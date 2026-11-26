@@ -25,7 +25,7 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
           <p className="mt-4 text-sm leading-6">{doc.intro}</p>
         </div>
         {doc.blocks.map((b) => (
-          <section key={b.h} className="grid gap-2">
+          <section key={b.h} id={b.id} className="grid scroll-mt-6 gap-2">
             <h2 className="font-semibold">{b.h}</h2>
             {b.p?.map((x) => (
               <p key={x} className="text-sm leading-6 text-muted-foreground">
@@ -42,6 +42,9 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
           </section>
         ))}
         <nav aria-label={t("legal.nav")} className="flex flex-wrap gap-x-4 gap-y-2 border-t pt-4 text-sm">
+          <Link to="/a-propos" className="underline-offset-4 hover:underline">
+            {t("legal.about")}
+          </Link>
           <Link to="/cgu" className="underline-offset-4 hover:underline">
             {t("legal.terms")}
           </Link>

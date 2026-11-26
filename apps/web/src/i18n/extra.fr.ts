@@ -897,6 +897,8 @@ export const extraFr = {
   "audit.group.data": "Exports de données",
   "audit.group.admin": "Administration",
   "legal.nav": "Informations légales",
+  "legal.about": "À propos",
+  "legal.contact": "Contact",
   "legal.terms": "Conditions générales d'utilisation",
   "legal.privacy": "Politique de confidentialité",
   "legal.deletion": "Suppression de vos données",

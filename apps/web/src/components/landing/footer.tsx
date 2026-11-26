@@ -23,10 +23,12 @@ export function Footer() {
           <p className="mb-1 font-semibold text-white">{t("lp.footer.account")}</p>
           <Link to="/login" className="hover:text-white">{t("lp.nav.login")}</Link>
           <Link to="/signup" className="hover:text-white">{t("lp.nav.signup")}</Link>
+          <a href="/a-propos#contact" className="hover:text-white">{t("legal.contact")}</a>
           <a href="mailto:flowproodz@gmail.com" className="hover:text-white">flowproodz@gmail.com</a>
         </nav>
         <nav aria-label={t("legal.nav")} className="grid content-start gap-2 text-sm">
           <p className="mb-1 font-semibold text-white">{t("legal.nav")}</p>
+          <Link to="/a-propos" className="hover:text-white">{t("legal.about")}</Link>
           <Link to="/cgu" className="hover:text-white">{t("legal.terms")}</Link>
           <Link to="/confidentialite" className="hover:text-white">{t("legal.privacy")}</Link>
           <Link to="/suppression-donnees" className="hover:text-white">{t("legal.deletion")}</Link>

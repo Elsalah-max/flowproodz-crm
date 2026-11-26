@@ -3,7 +3,7 @@
 // À faire relire par un juriste avant la commercialisation.
 
 export type LegalInfo = { name: string; taxId: string | null; address: string | null; email: string }
-export type LegalBlock = { h: string; p?: string[]; list?: string[] }
+export type LegalBlock = { h: string; p?: string[]; list?: string[]; id?: string }
 export type LegalDoc = { title: string; intro: string; blocks: LegalBlock[] }
 export const LEGAL_UPDATED = "2026-11-10"
 
