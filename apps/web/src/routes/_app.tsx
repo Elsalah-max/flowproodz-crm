@@ -58,7 +58,7 @@ function DemoBanner() {
   )
 }
 
-const ACCESS_EMAIL = "flowproodz@gmail.com"
+const ACCESS_EMAIL = "contact@proodz.com"
 const ACCESS_SUBJECT = "Accès Flowproodz CRM"
 
 /**

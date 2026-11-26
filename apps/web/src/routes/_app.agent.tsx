@@ -74,7 +74,7 @@ export const Route = createFileRoute("/_app/agent")({
 
 const useProfile = () => Route.useLoaderData().profile
 
-const CONTACT = "flowproodz@gmail.com"
+const CONTACT = "contact@proodz.com"
 
 function AgentPage() {
   const { profile, settings, chats, library } = Route.useLoaderData()

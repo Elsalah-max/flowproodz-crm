@@ -5,7 +5,7 @@ import nodemailer from "nodemailer"
 const env = (k: string) => process.env[k]?.trim() || undefined
 
 export const platformMailEnabled = () => !!(env("SMTP_USER") && env("SMTP_PASS"))
-export const contactEmail = () => env("CONTACT_EMAIL") ?? "flowproodz@gmail.com"
+export const contactEmail = () => env("CONTACT_EMAIL") ?? "contact@proodz.com"
 export const appUrl = () => (env("BETTER_AUTH_URL") ?? "http://localhost:3000").replace(/\/$/, "")
 
 /** N'échoue jamais : renvoie { sent: false, error } si l'envoi est impossible ou non configuré. */
