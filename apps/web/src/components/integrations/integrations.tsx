@@ -321,8 +321,9 @@ export function Integrations({
 
   // Cachées tant qu'elles ne sont pas de vraies connexions directes : LinkedIn et TikTok (simple formulaire pour l'instant),
   // et Facebook, Instagram, Meta Ads tant que l'application Meta n'est pas activée sur ce serveur.
-  // Tout le reste fonctionne avec les propres clés du client (paiements, Google Ads, conversions, agenda, Outlook).
-  const HIDDEN_IDS = new Set(["linkedin", "tiktok", ...(data.meta.enabled ? [] : ["facebook", "instagram", "ads"])])
+  // Conversions (envoi des ventes à Meta et Google) : cachée, c'est du marketing ; le CRM ne fait que LIRE la publicité (décision du 2026-11-26, code gardé).
+  // Tout le reste fonctionne avec les propres clés du client (paiements, Google Ads, agenda, Outlook).
+  const HIDDEN_IDS = new Set(["linkedin", "tiktok", "conversions", ...(data.meta.enabled ? [] : ["facebook", "instagram", "ads"])])
   const groups = buildCatalog(data)
     .filter((g) => g.title !== "cat.group.ai" || session.platformAdmin)
     .map((g) => ({ ...g, items: g.items.filter((i) => !HIDDEN_IDS.has(i.id)) }))
