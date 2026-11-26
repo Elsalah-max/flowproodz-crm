@@ -11,7 +11,7 @@ import { fr } from "@/i18n/fr"
 
 // Profils officiels (réseaux sociaux, annuaires) : ils prouvent aux agents que c'est la même entreprise.
 // N'ajouter QUE des adresses réelles appartenant à Flowproodz ou PROODZ.
-const SAME_AS: string[] = ["https://www.facebook.com/profile.php?id=61578354071155"]
+const SAME_AS: string[] = ["https://www.facebook.com/profile.php?id=61578354071155", "https://www.linkedin.com/company/111124097/"]
 
 const SITE = "https://flowproodz.com"
 const ORG_JSON_LD = {
