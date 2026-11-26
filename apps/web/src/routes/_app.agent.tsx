@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
 import { ArrowLeftIcon, BotIcon, CheckIcon, FileTextIcon, GlobeIcon, GraduationCapIcon, ImageIcon, LockIcon, MessagesSquareIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
@@ -34,6 +34,7 @@ import { sanitizeGrid } from "@/lib/price-grid"
 import { playbookFor } from "@/lib/sales-playbooks"
 import { listMedia } from "@/server/media-fns"
 import { AgentSettingsPanel } from "@/components/agent/agent-settings"
+import { addOwnerAnswerToFaq, dismissFaqCandidate, getOwnerQuestions } from "@/server/faq-review"
 
 const STEPS = ["sector", "company", "business", "offers", "faq", "documents", "summary"] as const
 type Step = (typeof STEPS)[number]
@@ -233,7 +234,12 @@ function Setup() {
           {step === "company" && <CompanyStep key={`company-${nonce}`} onDone={next} />}
           {step === "business" && <BusinessStep key={`business-${profile.sector}-${nonce}`} onDone={next} goSector={() => go("sector")} />}
           {step === "offers" && <OffersStep key={`offers-${nonce}`} onDone={next} />}
-          {step === "faq" && <FaqStep key="faq" onDone={next} />}
+          {step === "faq" && (
+            <div className="grid gap-5">
+              <FaqCandidatesCard onChanged={() => setNonce((n) => n + 1)} />
+              <FaqStep key={`faq-${nonce}`} onDone={next} />
+            </div>
+          )}
           {step === "documents" && <DocumentsStep onDone={next} />}
           {step === "summary" && <SummaryStep key={`summary-${data.validatedAt ? String(data.validatedAt) : "none"}`} />}
         </div>
@@ -614,6 +620,107 @@ function OffersStep({ onDone }: { onDone: () => void }) {
         <PlusIcon /> {t("agent.offers.add")}
       </Button>
     </StepCard>
+  )
+}
+
+/** La base de connaissances grandit toute seule : les questions posées au propriétaire (ask_owner), celles en attente
+ * et celles déjà répondues qu'il peut ajouter en un clic à la FAQ (relecture possible avant d'ajouter). */
+function FaqCandidatesCard({ onChanged }: { onChanged: () => void }) {
+  const { t } = useI18n()
+  const router = useRouter()
+  const [st, setSt] = useState<Awaited<ReturnType<typeof getOwnerQuestions>> | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [drafts, setDrafts] = useState<Record<string, { q: string; a: string }>>({})
+  const load = async () => {
+    const r = await getOwnerQuestions()
+    setSt(r)
+    setDrafts((prev) => {
+      const next = { ...prev }
+      for (const c of r.candidates) if (!next[c.id]) next[c.id] = { q: c.question, a: c.answer }
+      return next
+    })
+  }
+  useEffect(() => {
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  if (!st || (!st.pending.length && !st.candidates.length)) return null
+
+  const add = async (id: string) => {
+    const d = drafts[id]
+    if (!d?.q.trim() || !d?.a.trim()) return
+    setBusy(id)
+    try {
+      await addOwnerAnswerToFaq({ data: { id, q: d.q.trim(), a: d.a.trim() } })
+      toast.ok(t("agent.faqCandidates.added"))
+      await router.invalidate()
+      onChanged()
+      await load()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+  const dismiss = async (id: string) => {
+    setBusy(id)
+    try {
+      await dismissFaqCandidate({ data: { id } })
+      await load()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <section className="grid gap-4 rounded-xl border bg-card p-4" data-testid="agent-faq-candidates">
+      <div>
+        <h3 className="flex items-center gap-1.5 font-semibold">
+          <MessagesSquareIcon className="size-4 text-primary" /> {t("agent.faqCandidates.title")}
+        </h3>
+        <p className="text-sm text-muted-foreground">{t("agent.faqCandidates.hint")}</p>
+      </div>
+
+      {st.candidates.length > 0 && (
+        <div className="grid gap-3">
+          {st.candidates.map((c) => {
+            const d = drafts[c.id] ?? { q: c.question, a: c.answer }
+            return (
+              <div key={c.id} className="grid gap-2 rounded-lg border p-3" data-testid="agent-faq-candidate">
+                {c.contactName && <p className="text-xs text-muted-foreground">{t("agent.faqCandidates.from", { name: c.contactName })}</p>}
+                <Input aria-label={t("agent.faq.question")} value={d.q} maxLength={300} onChange={(e) => setDrafts({ ...drafts, [c.id]: { ...d, q: e.target.value } })} />
+                <Textarea aria-label={t("agent.faq.answer")} rows={2} value={d.a} maxLength={2000} onChange={(e) => setDrafts({ ...drafts, [c.id]: { ...d, a: e.target.value } })} />
+                <div className="flex gap-2">
+                  <Button size="sm" disabled={busy === c.id} onClick={() => void add(c.id)} data-testid="agent-faq-candidate-add">
+                    <PlusIcon /> {t("agent.faqCandidates.addToFaq")}
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={busy === c.id} onClick={() => void dismiss(c.id)}>
+                    {t("agent.faqCandidates.ignore")}
+                  </Button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {st.pending.length > 0 && (
+        <div className="grid gap-1.5">
+          <p className="text-xs font-medium text-muted-foreground">{t("agent.faqCandidates.pendingTitle")}</p>
+          <ul className="grid gap-1 text-sm text-muted-foreground" data-testid="agent-faq-pending">
+            {st.pending.map((p) => (
+              <li key={p.id}>
+                {p.contactName ? `${p.contactName} — ` : ""}
+                {p.question}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">{t("agent.faqCandidates.pendingHint")}</p>
+        </div>
+      )}
+    </section>
   )
 }
 

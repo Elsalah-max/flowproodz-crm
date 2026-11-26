@@ -5,13 +5,30 @@ import { Input } from "@workspace/ui/components/input"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { toast } from "@/components/toast"
 import { useI18n } from "@/i18n"
+import type { TKey } from "@/i18n"
 import { errorMessage, formatDate } from "@/lib/format"
 import { clearContactBrief, getContactBrief, saveContactBrief } from "@/server/contact-brief-fns"
 
-type Brief = { wants: string; known: string[]; promises: { text: string; since: string; done: boolean }[]; pending: string[]; nextAction: string; editedByOwner: boolean }
-type State = { access: boolean; canEdit: boolean; brief: Brief | null; updatedAt: string | null }
+type Brief = { wants: string; known: string[]; promises: { text: string; since: string; done: boolean }[]; pending: string[]; nextAction: string; editedByOwner: boolean; budget: string; timeline: string; decisionMaker: string }
+type Temperature = "chaud" | "tiede" | "froid" | null
+type State = { access: boolean; canEdit: boolean; brief: Brief | null; updatedAt: string | null; temperature: Temperature }
 
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean)
+
+const TEMP_STYLE: Record<NonNullable<Temperature>, string> = {
+  chaud: "bg-red-500/15 text-red-700 dark:text-red-400",
+  tiede: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  froid: "bg-sky-500/15 text-sky-700 dark:text-sky-400",
+}
+
+function TemperatureBadge({ t, temperature }: { t: (k: TKey) => string; temperature: Temperature }) {
+  if (!temperature) return null
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${TEMP_STYLE[temperature]}`} data-testid="ct-brief-temperature">
+      {t(`brief.temp.${temperature}` as TKey)}
+    </span>
+  )
+}
 
 /** « Mémoire de l'Agent » : ce que l'Agent sait de ce contact (besoin, faits, promesses, validations en attente, prochaine action). Lisible par l'équipe, corrigeable par le propriétaire. */
 export function ContactBriefCard({ contactId }: { contactId: string }) {
@@ -19,7 +36,7 @@ export function ContactBriefCard({ contactId }: { contactId: string }) {
   const [st, setSt] = useState<State | null>(null)
   const [edit, setEdit] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [f, setF] = useState({ wants: "", known: "", pending: "", nextAction: "", promises: [] as { text: string; done: boolean }[] })
+  const [f, setF] = useState({ wants: "", known: "", pending: "", nextAction: "", promises: [] as { text: string; done: boolean }[], budget: "", timeline: "", decisionMaker: "" as "" | "oui" | "non" })
 
   const load = async () => {
     try {
@@ -38,7 +55,7 @@ export function ContactBriefCard({ contactId }: { contactId: string }) {
   const open = b.promises.filter((p) => !p.done)
 
   const startEdit = () => {
-    setF({ wants: b.wants, known: b.known.join("\n"), pending: b.pending.join("\n"), nextAction: b.nextAction, promises: b.promises.map((p) => ({ text: p.text, done: p.done })) })
+    setF({ wants: b.wants, known: b.known.join("\n"), pending: b.pending.join("\n"), nextAction: b.nextAction, promises: b.promises.map((p) => ({ text: p.text, done: p.done })), budget: b.budget, timeline: b.timeline, decisionMaker: (b.decisionMaker as "" | "oui" | "non") || "" })
     setEdit(true)
   }
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -60,6 +77,7 @@ export function ContactBriefCard({ contactId }: { contactId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-sm font-medium">
           <BrainIcon className="size-4 text-primary" /> {t("brief.title")}
+          <TemperatureBadge t={t} temperature={st.temperature} />
           {b.editedByOwner && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">{t("brief.edited")}</span>}
         </p>
         {st.canEdit && !edit && (
@@ -86,6 +104,9 @@ export function ContactBriefCard({ contactId }: { contactId: string }) {
         <dl className="grid gap-2 text-sm">
           {b.wants && <Row label={t("brief.wants")}>{b.wants}</Row>}
           {b.known.length > 0 && <Row label={t("brief.known")}>{b.known.join(" · ")}</Row>}
+          {b.budget && <Row label={t("brief.budget")}>{b.budget}</Row>}
+          {b.timeline && <Row label={t("brief.timeline")}>{b.timeline}</Row>}
+          {b.decisionMaker && <Row label={t("brief.decisionMaker")}>{t(b.decisionMaker === "oui" ? "brief.decisionMaker.yes" : "brief.decisionMaker.no")}</Row>}
           {b.promises.length > 0 && (
             <Row label={t("brief.promises")}>
               <ul className="grid gap-0.5">
@@ -111,6 +132,28 @@ export function ContactBriefCard({ contactId }: { contactId: string }) {
             {t("brief.knownEdit")}
             <Textarea rows={3} value={f.known} onChange={(e) => setF({ ...f, known: e.target.value })} />
           </label>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              {t("brief.budget")}
+              <Input value={f.budget} maxLength={80} placeholder={t("brief.budget.placeholder")} onChange={(e) => setF({ ...f, budget: e.target.value })} />
+            </label>
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              {t("brief.timeline")}
+              <Input value={f.timeline} maxLength={80} placeholder={t("brief.timeline.placeholder")} onChange={(e) => setF({ ...f, timeline: e.target.value })} />
+            </label>
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              {t("brief.decisionMaker")}
+              <select
+                className="h-9 rounded-md border bg-background px-2 text-sm"
+                value={f.decisionMaker}
+                onChange={(e) => setF({ ...f, decisionMaker: e.target.value as "" | "oui" | "non" })}
+              >
+                <option value="">{t("brief.decisionMaker.unknown")}</option>
+                <option value="oui">{t("brief.decisionMaker.yes")}</option>
+                <option value="non">{t("brief.decisionMaker.no")}</option>
+              </select>
+            </label>
+          </div>
           <div className="grid gap-1 text-xs text-muted-foreground">
             {t("brief.promises")}
             {f.promises.map((p, i) => (
@@ -134,7 +177,12 @@ export function ContactBriefCard({ contactId }: { contactId: string }) {
           <div className="flex gap-2">
             <Button
               disabled={busy}
-              onClick={() => void run(() => saveContactBrief({ data: { contactId, wants: f.wants, known: lines(f.known), pending: lines(f.pending), nextAction: f.nextAction, promises: f.promises.filter((p) => p.text.trim()) } }), t("brief.saved"))}
+              onClick={() =>
+                void run(
+                  () => saveContactBrief({ data: { contactId, wants: f.wants, known: lines(f.known), pending: lines(f.pending), nextAction: f.nextAction, promises: f.promises.filter((p) => p.text.trim()), budget: f.budget, timeline: f.timeline, decisionMaker: f.decisionMaker } }),
+                  t("brief.saved"),
+                )
+              }
               data-testid="ct-brief-save"
             >
               {t("brief.save")}

@@ -854,6 +854,10 @@ export const agentOwnerQuestion = pgTable("agent_owner_question", {
   /** pending, answered */
   status: text("status").notNull().default("pending"),
   answeredAt: timestamp("answered_at"),
+  /** Réponse brute donnée par le propriétaire (REPONSE xxx : …), gardée pour pouvoir l'ajouter à la FAQ. */
+  answer: text("answer"),
+  /** none : à traiter ; added : ajoutée à la FAQ ; dismissed : ignorée (ne sera plus proposée). */
+  faqStatus: text("faq_status").notNull().default("none"),
   createdAt: createdAt(),
 })
 
@@ -1052,6 +1056,10 @@ export const contactBrief = pgTable(
     pending: jsonb("pending").$type<string[]>().notNull().default([]),
     nextAction: text("next_action").notNull().default(""),
     editedByOwner: boolean("edited_by_owner").notNull().default(false),
+    /** Qualification BANT : budget et délai évoqués (texte libre, "" = pas encore su) ; decisionMaker : "oui" | "non" | "". */
+    budget: text("budget").notNull().default(""),
+    timeline: text("timeline").notNull().default(""),
+    decisionMaker: text("decision_maker").notNull().default(""),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

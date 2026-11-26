@@ -6,6 +6,7 @@
 import { ago, dd } from "./contact-facts-core.ts"
 
 export type Promise_ = { text: string; since: string; done: boolean }
+/** "" = pas encore évoqué ; decisionMaker : "oui" | "non" | "". */
 export type Brief = {
   wants: string
   known: string[]
@@ -13,12 +14,30 @@ export type Brief = {
   pending: string[]
   nextAction: string
   editedByOwner: boolean
+  budget: string
+  timeline: string
+  decisionMaker: string
 }
 
-export const BRIEF_LIMITS = { wants: 400, nextAction: 300, known: 12, knownChars: 140, promises: 8, promiseChars: 180, pending: 6, pendingChars: 180 }
+export const BRIEF_LIMITS = { wants: 400, nextAction: 300, known: 12, knownChars: 140, promises: 8, promiseChars: 180, pending: 6, pendingChars: 180, budget: 80, timeline: 80, decisionMaker: 10 }
 
-export const emptyBrief = (): Brief => ({ wants: "", known: [], promises: [], pending: [], nextAction: "", editedByOwner: false })
-export const isEmptyBrief = (b: Brief) => !b.wants && !b.known.length && !b.promises.length && !b.pending.length && !b.nextAction
+export const emptyBrief = (): Brief => ({ wants: "", known: [], promises: [], pending: [], nextAction: "", editedByOwner: false, budget: "", timeline: "", decisionMaker: "" })
+export const isEmptyBrief = (b: Brief) => !b.wants && !b.known.length && !b.promises.length && !b.pending.length && !b.nextAction && !b.budget && !b.timeline && !b.decisionMaker
+
+/** Température du prospect (chaud / tiède / froid) : calculée par le LOGICIEL, jamais par le modèle seul.
+ * Signaux BANT comptés (budget, délai évoqués, décideur confirmé) + étape de l'opportunité + fraîcheur du contact.
+ * Pure (aucun accès base) : `daysSinceLastContact` et `dealStage` sont fournis par l'appelant. */
+export type Temperature = "chaud" | "tiede" | "froid"
+const ADVANCED_STAGES = new Set(["Qualification", "Proposition", "Négociation"])
+export function leadTemperature(input: { budget: string; timeline: string; decisionMaker: string; dealStage: string | null; daysSinceLastContact: number | null }): Temperature {
+  const signals = (input.budget.trim() ? 1 : 0) + (input.timeline.trim() ? 1 : 0) + (input.decisionMaker.trim().toLowerCase() === "oui" ? 1 : 0)
+  const advanced = !!input.dealStage && ADVANCED_STAGES.has(input.dealStage)
+  const stale = input.daysSinceLastContact !== null && input.daysSinceLastContact > 30
+  let t: Temperature = signals >= 2 && advanced ? "chaud" : signals >= 1 || advanced ? "tiede" : "froid"
+  if (stale && t === "chaud") t = "tiede"
+  else if (stale && t === "tiede") t = "froid"
+  return t
+}
 
 /** Texte court, sans chevrons ni retours à la ligne (jamais d'injection de balises dans le prompt). */
 const clip = (v: unknown, n: number) => String(v ?? "").split(String.fromCharCode(0)).join("").replace(/[<>\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n)
@@ -55,7 +74,7 @@ const strings = (v: unknown, max: number, chars: number): string[] => {
   return out
 }
 
-export type BriefUpdate = { wants?: unknown; known?: unknown; promises?: unknown; pending?: unknown; next_action?: unknown }
+export type BriefUpdate = { wants?: unknown; known?: unknown; promises?: unknown; pending?: unknown; next_action?: unknown; budget?: unknown; timeline?: unknown; decision_maker?: unknown }
 
 /**
  * Applique la mise à jour proposée par le modèle au dossier existant.
@@ -97,11 +116,35 @@ export function applyBriefUpdate(prev: Brief, raw: unknown, now: Date): Brief {
 
   const pending = Array.isArray(u.pending) ? strings(u.pending, L.pending, L.pendingChars) : prev.pending
 
-  return { wants, known, promises: bounded, pending, nextAction, editedByOwner: prev.editedByOwner }
+  // BANT : une valeur non vide remplace l'ancienne ; vide = rien de nouveau, on garde ce qu'on savait déjà (jamais d'oubli).
+  const budget = clip(u.budget, L.budget) || prev.budget
+  const timeline = clip(u.timeline, L.timeline) || prev.timeline
+  const dm = clip(u.decision_maker, L.decisionMaker).toLowerCase()
+  const decisionMaker = dm === "oui" || dm === "non" ? dm : prev.decisionMaker
+
+  return { wants, known, promises: bounded, pending, nextAction, editedByOwner: prev.editedByOwner, budget, timeline, decisionMaker }
 }
 
 /** Dossier lu en base (jsonb) → objet sûr, même si les données sont abîmées. */
-export function briefFromRow(r: { wants?: unknown; known?: unknown; promises?: unknown; pending?: unknown; next_action?: unknown; nextAction?: unknown; edited_by_owner?: unknown; editedByOwner?: unknown } | null | undefined): Brief {
+export function briefFromRow(
+  r:
+    | {
+        wants?: unknown
+        known?: unknown
+        promises?: unknown
+        pending?: unknown
+        next_action?: unknown
+        nextAction?: unknown
+        edited_by_owner?: unknown
+        editedByOwner?: unknown
+        budget?: unknown
+        timeline?: unknown
+        decision_maker?: unknown
+        decisionMaker?: unknown
+      }
+    | null
+    | undefined,
+): Brief {
   if (!r) return emptyBrief()
   const L = BRIEF_LIMITS
   const promises: Promise_[] = []
@@ -111,6 +154,7 @@ export function briefFromRow(r: { wants?: unknown; known?: unknown; promises?: u
       const since = String((p as { since?: unknown })?.since ?? "")
       if (t && !Number.isNaN(Date.parse(since))) promises.push({ text: t, since, done: !!(p as { done?: unknown }).done })
     }
+  const dm = clip(r.decision_maker ?? r.decisionMaker, L.decisionMaker).toLowerCase()
   return {
     wants: clip(r.wants, L.wants),
     known: strings(r.known, L.known, L.knownChars),
@@ -118,6 +162,9 @@ export function briefFromRow(r: { wants?: unknown; known?: unknown; promises?: u
     pending: strings(r.pending, L.pending, L.pendingChars),
     nextAction: clip(r.next_action ?? r.nextAction, L.nextAction),
     editedByOwner: !!(r.edited_by_owner ?? r.editedByOwner),
+    budget: clip(r.budget, L.budget),
+    timeline: clip(r.timeline, L.timeline),
+    decisionMaker: dm === "oui" || dm === "non" ? dm : "",
   }
 }
 
@@ -127,6 +174,10 @@ export function formatBrief(b: Brief, now: Date, updatedAt?: Date | null): strin
   const L: string[] = []
   if (b.wants) L.push(`Ce qu'il cherche : ${b.wants}`)
   if (b.known.length) L.push(`Ce qu'il nous a déjà dit : ${b.known.join(" ; ")}`)
+  if (b.budget) L.push(`Budget évoqué : ${b.budget}`)
+  if (b.timeline) L.push(`Délai souhaité : ${b.timeline}`)
+  if (b.decisionMaker === "oui") L.push("C'est lui/elle qui décide.")
+  else if (b.decisionMaker === "non") L.push("Il/elle doit en référer à quelqu'un d'autre avant de décider.")
   const open = b.promises.filter((p) => !p.done)
   const done = b.promises.filter((p) => p.done)
   if (open.length) {
@@ -154,12 +205,15 @@ export const BRIEF_SCHEMA = {
     },
     pending: { type: "array", items: { type: "string" }, description: "Ce qui attend une validation (accord du responsable, réponse du client…). Vide si rien n'attend." },
     next_action: { type: "string", description: "La prochaine action utile, en une phrase (vide si rien à faire)." },
+    budget: { type: "string", description: "Budget évoqué par le client, dans ses mots (ex. « environ 500 TND », « pas de limite précise »). Vide si jamais évoqué dans la conversation — n'invente rien, ne devine jamais un chiffre. Garde l'ancienne valeur si rien de nouveau." },
+    timeline: { type: "string", description: "Quand il veut démarrer ou obtenir le résultat (ex. « avant fin décembre », « pas pressé »). Vide si jamais évoqué." },
+    decision_maker: { type: "string", enum: ["oui", "non", ""], description: "'oui' si CETTE personne peut décider seule d'acheter, 'non' si elle doit en référer à quelqu'un d'autre (associé, conjoint, direction, service achats), '' si tu ne sais pas encore. Ne le déduis que d'une phrase claire du client, jamais d'une supposition." },
   },
-  required: ["wants", "known", "promises", "pending", "next_action"],
+  required: ["wants", "known", "promises", "pending", "next_action", "budget", "timeline", "decision_maker"],
   additionalProperties: false,
 }
 
-export type OwnerEdit = { wants?: string; known?: string[]; pending?: string[]; nextAction?: string; promises?: { text: string; done: boolean }[] }
+export type OwnerEdit = { wants?: string; known?: string[]; pending?: string[]; nextAction?: string; promises?: { text: string; done: boolean }[]; budget?: string; timeline?: string; decisionMaker?: string }
 
 /**
  * Correction à la main par le propriétaire : ce qu'il envoie REMPLACE le dossier (il peut vider une liste, supprimer une promesse).
@@ -177,6 +231,7 @@ export function applyOwnerEdit(prev: Brief, edit: OwnerEdit, now: Date): Brief {
           return { text: p.text, since: old ? old.since : now.toISOString(), done: p.done }
         })
     : prev.promises
+  const dm = edit.decisionMaker !== undefined ? clip(edit.decisionMaker, L.decisionMaker).toLowerCase() : prev.decisionMaker
   return {
     wants: edit.wants !== undefined ? clip(edit.wants, L.wants) : prev.wants,
     known: edit.known ? strings(edit.known, L.known, L.knownChars) : prev.known,
@@ -184,5 +239,8 @@ export function applyOwnerEdit(prev: Brief, edit: OwnerEdit, now: Date): Brief {
     pending: edit.pending ? strings(edit.pending, L.pending, L.pendingChars) : prev.pending,
     nextAction: edit.nextAction !== undefined ? clip(edit.nextAction, L.nextAction) : prev.nextAction,
     editedByOwner: true,
+    budget: edit.budget !== undefined ? clip(edit.budget, L.budget) : prev.budget,
+    timeline: edit.timeline !== undefined ? clip(edit.timeline, L.timeline) : prev.timeline,
+    decisionMaker: dm === "oui" || dm === "non" ? dm : "",
   }
 }
