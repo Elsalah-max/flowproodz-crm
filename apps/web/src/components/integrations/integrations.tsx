@@ -35,6 +35,7 @@ import {
   toggleWebhook,
 } from "@/server/integrations"
 import type { getIntegrations } from "@/server/integrations"
+import { disableGoogleConversions, disconnectMetaConversions, enableGoogleConversions, getConversionSettings, saveMetaConversions, sendConversionsNow } from "@/server/ad-conversions"
 import { disconnectKonnect, disconnectPaymentGateway, getKonnectSettings, getPaymentGateways, saveKonnect, savePaymentGateway } from "@/server/konnect"
 import type { MetaKind } from "@/server/util"
 
@@ -83,7 +84,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds" | "flouci" | "clictopay"
+type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds" | "flouci" | "clictopay" | "conversions"
 
 type CatalogItem = {
   id: string
@@ -131,6 +132,7 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
       items: [
         { id: "ads", name: "Meta Ads", desc: "cat.desc.metaads", icon: <Logo><SiMeta /></Logo>, color: "bg-[#0866FF]", kind: "connect", connected: !!data.meta.connections.ads, panel: data.meta.enabled ? "metaAds" : "leads" },
         { id: "googleads", name: "Google Ads", desc: "cat.desc.googleads", icon: <Logo><SiGoogleads /></Logo>, color: "bg-[#4285F4]", kind: "connect", connected: !!data.leadToken, panel: "googleads" },
+        { id: "conversions", name: "Conversions (Meta + Google)", desc: "cat.desc.conversions", icon: <Logo><MegaphoneIcon /></Logo>, color: "bg-[#7C3AED]", kind: "connect", connected: data.conversionsOn, panel: "conversions" },
       ],
     },
     {
@@ -185,6 +187,8 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
       return <AgentCard data={data} />
     case "googleads":
       return <GoogleAdsCard data={data} />
+    case "conversions":
+      return <ConversionsCard />
     case "flouci":
       return <GatewayCard provider="flouci" />
     case "clictopay":
@@ -1145,6 +1149,150 @@ function GatewayCard({ provider }: { provider: "flouci" | "clictopay" }) {
         </div>
       )}
     </Card>
+  )
+}
+
+/** Conversions publicitaires : les ventes gagnées et les prospects qualifiés renvoyés à Meta (API Conversions) et à Google Ads (fichier). */
+function ConversionsCard() {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const [cfg, setCfg] = useState<Awaited<ReturnType<typeof getConversionSettings>> | null>(null)
+  const [meta, setMeta] = useState({ datasetId: "", token: "", testCode: "" })
+  const [names, setNames] = useState({ wonName: "Vente CRM", qualifiedName: "Prospect qualifié CRM" })
+  const [result, setResult] = useState("")
+  const load = () =>
+    getConversionSettings().then((c) => {
+      setCfg(c)
+      setMeta({ datasetId: c.meta.datasetId, token: "", testCode: c.meta.testCode })
+      setNames({ wonName: c.google.wonName, qualifiedName: c.google.qualifiedName })
+    })
+  useEffect(() => {
+    void load()
+  }, [])
+  if (!cfg) return null
+  const origin = typeof window !== "undefined" ? window.location.origin : ""
+  const feed = cfg.google.feedToken ? `${origin}/api/conversions/google/${cfg.google.feedToken}.csv` : ""
+  const on = cfg.meta.connected || !!cfg.google.feedToken
+  return (
+    <div className="grid gap-5">
+      <Card title={t("conv.title")} hint={t("conv.hint")} icon={<MegaphoneIcon className="size-4" />} status={<Pill tone={on ? "green" : "neutral"}>{on ? t("int.active") : t("int.notConnected")}</Pill>}>
+        <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
+          <li>{t("conv.what1")}</li>
+          <li>{t("conv.what2")}</li>
+          <li>{t("conv.what3")}</li>
+        </ul>
+        <p className="mt-3 text-sm">{t("conv.stats", { total: cfg.stats.total, meta: cfg.stats.metaSent })}</p>
+        {cfg.stats.lastError && <p className="text-xs text-amber-700 dark:text-amber-300">{cfg.stats.lastError}</p>}
+        {cfg.owner && on && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={async () => {
+                let r: Awaited<ReturnType<typeof sendConversionsNow>> | null = null
+                if (
+                  await run(async () => {
+                    r = await sendConversionsNow()
+                  })
+                ) {
+                  const x = r as Awaited<ReturnType<typeof sendConversionsNow>> | null
+                  if (x) setResult(x.error ? x.error : t("conv.sentNow", { found: x.found, sent: x.sent }))
+                  await load()
+                }
+              }}
+            >
+              {t("conv.sendNow")}
+            </Button>
+            {result && <span className="text-sm text-muted-foreground">{result}</span>}
+          </div>
+        )}
+      </Card>
+
+      <Card title={t("conv.meta.title")} hint={t("conv.meta.hint")} icon={<SiMeta className="size-4" />} status={<Pill tone={cfg.meta.connected ? "green" : "neutral"}>{cfg.meta.connected ? t("int.connected") : t("int.notConnected")}</Pill>}>
+        {!cfg.owner ? (
+          <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
+        ) : (
+          <form
+            className="grid gap-3"
+            data-testid="conv-meta-form"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (await run(() => saveMetaConversions({ data: meta }), t("conv.meta.saved"))) await load()
+            }}
+          >
+            <Field label={t("conv.meta.dataset")} htmlFor="conv-dataset">
+              <Input id="conv-dataset" inputMode="numeric" required value={meta.datasetId} onChange={(e) => setMeta({ ...meta, datasetId: e.target.value })} />
+            </Field>
+            <Field label={cfg.meta.connected ? t("conv.meta.tokenKeep") : t("conv.meta.token")} htmlFor="conv-token">
+              <PasswordInput id="conv-token" autoComplete="off" required={!cfg.meta.connected} value={meta.token} onChange={(e) => setMeta({ ...meta, token: e.target.value })} />
+            </Field>
+            <Field label={t("conv.meta.test")} htmlFor="conv-test">
+              <Input id="conv-test" value={meta.testCode} onChange={(e) => setMeta({ ...meta, testCode: e.target.value })} />
+            </Field>
+            <ol className="grid list-decimal gap-1 pl-5 text-xs text-muted-foreground">
+              <li>{t("conv.meta.s1")}</li>
+              <li>{t("conv.meta.s2")}</li>
+              <li>{t("conv.meta.s3")}</li>
+            </ol>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={busy}>
+                {t("common.save")}
+              </Button>
+              {cfg.meta.connected && (
+                <Button type="button" variant="outline" disabled={busy} onClick={async () => (await run(() => disconnectMetaConversions(), t("conv.off"))) && (await load())}>
+                  {t("conv.disconnect")}
+                </Button>
+              )}
+            </div>
+          </form>
+        )}
+      </Card>
+
+      <Card title={t("conv.google.title")} hint={t("conv.google.hint")} icon={<SiGoogleads className="size-4" />} status={<Pill tone={feed ? "green" : "neutral"}>{feed ? t("int.active") : t("int.notConnected")}</Pill>}>
+        {!cfg.owner ? (
+          <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
+        ) : (
+          <div className="grid gap-3" data-testid="conv-google">
+            <Field label={t("conv.google.won")} htmlFor="conv-won">
+              <Input id="conv-won" value={names.wonName} onChange={(e) => setNames({ ...names, wonName: e.target.value })} />
+            </Field>
+            <Field label={t("conv.google.qualified")} htmlFor="conv-qualified">
+              <Input id="conv-qualified" value={names.qualifiedName} onChange={(e) => setNames({ ...names, qualifiedName: e.target.value })} />
+            </Field>
+            {feed && (
+              <Field label={t("conv.google.url")} htmlFor="conv-url">
+                <div className="flex items-center gap-2">
+                  <Input id="conv-url" readOnly value={feed} onFocus={(e) => e.target.select()} className="font-mono text-xs" />
+                  <CopyButton value={feed} />
+                </div>
+              </Field>
+            )}
+            <ol className="grid list-decimal gap-1 pl-5 text-xs text-muted-foreground">
+              <li>{t("conv.google.s1")}</li>
+              <li>{t("conv.google.s2")}</li>
+              <li>{t("conv.google.s3")}</li>
+              <li>{t("conv.google.s4")}</li>
+            </ol>
+            <p className="text-xs text-muted-foreground">{t("conv.google.note")}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={busy} onClick={async () => (await run(() => enableGoogleConversions({ data: { ...names, regenerate: false } }), t("conv.google.saved"))) && (await load())}>
+                {feed ? t("common.save") : t("conv.google.enable")}
+              </Button>
+              {feed && (
+                <>
+                  <Button variant="outline" disabled={busy} onClick={async () => (await run(() => enableGoogleConversions({ data: { ...names, regenerate: true } }), t("conv.google.renewed"))) && (await load())}>
+                    {t("conv.google.renew")}
+                  </Button>
+                  <Button variant="outline" disabled={busy} onClick={async () => (await run(() => disableGoogleConversions(), t("conv.off"))) && (await load())}>
+                    {t("conv.disconnect")}
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </Card>
+    </div>
   )
 }
 

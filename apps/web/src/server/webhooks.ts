@@ -92,6 +92,16 @@ export const deliverToWebhook = deliver
 /** Notifie les webhooks de l'espace. Ne bloque jamais l'action de l'utilisateur et n'échoue jamais. */
 export function emitEvent(organizationId: string, event: WebhookEvent, payload: unknown) {
   void (async () => {
+    // Vente gagnée : renvoyée tout de suite à Meta si l'espace a activé les conversions (sinon rien).
+    if (event === "deal.won")
+      void import("./ad-conversions")
+        .then(async (m) => {
+          const s = await m.conversionSettings(organizationId)
+          if (!s) return
+          await m.snapshotConversions(organizationId)
+          await m.sendMetaConversions(organizationId, s)
+        })
+        .catch(() => undefined)
     try {
       const hooks = await db
         .select()

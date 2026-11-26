@@ -140,6 +140,8 @@ export const contact = pgTable("contact", {
   country: text("country"),
   /** Informations libres : { "Budget": "5000 TND", "Besoin": "site e-commerce" … }. */
   customFields: jsonb("custom_fields").$type<Record<string, string>>(),
+  /** Identifiants de clic publicitaire gardés à l'arrivée (renvoyés à Google/Meta quand la vente est gagnée). */
+  adClick: jsonb("ad_click").$type<{ gclid?: string; fbclid?: string; ttclid?: string; at?: string }>(),
   companyId: text("company_id"),
   status: text("status").notNull().default("prospect"),
   /** Secteur d'activité du contact (immobilier, restauration…), même liste que le secteur de l'Agent. */
@@ -852,6 +854,41 @@ export const integrationKonnect = pgTable("integration_konnect", {
   sandbox: boolean("sandbox").notNull().default(false),
   createdAt: createdAt(),
 })
+
+/** Conversions publicitaires : réglages Meta (API Conversions) et Google (fichier relu par Google Ads). */
+export const integrationConversions = pgTable("integration_conversions", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  metaDatasetId: text("meta_dataset_id"),
+  metaTokenEnc: text("meta_token_enc"),
+  metaTestCode: text("meta_test_code"),
+  googleFeedToken: text("google_feed_token").unique(),
+  googleWonName: text("google_won_name").notNull().default("Vente CRM"),
+  googleQualifiedName: text("google_qualified_name").notNull().default("Prospect qualifié CRM"),
+  createdAt: createdAt(),
+})
+
+/** Chaque conversion (prospect qualifié, vente gagnée) figée une seule fois : renvoyée telle quelle à Meta et à Google. */
+export const adConversion = pgTable(
+  "ad_conversion",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    dealId: text("deal_id").notNull(),
+    /** qualified | won */
+    kind: text("kind").notNull(),
+    contactId: text("contact_id"),
+    occurredAt: timestamp("occurred_at").notNull(),
+    value: numeric("value", { precision: 14, scale: 3 }).notNull().default("0"),
+    currency: text("currency").notNull().default("TND"),
+    metaSentAt: timestamp("meta_sent_at"),
+    metaError: text("meta_error"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.dealId, t.kind] })],
+)
 
 /** Identifiants des autres moyens de paiement en ligne d'un espace (Flouci, ClicToPay). Le secret est chiffré. */
 export const integrationPayment = pgTable(

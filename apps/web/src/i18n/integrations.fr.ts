@@ -180,6 +180,7 @@ export const integrationsFr = {
   "cat.desc.n8n": "Automatisez vos flux avec n8n, y compris en auto-hébergement.",
   "cat.desc.flouci": "Paiement des factures par wallet Flouci ou carte bancaire.",
   "cat.desc.clictopay": "Paiement par carte bancaire (SMT) : Zitouna, BIAT, STB et autres banques.",
+  "cat.desc.conversions": "Vos ventes renvoyées à Meta et Google : des pubs qui trouvent des clients.",
   "cat.desc.konnect": "Faites payer vos factures en ligne en dinars tunisiens.",
   "cat.desc.stripe": "Paiement par carte bancaire internationale.",
   "cat.desc.csv": "Importez vos contacts depuis un fichier Excel ou CSV.",

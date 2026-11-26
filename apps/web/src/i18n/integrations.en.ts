@@ -182,6 +182,7 @@ export const integrationsEn: Record<keyof typeof integrationsFr, string> = {
   "cat.desc.n8n": "Automate your flows with n8n, including self-hosted.",
   "cat.desc.flouci": "Invoice payment by Flouci wallet or bank card.",
   "cat.desc.clictopay": "Bank card payment (SMT): Zitouna, BIAT, STB and other banks.",
+  "cat.desc.conversions": "Your sales sent back to Meta and Google: ads that find customers.",
   "cat.desc.konnect": "Let customers pay your invoices online in Tunisian dinars.",
   "cat.desc.stripe": "International bank card payments.",
   "cat.desc.csv": "Import your contacts from an Excel or CSV file.",

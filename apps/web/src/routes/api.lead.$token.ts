@@ -64,8 +64,11 @@ export const Route = createFileRoute("/api/lead/$token")({
         if (!firstName) firstName = email.split("@")[0] ?? ""
         if (!firstName) return json({ error: "Nom ou e-mail requis" }, 400)
 
-        const source =
-          detectSource({ utmSource: str("utm_source", 60), utmMedium: str("utm_medium", 60), gclid: str("gclid", 200), fbclid: str("fbclid", 200), ttclid: str("ttclid", 200) }) ?? "Site web"
+        const clicks = { gclid: str("gclid", 250), fbclid: str("fbclid", 250), ttclid: str("ttclid", 250) }
+        const source = detectSource({ utmSource: str("utm_source", 60), utmMedium: str("utm_medium", 60), ...clicks }) ?? "Site web"
+        // Identifiants de clic gardés : quand la vente est gagnée, Google et Meta apprennent quelle publicité a amené un vrai client.
+        const { adClickFrom } = await import("@/server/ad-conversions-core")
+        const adClick = adClickFrom(clicks)
         const campaign = str("utm_campaign", 100) || null
 
         if (email) {
@@ -86,6 +89,7 @@ export const Route = createFileRoute("/api/lead/$token")({
           source,
           campaign,
           origin: "form",
+          adClick,
         })
         emitEvent(form.organizationId, "contact.created", { id, firstName, lastName, email: email || null, source, campaign })
         await onNewLead(form.organizationId, id, "form")

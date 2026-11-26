@@ -86,6 +86,8 @@ export const Route = createFileRoute("/api/google-ads/$token")({
           origin: "form",
           tags: b.is_test ? "test" : null,
           customFields: { ...extra, ...(leadId ? { "ID prospect Google Ads": leadId } : {}) },
+          // Clic Google gardé : la vente gagnée sera renvoyée à Google Ads (conversions hors ligne).
+          adClick: (await import("@/server/ad-conversions-core")).adClickFrom({ gclid: typeof b.gcl_id === "string" ? b.gcl_id : null }),
         })
         emitEvent(orgId, "contact.created", { id, firstName, lastName, email: email || null, source: "Google Ads" })
         // Données de test envoyées depuis Google Ads : pas d'e-mail automatique.
