@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { automation, automationLog, billingSettings, contact, integrationEmail } from "@/db/schema"
+import { automation, automationLog, billingSettings, contact, integrationEmail, integrationMeta } from "@/db/schema"
 import { AUTOMATION_KINDS, DEFAULT_TEMPLATES, renderTemplate } from "@/lib/automations"
 import type { AutomationKind } from "@/lib/automations"
 import { automationHtml } from "./automations-core"
@@ -46,6 +46,7 @@ export const getAutomations = createServerFn({ method: "GET" })
       }
     })
     const [mail] = await db.select({ from: integrationEmail.fromEmail }).from(integrationEmail).where(eq(integrationEmail.organizationId, orgId)).limit(1)
+    const [wa] = await db.select({ id: integrationMeta.organizationId }).from(integrationMeta).where(and(eq(integrationMeta.organizationId, orgId), eq(integrationMeta.kind, "whatsapp"))).limit(1)
     const [bill] = await db
       .select({ autoRemind: billingSettings.autoRemind, every: billingSettings.remindEveryDays, max: billingSettings.remindMax })
       .from(billingSettings)
@@ -72,6 +73,7 @@ export const getAutomations = createServerFn({ method: "GET" })
     return {
       settings,
       emailFrom: mail?.from ?? null,
+      whatsappConnected: !!wa,
       invoiceReminders: bill ? { enabled: bill.autoRemind, every: bill.every, max: bill.max } : { enabled: false, every: 7, max: 3 },
       log: log.map((l) => ({ ...l, contactName: l.firstName ? `${l.firstName} ${l.lastName ?? ""}`.trim() : null, createdAt: l.createdAt.toISOString() })),
       canEdit: c.session.role === "owner",

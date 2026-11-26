@@ -35,10 +35,10 @@ function AutomationsPage() {
     <div className="grid max-w-4xl gap-5">
       <PageHeader title={t("auto.title")} description={t("auto.subtitle")} />
 
-      {data.emailFrom ? (
+      {data.emailFrom || data.whatsappConnected ? (
         <p className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-testid="auto-from">
           <SendIcon className="size-4 shrink-0 text-primary" />
-          {t("auto.from", { email: data.emailFrom })}
+          {data.whatsappConnected && data.emailFrom ? t("auto.from.both", { email: data.emailFrom }) : data.whatsappConnected ? t("auto.from.wa") : t("auto.from", { email: data.emailFrom! })}
         </p>
       ) : (
         <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" data-testid="auto-nomail">
