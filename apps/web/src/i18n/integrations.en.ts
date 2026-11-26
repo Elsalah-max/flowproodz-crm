@@ -169,6 +169,7 @@ export const integrationsEn: Record<keyof typeof integrationsFr, string> = {
   "cat.desc.whatsapp": "Receive and answer WhatsApp messages in the Inbox, from your WhatsApp Business number.",
   "cat.desc.inboxSync": "Receive your customer emails directly in the CRM Inbox.",
   "cat.desc.waApi": "Automatic sending and receiving of WhatsApp messages in the Inbox.",
+  "cat.desc.gcal": "The Agent's appointments in your Google Calendar, with a real Google Meet link; your due dates in your calendar.",
   "cat.desc.calendar": "Your due dates in Outlook, Google Calendar or Apple Calendar through a private link.",
   "cat.desc.gads": "Recognises leads coming from your Google Ads and ties them to their campaign.",
   "cat.desc.meta": "Track the leads from your Facebook and Instagram ads.",

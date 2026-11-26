@@ -167,6 +167,7 @@ export const integrationsFr = {
   "cat.desc.whatsapp": "Recevez et répondez aux messages WhatsApp dans l'Inbox, depuis votre numéro WhatsApp Business.",
   "cat.desc.inboxSync": "Recevez vos e-mails clients directement dans l'Inbox du CRM.",
   "cat.desc.waApi": "Envoi automatique et réception des messages WhatsApp dans l'Inbox.",
+  "cat.desc.gcal": "Les rendez-vous de l'Agent dans votre Google Agenda, avec un vrai lien Google Meet ; vos échéances dans votre agenda.",
   "cat.desc.calendar": "Vos échéances dans Outlook, Google Agenda ou Apple Calendrier via un lien privé.",
   "cat.desc.gads": "Reconnaît les leads venant de vos annonces Google Ads et les rattache à leur campagne.",
   "cat.desc.meta": "Suivez les leads de vos publicités Facebook et Instagram.",

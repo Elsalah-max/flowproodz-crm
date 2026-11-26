@@ -735,7 +735,7 @@ export const extraEn: Record<keyof typeof extraFr, string> = {
   "inbox.h.socialOff": "{channel} is not connected (Integrations), or this client hasn't written to you on this channel yet.",
   "inbox.send.social": "Send on {channel}",
   "cat.group.ads": "Advertising",
-  "cat.desc.googleads": "Leads from your Google Ads lead forms arrive in Leads automatically.",
+  "cat.desc.googleads": "Your campaign statistics (spend, sales) and the leads of your Google Ads forms, in the CRM.",
   "gads.title": "Google Ads lead forms",
   "gads.hint": "Everyone who fills in a lead form from your Google ads becomes a lead, with their answers, within seconds.",
   "gads.url": "Webhook URL",

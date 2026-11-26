@@ -741,7 +741,7 @@ export const extraFr = {
   "inbox.h.socialOff": "{channel} n'est pas connecté (Intégrations), ou ce client ne vous a pas encore écrit sur ce canal.",
   "inbox.send.social": "Envoyer sur {channel}",
   "cat.group.ads": "Publicité",
-  "cat.desc.googleads": "Les prospects de vos formulaires publicitaires Google Ads arrivent tout seuls dans Prospects.",
+  "cat.desc.googleads": "Statistiques de vos campagnes (dépense, ventes) et prospects de vos formulaires Google Ads, dans le CRM.",
   "gads.title": "Formulaires Google Ads",
   "gads.hint": "Chaque personne qui remplit un formulaire de vos annonces Google devient un prospect, avec ses réponses, en quelques secondes.",
   "gads.url": "Adresse du webhook",
