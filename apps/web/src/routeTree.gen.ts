@@ -56,6 +56,7 @@ import { Route as ApiCalendarTokenRouteImport } from './routes/api.calendar.$tok
 import { Route as ApiCronDailyRouteImport } from './routes/api.cron.daily'
 import { Route as ApiCronMailRouteImport } from './routes/api.cron.mail'
 import { Route as ApiExportKindRouteImport } from './routes/api.export.$kind'
+import { Route as ApiGoogleAdsStatsTokenRouteImport } from './routes/api.google-ads-stats.$token'
 import { Route as ApiGoogleAdsTokenRouteImport } from './routes/api.google-ads.$token'
 import { Route as ApiKonnectWebhookRouteImport } from './routes/api.konnect.webhook'
 import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
@@ -315,6 +316,11 @@ const ApiExportKindRoute = ApiExportKindRouteImport.update({
   path: '/api/export/$kind',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiGoogleAdsStatsTokenRoute = ApiGoogleAdsStatsTokenRouteImport.update({
+  id: '/api/google-ads-stats/$token',
+  path: '/api/google-ads-stats/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiGoogleAdsTokenRoute = ApiGoogleAdsTokenRouteImport.update({
   id: '/api/google-ads/$token',
   path: '/api/google-ads/$token',
@@ -487,6 +493,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/cron/mail': typeof ApiCronMailRoute
   '/api/export/$kind': typeof ApiExportKindRoute
+  '/api/google-ads-stats/$token': typeof ApiGoogleAdsStatsTokenRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
@@ -559,6 +566,7 @@ export interface FileRoutesByTo {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/cron/mail': typeof ApiCronMailRoute
   '/api/export/$kind': typeof ApiExportKindRoute
+  '/api/google-ads-stats/$token': typeof ApiGoogleAdsStatsTokenRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
@@ -633,6 +641,7 @@ export interface FileRoutesById {
   '/api/cron/daily': typeof ApiCronDailyRoute
   '/api/cron/mail': typeof ApiCronMailRoute
   '/api/export/$kind': typeof ApiExportKindRoute
+  '/api/google-ads-stats/$token': typeof ApiGoogleAdsStatsTokenRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
@@ -707,6 +716,7 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/cron/mail'
     | '/api/export/$kind'
+    | '/api/google-ads-stats/$token'
     | '/api/google-ads/$token'
     | '/api/konnect/webhook'
     | '/api/lead/$token'
@@ -779,6 +789,7 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/cron/mail'
     | '/api/export/$kind'
+    | '/api/google-ads-stats/$token'
     | '/api/google-ads/$token'
     | '/api/konnect/webhook'
     | '/api/lead/$token'
@@ -852,6 +863,7 @@ export interface FileRouteTypes {
     | '/api/cron/daily'
     | '/api/cron/mail'
     | '/api/export/$kind'
+    | '/api/google-ads-stats/$token'
     | '/api/google-ads/$token'
     | '/api/konnect/webhook'
     | '/api/lead/$token'
@@ -906,6 +918,7 @@ export interface RootRouteChildren {
   ApiCronDailyRoute: typeof ApiCronDailyRoute
   ApiCronMailRoute: typeof ApiCronMailRoute
   ApiExportKindRoute: typeof ApiExportKindRoute
+  ApiGoogleAdsStatsTokenRoute: typeof ApiGoogleAdsStatsTokenRoute
   ApiGoogleAdsTokenRoute: typeof ApiGoogleAdsTokenRoute
   ApiKonnectWebhookRoute: typeof ApiKonnectWebhookRoute
   ApiLeadTokenRoute: typeof ApiLeadTokenRoute
@@ -1254,6 +1267,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiExportKindRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/google-ads-stats/$token': {
+      id: '/api/google-ads-stats/$token'
+      path: '/api/google-ads-stats/$token'
+      fullPath: '/api/google-ads-stats/$token'
+      preLoaderRoute: typeof ApiGoogleAdsStatsTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/google-ads/$token': {
       id: '/api/google-ads/$token'
       path: '/api/google-ads/$token'
@@ -1526,6 +1546,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronDailyRoute: ApiCronDailyRoute,
   ApiCronMailRoute: ApiCronMailRoute,
   ApiExportKindRoute: ApiExportKindRoute,
+  ApiGoogleAdsStatsTokenRoute: ApiGoogleAdsStatsTokenRoute,
   ApiGoogleAdsTokenRoute: ApiGoogleAdsTokenRoute,
   ApiKonnectWebhookRoute: ApiKonnectWebhookRoute,
   ApiLeadTokenRoute: ApiLeadTokenRoute,

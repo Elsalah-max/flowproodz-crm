@@ -882,6 +882,37 @@ export const integrationConversions = pgTable("integration_conversions", {
   createdAt: createdAt(),
 })
 
+/** Statistiques Google Ads : réglages (jeton secret de l'adresse où le script Google Ads envoie les chiffres). */
+export const integrationGoogleAdsStats = pgTable("integration_google_ads_stats", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  customerId: text("customer_id"),
+  accountName: text("account_name"),
+  currency: text("currency"),
+  lastPushAt: timestamp("last_push_at"),
+  createdAt: createdAt(),
+})
+
+/** Statistiques Google Ads : une ligne par campagne et par jour (remplacée à chaque envoi du script). */
+export const googleAdsDaily = pgTable(
+  "google_ads_daily",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    campaignId: text("campaign_id").notNull(),
+    day: date("day").notNull(),
+    campaignName: text("campaign_name").notNull(),
+    cost: numeric("cost", { precision: 14, scale: 3 }).notNull().default("0"),
+    impressions: integer("impressions").notNull().default(0),
+    clicks: integer("clicks").notNull().default(0),
+    conversions: numeric("conversions", { precision: 12, scale: 2 }).notNull().default("0"),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.campaignId, t.day] })],
+)
+
 /** Chaque conversion (prospect qualifié, vente gagnée) figée une seule fois : renvoyée telle quelle à Meta et à Google. */
 export const adConversion = pgTable(
   "ad_conversion",

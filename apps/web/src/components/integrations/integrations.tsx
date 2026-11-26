@@ -12,7 +12,7 @@ import { PasswordInput } from "@/components/crm/password-input"
 import { toast } from "@/components/toast"
 import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
-import { errorMessage } from "@/lib/format"
+import { errorMessage, formatDateTime } from "@/lib/format"
 import {
   confirmMetaChoice,
   connectAgent,
@@ -37,6 +37,8 @@ import {
 import type { getIntegrations } from "@/server/integrations"
 import { disableGoogleConversions, disconnectMetaConversions, enableGoogleConversions, getConversionSettings, saveMetaConversions, sendConversionsNow } from "@/server/ad-conversions"
 import { disconnectGoogleCalendar, getGoogleCalendarStatus } from "@/server/gcal-fns"
+import { disableGoogleAdsStats, enableGoogleAdsStats, getGoogleAdsStatsSettings } from "@/server/google-ads-stats"
+import { googleAdsScript } from "@/lib/google-ads-script"
 import { disconnectKonnect, disconnectPaymentGateway, getKonnectSettings, getPaymentGateways, saveKonnect, savePaymentGateway } from "@/server/konnect"
 import type { MetaKind } from "@/server/util"
 
@@ -192,7 +194,12 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
     case "agent":
       return <AgentCard data={data} />
     case "googleads":
-      return <GoogleAdsCard data={data} />
+      return (
+        <div className="grid gap-5">
+          <GoogleAdsStatsCard />
+          <GoogleAdsCard data={data} />
+        </div>
+      )
     case "conversions":
       return <ConversionsCard />
     case "flouci":
@@ -1352,6 +1359,73 @@ function ConversionsCard() {
         )}
       </Card>
     </div>
+  )
+}
+
+/** Statistiques Google Ads : un script collé une fois dans Google Ads envoie chaque jour les chiffres des campagnes (sans jeton développeur). */
+function GoogleAdsStatsCard() {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const [st, setSt] = useState<Awaited<ReturnType<typeof getGoogleAdsStatsSettings>> | null>(null)
+  const load = () => getGoogleAdsStatsSettings().then(setSt)
+  useEffect(() => {
+    void load()
+  }, [])
+  if (!st) return null
+  const origin = typeof window !== "undefined" ? window.location.origin : ""
+  const script = st.token ? googleAdsScript(`${origin}/api/google-ads-stats/${st.token}`) : ""
+  return (
+    <Card
+      title={t("gstats.title")}
+      hint={t("gstats.hint")}
+      icon={<SiGoogleads className="size-4" />}
+      status={<Pill tone={st.lastPushAt ? "green" : "neutral"}>{st.lastPushAt ? t("int.active") : st.enabled ? t("gstats.waitingPill") : t("int.notConnected")}</Pill>}
+    >
+      {!st.owner ? (
+        <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
+      ) : !st.enabled ? (
+        <div className="grid gap-3">
+          <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
+            <li>{t("gstats.what1")}</li>
+            <li>{t("gstats.what2")}</li>
+            <li>{t("gstats.what3")}</li>
+          </ul>
+          <Button className="w-fit" disabled={busy} data-testid="gstats-enable" onClick={async () => (await run(() => enableGoogleAdsStats({ data: { regenerate: false } }), t("gstats.enabled"))) && (await load())}>
+            {t("gstats.enable")}
+          </Button>
+        </div>
+      ) : (
+        <div className="grid gap-3" data-testid="gstats-ready">
+          <p className="text-sm">
+            {st.lastPushAt ? t("gstats.last", { at: formatDateTime(st.lastPushAt), account: st.account, n: st.campaigns }) : t("gstats.never")}
+          </p>
+          <Field label={t("gstats.script")} htmlFor="gstats-script">
+            <textarea id="gstats-script" readOnly rows={8} value={script} onFocus={(ev) => ev.target.select()} className="w-full rounded-lg border bg-muted p-3 font-mono text-xs" />
+          </Field>
+          <CopyButton value={script} />
+          <ol className="grid list-decimal gap-1.5 pl-5 text-sm">
+            <li>{t("gstats.s1")}</li>
+            <li>{t("gstats.s2")}</li>
+            <li>{t("gstats.s3")}</li>
+            <li>{t("gstats.s4")}</li>
+          </ol>
+          <p className="text-xs text-muted-foreground">{t("gstats.note")}</p>
+          <div className="flex flex-wrap gap-2">
+            {st.lastPushAt && (
+              <Link to="/ads" search={{ source: "google" }} className={`${buttonVariants({ variant: "outline" })} w-fit`} data-testid="gstats-open">
+                {t("ads.open")}
+              </Link>
+            )}
+            <Button variant="outline" disabled={busy} onClick={async () => (await run(() => enableGoogleAdsStats({ data: { regenerate: true } }), t("gstats.renewed"))) && (await load())}>
+              {t("gstats.renew")}
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={async () => (await run(() => disableGoogleAdsStats(), t("gstats.disabled"))) && (await load())}>
+              {t("gstats.disable")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
   )
 }
 
