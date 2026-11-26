@@ -43,7 +43,9 @@ export const Route = createFileRoute("/api/cron/daily")({
         const auditPurged = run("demo") ? await (await import("@/server/audit")).purgeAuditLog() : null
         const dealSilence = run("dealSilence") ? await runDealSilenceWatch() : null
         const agentDigest = run("agentDigest") ? await runAgentDigest(day) : null
-        return Response.json({ ...(subscriptions ?? {}), metaLeads, digest, agentDigest, recurringInvoices, invoiceReminders, leadFollowups, onboardingReminders, demos, auditPurged, dealSilence })
+        // Ventes et prospects qualifiés renvoyés à Meta (API Conversions) ; Google relit son fichier tout seul.
+        const conversions = only ? null : await (await import("@/server/ad-conversions")).runAllConversions().catch((e) => ({ error: String(e) }))
+        return Response.json({ ...(subscriptions ?? {}), metaLeads, conversions, digest, agentDigest, recurringInvoices, invoiceReminders, leadFollowups, onboardingReminders, demos, auditPurged, dealSilence })
       },
     },
   },
