@@ -94,7 +94,7 @@ export function emitEvent(organizationId: string, event: WebhookEvent, payload: 
   void (async () => {
     // Vente gagnée : renvoyée tout de suite à Meta si l'espace a activé les conversions (sinon rien).
     if (event === "deal.won")
-      void import("./ad-conversions")
+      void import("./ad-conversions-run")
         .then(async (m) => {
           const s = await m.conversionSettings(organizationId)
           if (!s) return

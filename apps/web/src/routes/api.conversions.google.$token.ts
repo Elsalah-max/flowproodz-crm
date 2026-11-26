@@ -7,7 +7,7 @@ export const Route = createFileRoute("/api/conversions/google/$token")({
     handlers: {
       GET: async ({ params }) => {
         const token = params.token.replace(/\.csv$/i, "")
-        const { googleFeed } = await import("@/server/ad-conversions")
+        const { googleFeed } = await import("@/server/ad-conversions-run")
         const csv = await googleFeed(token)
         if (csv === null) return new Response("Introuvable", { status: 404 })
         return new Response(csv, {
