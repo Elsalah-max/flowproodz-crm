@@ -2,7 +2,7 @@
 // Dossier commercial vivant : validation des mises à jour du modèle, promesses jamais oubliées, dates posées par le logiciel, mise en forme.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { applyBriefUpdate, applyOwnerEdit, briefFromRow, emptyBrief, formatBrief, isEmptyBrief, sameText } from "./contact-brief-core.ts"
+import { applyBriefUpdate, applyOwnerEdit, briefFromRow, emptyBrief, formatBrief, isEmptyBrief, leadTemperature, sameText } from "./contact-brief-core.ts"
 
 const NOW = new Date("2026-11-24T10:00:00Z")
 const LATER = new Date("2026-11-26T10:00:00Z")
@@ -97,4 +97,48 @@ test("Correction du propriétaire : remplace le dossier (peut vider, supprimer u
   assert.equal(e.wants, "Voyage", "champ non envoyé : inchangé")
   assert.equal(e.editedByOwner, true)
   assert.match(formatBrief(e, LATER), /corrigé par le propriétaire/)
+})
+
+test("BANT : budget, délai et décideur sont retenus ; une valeur vide ne remplace jamais une valeur déjà connue", () => {
+  const a = applyBriefUpdate(emptyBrief(), { budget: "environ 500 TND", timeline: "avant fin décembre", decision_maker: "oui" }, NOW)
+  assert.equal(a.budget, "environ 500 TND")
+  assert.equal(a.timeline, "avant fin décembre")
+  assert.equal(a.decisionMaker, "oui")
+  assert.equal(isEmptyBrief(a), false)
+  const b = applyBriefUpdate(a, { budget: "", timeline: "", decision_maker: "" }, LATER)
+  assert.equal(b.budget, "environ 500 TND", "vide : on garde l'ancien")
+  assert.equal(b.timeline, "avant fin décembre")
+  assert.equal(b.decisionMaker, "oui", "une chaîne vide ne remplace jamais oui/non")
+  // decision_maker : seules les valeurs oui/non sont acceptées, jamais une phrase inventée.
+  const c = applyBriefUpdate(emptyBrief(), { decision_maker: "peut-être" }, NOW)
+  assert.equal(c.decisionMaker, "", "valeur hors oui/non : ignorée")
+  assert.match(formatBrief(a, LATER), /Budget évoqué : environ 500 TND/)
+  assert.match(formatBrief(a, LATER), /Délai souhaité : avant fin décembre/)
+  assert.match(formatBrief(a, LATER), /C'est lui\/elle qui décide\./)
+  const d = applyBriefUpdate(emptyBrief(), { decision_maker: "non" }, NOW)
+  assert.match(formatBrief(d, LATER), /doit en référer à quelqu'un d'autre/)
+})
+
+test("BANT : lu en base de façon sûre même abîmé ; correction du propriétaire remplace budget/délai/décideur", () => {
+  const r = briefFromRow({ budget: 42, timeline: null, decision_maker: "PEUT-ETRE" })
+  assert.equal(r.budget, "42")
+  assert.equal(r.timeline, "")
+  assert.equal(r.decisionMaker, "", "valeur invalide en base : ignorée, jamais affichée telle quelle")
+  const prev = applyBriefUpdate(emptyBrief(), { budget: "500 TND", decision_maker: "non" }, NOW)
+  const e = applyOwnerEdit(prev, { budget: "1000 TND", decisionMaker: "oui" }, LATER)
+  assert.equal(e.budget, "1000 TND")
+  assert.equal(e.decisionMaker, "oui")
+  const kept = applyOwnerEdit(prev, {}, LATER)
+  assert.equal(kept.budget, "500 TND", "champ non envoyé par le propriétaire : inchangé")
+})
+
+test("Température du prospect : calculée par le logiciel (signaux BANT + étape + fraîcheur), jamais par le modèle", () => {
+  assert.equal(leadTemperature({ budget: "", timeline: "", decisionMaker: "", dealStage: null, daysSinceLastContact: null }), "froid", "rien du tout")
+  assert.equal(leadTemperature({ budget: "500 TND", timeline: "", decisionMaker: "", dealStage: null, daysSinceLastContact: null }), "tiede", "un seul signal")
+  assert.equal(leadTemperature({ budget: "", timeline: "", decisionMaker: "", dealStage: "Qualification", daysSinceLastContact: null }), "tiede", "étape avancée seule")
+  assert.equal(leadTemperature({ budget: "500 TND", timeline: "juillet", decisionMaker: "oui", dealStage: "Proposition", daysSinceLastContact: 2 }), "chaud", "2+ signaux et étape avancée")
+  assert.equal(leadTemperature({ budget: "500 TND", timeline: "juillet", decisionMaker: "oui", dealStage: "Prospect", daysSinceLastContact: 2 }), "tiede", "signaux forts mais étape pas encore avancée")
+  assert.equal(leadTemperature({ budget: "500 TND", timeline: "juillet", decisionMaker: "oui", dealStage: "Proposition", daysSinceLastContact: 40 }), "tiede", "silence > 30 jours : refroidit d'un cran")
+  assert.equal(leadTemperature({ budget: "500 TND", timeline: "", decisionMaker: "", dealStage: null, daysSinceLastContact: 45 }), "froid", "déjà tiède + silence : froid")
+  assert.equal(leadTemperature({ budget: "500 TND", timeline: "juillet", decisionMaker: "non", dealStage: "Négociation", daysSinceLastContact: 1 }), "chaud", "decision_maker=non n'empêche pas le chaud si 2 autres signaux")
 })

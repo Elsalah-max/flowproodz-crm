@@ -1,6 +1,8 @@
-// Moteur des automatisations e-mail (code serveur pur, appelé par les formulaires, l'API, l'Inbox, les opportunités
-// et la tâche du matin). Une erreur d'envoi n'empêche jamais l'action d'origine : elle est notée dans l'historique.
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, notExists, sql } from "drizzle-orm"
+// Moteur des automatisations (e-mail ou WhatsApp selon ce que le contact a et ce que l'entreprise a connecté), appelé par
+// les formulaires, l'API, l'Inbox, les opportunités et la tâche du matin. Une erreur d'envoi n'empêche jamais l'action
+// d'origine : elle est notée dans l'historique, et une relance WhatsApp qui bute sur la fenêtre de 24 h (voir
+// meta-messaging.ts) devient une tâche pour l'équipe au lieu de disparaître en silence.
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, notExists, or, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, automation, automationLog, contact, conversation, deal, integrationEmail, message, organization } from "@/db/schema"
 import { AUTO_ORIGINS, renderTemplate } from "@/lib/automations"
@@ -19,23 +21,15 @@ export function automationHtml(text: string) {
 }
 
 type ActiveAutomation = typeof automation.$inferSelect & { orgName: string }
+type AutomationContact = { id: string; email: string | null; phone: string | null; firstName: string; lastName: string }
 
-/** Automatisation active pour cet espace (espace réel, non suspendu, envoi d'e-mails configuré), sinon null. */
+/** Automatisation active pour cet espace (espace réel, non suspendu), sinon null. Le canal (e-mail ou WhatsApp) se décide ensuite, par contact. */
 async function activeAutomation(orgId: string, kind: AutomationKind): Promise<ActiveAutomation | null> {
   const [row] = await db
     .select({ a: automation, orgName: organization.name })
     .from(automation)
     .innerJoin(organization, eq(organization.id, automation.organizationId))
-    .innerJoin(integrationEmail, eq(integrationEmail.organizationId, automation.organizationId))
-    .where(
-      and(
-        eq(automation.organizationId, orgId),
-        eq(automation.kind, kind),
-        eq(automation.enabled, true),
-        eq(organization.isDemo, false),
-        isNull(organization.suspendedAt),
-      ),
-    )
+    .where(and(eq(automation.organizationId, orgId), eq(automation.kind, kind), eq(automation.enabled, true), eq(organization.isDemo, false), isNull(organization.suspendedAt)))
     .limit(1)
   return row ? { ...row.a, orgName: row.orgName } : null
 }
@@ -46,11 +40,29 @@ const varsOf = (c: { firstName: string; lastName: string }, orgName: string): Te
   entreprise: orgName,
 })
 
+type Channel = { via: "whatsapp" | "email"; to: string }
+
+/** WhatsApp si le contact a un numéro ET que l'espace a connecté WhatsApp (préféré : plus direct) ; sinon e-mail si les deux existent ; sinon aucun. */
+async function channelFor(orgId: string, c: { email: string | null; phone: string | null }): Promise<Channel | null> {
+  if (c.phone) {
+    const { whatsappConnection } = await import("./meta-messaging")
+    if (await whatsappConnection(orgId)) return { via: "whatsapp", to: c.phone }
+  }
+  if (c.email) {
+    const [row] = await db.select({ id: integrationEmail.organizationId }).from(integrationEmail).where(eq(integrationEmail.organizationId, orgId)).limit(1)
+    if (row) return { via: "email", to: c.email }
+  }
+  return null
+}
+
 /**
- * Envoie une fois (et une seule) l'e-mail d'une automatisation pour un déclencheur donné.
- * Retourne l'objet et le texte envoyés, ou null si déjà envoyé / échec.
+ * Envoie une fois (et une seule) le message d'une automatisation pour un déclencheur donné, par WhatsApp ou e-mail.
+ * Retourne l'objet et le texte envoyés, ou null si aucun canal n'est disponible (rien n'est marqué envoyé : un essai
+ * ultérieur, par exemple après connexion de WhatsApp, pourra réussir), ou si l'envoi a échoué.
  */
-async function sendOnce(a: ActiveAutomation, ref: string, c: { id: string; email: string; firstName: string; lastName: string }) {
+async function sendOnce(a: ActiveAutomation, ref: string, c: AutomationContact) {
+  const channel = await channelFor(a.organizationId, c)
+  if (!channel) return null
   const id = newId()
   const vars = varsOf(c, a.orgName)
   const subject = renderTemplate(a.subject, vars).slice(0, 250)
@@ -58,19 +70,35 @@ async function sendOnce(a: ActiveAutomation, ref: string, c: { id: string; email
   // L'index unique (espace, type, déclencheur) garantit un seul envoi, même si deux requêtes arrivent ensemble.
   const claimed = await db
     .insert(automationLog)
-    .values({ id, organizationId: a.organizationId, kind: a.kind, ref, contactId: c.id, sentTo: c.email, subject })
+    .values({ id, organizationId: a.organizationId, kind: a.kind, ref, contactId: c.id, sentTo: channel.to, subject })
     .onConflictDoNothing()
     .returning({ id: automationLog.id })
   if (claimed.length === 0) return null
   try {
-    await sendOrgMail(a.organizationId, { to: c.email, subject, text, html: automationHtml(text) })
+    if (channel.via === "whatsapp") {
+      const { sendWhatsAppText } = await import("./meta-messaging")
+      await sendWhatsAppText(a.organizationId, channel.to, text)
+    } else {
+      await sendOrgMail(a.organizationId, { to: channel.to, subject, text, html: automationHtml(text) })
+    }
     await db.update(automationLog).set({ status: "sent" }).where(eq(automationLog.id, id))
     return { subject, text }
   } catch (e) {
-    await db
-      .update(automationLog)
-      .set({ status: "failed", error: e instanceof Error ? e.message.slice(0, 300) : "erreur" })
-      .where(eq(automationLog.id, id))
+    const msg = e instanceof Error ? e.message.slice(0, 300) : "erreur"
+    await db.update(automationLog).set({ status: "failed", error: msg }).where(eq(automationLog.id, id))
+    // Fenêtre WhatsApp de 24 h dépassée (voir meta-messaging.ts) : le contact n'est jamais perdu en silence,
+    // une tâche prévient l'équipe de le relancer autrement (téléphone, e-mail, ou attendre qu'il écrive).
+    if (channel.via === "whatsapp" && /24 h/.test(msg)) {
+      await db.insert(activity).values({
+        id: newId(),
+        organizationId: a.organizationId,
+        type: "Tâche",
+        title: `Relance à faire à la main : ${`${c.firstName} ${c.lastName}`.trim() || "Contact"}`.slice(0, 200),
+        description: `La relance automatique n'a pas pu partir sur WhatsApp (${msg}). Contactez-le autrement, ou attendez qu'il écrive pour que l'Agent reprenne la main.`,
+        dueDate: new Date(),
+        contactId: c.id,
+      })
+    }
     return null
   }
 }
@@ -83,13 +111,13 @@ const safe = async (label: string, fn: () => Promise<unknown>) => {
   }
 }
 
-async function contactFor(orgId: string, contactId: string) {
+async function contactFor(orgId: string, contactId: string): Promise<AutomationContact | null> {
   const [c] = await db
-    .select({ id: contact.id, email: contact.email, firstName: contact.firstName, lastName: contact.lastName })
+    .select({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName })
     .from(contact)
     .where(and(eq(contact.id, contactId), eq(contact.organizationId, orgId), eq(contact.archived, false)))
     .limit(1)
-  return c?.email ? { ...c, email: c.email } : null
+  return c && (c.email || c.phone) ? c : null
 }
 
 /** Nouveau prospect : e-mail de remerciement immédiat. */
@@ -206,7 +234,6 @@ export async function runLeadFollowups(today = todayTunis()) {
     .select({ a: automation, orgName: organization.name })
     .from(automation)
     .innerJoin(organization, eq(organization.id, automation.organizationId))
-    .innerJoin(integrationEmail, eq(integrationEmail.organizationId, automation.organizationId))
     .where(
       and(
         eq(automation.kind, "lead_followup"),
@@ -224,14 +251,14 @@ export async function runLeadFollowups(today = todayTunis()) {
     // Arrivé au plus tard il y a N jours, et après l'activation (jamais les anciens prospects d'un coup).
     const before = tunisDayStart(addDays(today, -a.delayDays + 1))
     const candidates = await db
-      .select({ id: contact.id, email: contact.email, firstName: contact.firstName, lastName: contact.lastName })
+      .select({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName })
       .from(contact)
       .where(
         and(
           eq(contact.organizationId, a.organizationId),
           eq(contact.status, "prospect"),
           eq(contact.archived, false),
-          isNotNull(contact.email),
+          or(isNotNull(contact.email), isNotNull(contact.phone)),
           inArray(contact.origin, origins),
           gte(contact.createdAt, a.enabledAt!),
           lt(contact.createdAt, before),
@@ -256,7 +283,7 @@ export async function runLeadFollowups(today = todayTunis()) {
       .limit(200)
     for (const c of candidates) {
       due++
-      if (await sendOnce(a, c.id, { ...c, email: c.email! })) sent++
+      if (await sendOnce(a, c.id, c)) sent++
     }
   }
   return { orgs: autos.length, due, sent }

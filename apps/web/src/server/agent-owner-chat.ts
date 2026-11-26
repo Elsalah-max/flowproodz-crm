@@ -48,7 +48,9 @@ async function relayOwnerAnswer(orgId: string, q: PendingQuestion, answer: strin
   const contactName = c ? `${c.firstName} ${c.lastName}`.trim() : "Client"
   return relayAnswer(
     {
-      claim: async (id) => (await db.update(agentOwnerQuestion).set({ status: "answered", answeredAt: new Date() }).where(and(eq(agentOwnerQuestion.id, id), eq(agentOwnerQuestion.status, "pending"))).returning({ id: agentOwnerQuestion.id })).length > 0,
+      // La réponse brute du propriétaire est gardée (jamais envoyée telle quelle au client, voir "rewrite") : elle permet de proposer
+      // ensuite de l'ajouter à la FAQ, pour que l'Agent ne redemande plus jamais la même chose.
+      claim: async (id) => (await db.update(agentOwnerQuestion).set({ status: "answered", answeredAt: new Date(), answer }).where(and(eq(agentOwnerQuestion.id, id), eq(agentOwnerQuestion.status, "pending"))).returning({ id: agentOwnerQuestion.id })).length > 0,
       release: async (id) => {
         await db.update(agentOwnerQuestion).set({ status: "pending", answeredAt: null }).where(eq(agentOwnerQuestion.id, id))
       },
