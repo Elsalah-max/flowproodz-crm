@@ -3,6 +3,7 @@ import { db } from "@/db"
 import { activity, agentAction, agentChat, agentProfile, contact, conversation, deal, member, message, organization } from "@/db/schema"
 import { MODE_LABEL, apptConfigFrom, computeSlots, fromSlotId, isBookable, slotLabel, visioLink } from "@/lib/appointments"
 import type { ApptConfig, ApptMode } from "@/lib/appointments"
+import { busyAsStarts, createGoogleEvent, googleBusy } from "./gcal"
 import { sendOrgMail } from "./mailer"
 import { sendWhatsAppText, whatsappConnection } from "./meta-messaging"
 import { newId } from "./util"
@@ -19,8 +20,8 @@ async function loadConfig(orgId: string): Promise<ApptConfig | null> {
   return apptConfigFrom(p?.answers ?? {})
 }
 
-/** Débuts des rendez-vous déjà pris (agenda) ou en attente de validation : ces créneaux ne sont jamais reproposés. */
-async function busyStarts(orgId: string, from: Date, to: Date): Promise<{ start: Date }[]> {
+/** Débuts des rendez-vous déjà pris (agenda du CRM, Google Agenda si connecté) ou en attente de validation : ces créneaux ne sont jamais reproposés. */
+async function busyStarts(orgId: string, from: Date, to: Date, durationMin = 30): Promise<{ start: Date }[]> {
   const acts = await db.select({ d: activity.dueDate }).from(activity).where(and(eq(activity.organizationId, orgId), eq(activity.type, "Rendez-vous"), eq(activity.done, false), gte(activity.dueDate, new Date(from.getTime() - 4 * 3_600_000)), lte(activity.dueDate, to)))
   const pend = await db.select({ payload: agentAction.payload }).from(agentAction).where(and(eq(agentAction.organizationId, orgId), eq(agentAction.kind, "appointment_book"), eq(agentAction.status, "pending")))
   const out: { start: Date }[] = acts.filter((a) => a.d).map((a) => ({ start: a.d as Date }))
@@ -28,6 +29,8 @@ async function busyStarts(orgId: string, from: Date, to: Date): Promise<{ start:
     const t = Date.parse(String((p.payload as { start_iso?: string }).start_iso ?? ""))
     if (!Number.isNaN(t)) out.push({ start: new Date(t) })
   }
+  // Google Agenda : chaque plage occupée exclut tous les créneaux qui la chevauchent.
+  out.push(...busyAsStarts(await googleBusy(orgId, from, to), durationMin))
   return out
 }
 
@@ -35,7 +38,7 @@ async function busyStarts(orgId: string, from: Date, to: Date): Promise<{ start:
 export async function availabilityBlock(orgId: string, now = new Date()): Promise<string> {
   const cfg = await loadConfig(orgId)
   if (!cfg) return ""
-  const busy = await busyStarts(orgId, now, new Date(now.getTime() + HORIZON_DAYS * 86_400_000))
+  const busy = await busyStarts(orgId, now, new Date(now.getTime() + HORIZON_DAYS * 86_400_000), cfg.durationMin)
   const slots = computeSlots({ hours: cfg.hours, durationMin: cfg.durationMin, busy, now, horizonDays: HORIZON_DAYS, count: 4 })
   const modes = cfg.modes.map((m) => `${m}${m === "sur_place" && cfg.address ? ` (adresse : ${cfg.address})` : ""}`).join(", ")
   const L = ["", "", "=== RENDEZ-VOUS ===", "<creneaux_disponibles>"]
@@ -72,7 +75,7 @@ export async function prepareAppointment(orgId: string, convId: string, contactI
   if (!start) return { status: "invalid", reason: "créneau inconnu" }
   if (!mode || !cfg.modes.includes(mode)) return { status: "invalid", reason: `mode non proposé (${cfg.modes.join(", ")})` }
   const now = new Date()
-  const busy = await busyStarts(orgId, now, new Date(now.getTime() + (HORIZON_DAYS + 5) * 86_400_000))
+  const busy = await busyStarts(orgId, now, new Date(now.getTime() + (HORIZON_DAYS + 5) * 86_400_000), cfg.durationMin)
   if (!isBookable(start, { hours: cfg.hours, durationMin: cfg.durationMin, busy, now })) return { status: "invalid", reason: "créneau non disponible" }
 
   const [c] = await db.select({ id: contact.id, firstName: contact.firstName, lastName: contact.lastName }).from(contact).where(and(eq(contact.id, contactId), eq(contact.organizationId, orgId))).limit(1)
@@ -105,7 +108,7 @@ export async function executeAppointmentBook(orgId: string, actor: { id: string;
   const mode = toMode(p.mode)
   if (Number.isNaN(start.getTime()) || !mode) throw new Error("Rendez-vous invalide")
   const now = new Date()
-  const busy = await busyStarts(orgId, now, new Date(start.getTime() + 86_400_000))
+  const busy = await busyStarts(orgId, now, new Date(start.getTime() + 86_400_000), cfg.durationMin)
   // Le créneau doit être encore libre au moment du OUI (un autre rendez-vous a pu être pris entre-temps) ; le délai de prévenance n'est plus exigé.
   if (!isBookable(start, { hours: cfg.hours, durationMin: cfg.durationMin, busy, now, leadMin: 0 })) throw new Error("Ce créneau n'est plus libre (déjà pris ou passé) : proposez un autre horaire au client.")
   const [org] = await db.select({ name: organization.name, slug: organization.slug }).from(organization).where(eq(organization.id, orgId)).limit(1)
@@ -113,11 +116,29 @@ export async function executeAppointmentBook(orgId: string, actor: { id: string;
 
   const label = slotLabel(start)
   const aid = newId()
-  const where = mode === "visio" ? `Visio : ${visioLink(cfg, org?.slug ?? org?.name ?? "rdv", aid)}` : mode === "sur_place" ? `Sur place : ${cfg.address ?? "adresse à confirmer"}` : `Téléphone : nous appelons le ${c.phone ?? "numéro du client"}`
+  // Google Agenda connecté : l'événement y est créé (vrai lien Google Meet en visio, invitation au client s'il a un e-mail).
+  // Une panne de Google ne bloque jamais le rendez-vous : il est créé dans le CRM avec le lien visio habituel et le propriétaire est prévenu.
+  let gEvent: Awaited<ReturnType<typeof createGoogleEvent>> = null
+  let gWarning = ""
+  try {
+    gEvent = await createGoogleEvent(orgId, {
+      summary: `Rendez-vous ${MODE_LABEL[mode]} — ${nameOf(c)}`,
+      description: `Rendez-vous pris par l'Agent de ${org?.name ?? "l'entreprise"} et validé par le propriétaire.${c.phone ? `\nTéléphone du client : ${c.phone}` : ""}`,
+      start,
+      durationMin: cfg.durationMin,
+      meet: mode === "visio",
+      location: mode === "sur_place" ? cfg.address : null,
+      attendeeEmail: c.email,
+    })
+  } catch (e) {
+    gWarning = ` Google Agenda n'a pas pu enregistrer le rendez-vous (${e instanceof Error ? e.message.slice(0, 100) : "erreur"}) : il est bien dans l'agenda du CRM.`
+  }
+  const visio = gEvent?.meetLink ?? visioLink(cfg, org?.slug ?? org?.name ?? "rdv", aid)
+  const where = mode === "visio" ? `Visio : ${visio}` : mode === "sur_place" ? `Sur place : ${cfg.address ?? "adresse à confirmer"}` : `Téléphone : nous appelons le ${c.phone ?? "numéro du client"}`
   const [open] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.organizationId, orgId), eq(deal.contactId, c.id), eq(deal.archived, false), notInArray(deal.stage, ["Gagnée", "Perdue"]))).limit(1)
-  await db.insert(activity).values({ id: aid, organizationId: orgId, type: "Rendez-vous", title: `Rendez-vous ${MODE_LABEL[mode]} — ${nameOf(c)}`, description: `${where}\nDurée : ${cfg.durationMin} min. Pris par l'Agent.`, dueDate: start, contactId: c.id, dealId: open?.id ?? null, ownerId: actor.id })
+  await db.insert(activity).values({ id: aid, organizationId: orgId, type: "Rendez-vous", title: `Rendez-vous ${MODE_LABEL[mode]} — ${nameOf(c)}`, description: `${where}\nDurée : ${cfg.durationMin} min. Pris par l'Agent.${gEvent?.htmlLink ? `\nGoogle Agenda : ${gEvent.htmlLink}` : ""}`, dueDate: start, googleEventId: gEvent?.id ?? null, contactId: c.id, dealId: open?.id ?? null, ownerId: actor.id })
 
-  const text = `Bonjour ${c.firstName}, votre rendez-vous est confirmé : ${label} (heure de Tunis), ${cfg.durationMin} minutes, ${mode === "visio" ? `en visio. Lien : ${visioLink(cfg, org?.slug ?? org?.name ?? "rdv", aid)}` : mode === "sur_place" ? `sur place : ${cfg.address ?? "nous vous confirmons l'adresse"}.` : "par téléphone : nous vous appelons à ce moment-là."} À très bientôt !`
+  const text = `Bonjour ${c.firstName}, votre rendez-vous est confirmé : ${label} (heure de Tunis), ${cfg.durationMin} minutes, ${mode === "visio" ? `en visio. Lien : ${visio}` : mode === "sur_place" ? `sur place : ${cfg.address ?? "nous vous confirmons l'adresse"}.` : "par téléphone : nous vous appelons à ce moment-là."} À très bientôt !`
   let warning = ""
   try {
     let via: "whatsapp" | "email"
@@ -133,5 +154,5 @@ export async function executeAppointmentBook(orgId: string, actor: { id: string;
   } catch (e) {
     warning = ` Mais la confirmation n'a pas pu être envoyée au client (${e instanceof Error ? e.message.slice(0, 120) : "erreur"}) : prévenez-le à la main.`
   }
-  return { result: `Rendez-vous ${MODE_LABEL[mode]} créé dans l'agenda avec ${nameOf(c)} : ${label}.${warning || " La confirmation est partie chez le client."}`, link: "/calendar" }
+  return { result: `Rendez-vous ${MODE_LABEL[mode]} créé dans l'agenda${gEvent ? " (et dans Google Agenda)" : ""} avec ${nameOf(c)} : ${label}.${warning || " La confirmation est partie chez le client."}${gWarning}`, link: "/calendar" }
 }

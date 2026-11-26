@@ -205,8 +205,21 @@ export const activity = pgTable("activity", {
   ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
   /** Membre qui a marqué l'activité comme faite. */
   doneBy: text("done_by").references(() => user.id, { onDelete: "set null" }),
+  /** Événement Google Agenda créé pour ce rendez-vous (si Google Agenda est connecté). */
+  googleEventId: text("google_event_id"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+})
+
+/** Google Agenda connecté à l'espace : rendez-vous créés avec Google Meet, créneaux occupés exclus. */
+export const integrationGoogleCalendar = pgTable("integration_google_calendar", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  refreshEnc: text("refresh_enc").notNull(),
+  calendarId: text("calendar_id").notNull().default("primary"),
+  createdAt: createdAt(),
 })
 
 export const conversation = pgTable("conversation", {
