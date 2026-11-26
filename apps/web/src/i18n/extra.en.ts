@@ -891,6 +891,8 @@ export const extraEn: Record<keyof typeof extraFr, string> = {
   "audit.group.data": "Data exports",
   "audit.group.admin": "Administration",
   "legal.nav": "Legal information",
+  "legal.about": "About",
+  "legal.contact": "Contact",
   "legal.terms": "Terms of service",
   "legal.privacy": "Privacy policy",
   "legal.deletion": "Deleting your data",
