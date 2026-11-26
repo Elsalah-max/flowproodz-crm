@@ -7,9 +7,15 @@ export type LegalBlock = { h: string; p?: string[]; list?: string[]; id?: string
 export type LegalDoc = { title: string; intro: string; blocks: LegalBlock[] }
 export const LEGAL_UPDATED = "2026-11-10"
 
+// Forme juridique et capital social : faits fixes des statuts (SOCIETE PROODZ, SUARL, capital 1 000 TND),
+// affichés uniquement une fois que la raison sociale exacte est réglée (jamais attachés à un nom par défaut non confirmé).
+// Article 3 des statuts : la dénomination doit toujours être suivie de la forme juridique et du capital social.
+const LEGAL_FORM = { fr: "Société Unipersonnelle à Responsabilité Limitée (SUARL) au capital de 1 000 dinars tunisiens", en: "Single-Member Limited Liability Company (SUARL) with a share capital of 1,000 Tunisian dinars" }
+
 const editor = (i: LegalInfo, fr: boolean) =>
   [
     `${fr ? "Éditeur" : "Publisher"} : ${i.name}`,
+    i.name.trim().toUpperCase() === "SOCIETE PROODZ" ? (fr ? `Forme juridique : ${LEGAL_FORM.fr}` : `Legal form: ${LEGAL_FORM.en}`) : null,
     i.taxId ? `${fr ? "Matricule fiscal" : "Tax ID"} : ${i.taxId}` : null,
     i.address ? `${fr ? "Adresse" : "Address"} : ${i.address}` : null,
     `${fr ? "Contact" : "Contact"} : ${i.email}`,
