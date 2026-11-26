@@ -24,7 +24,7 @@ export function Footer() {
           <Link to="/login" className="hover:text-white">{t("lp.nav.login")}</Link>
           <Link to="/signup" className="hover:text-white">{t("lp.nav.signup")}</Link>
           <a href="/a-propos#contact" className="hover:text-white">{t("legal.contact")}</a>
-          <a href="mailto:flowproodz@gmail.com" className="hover:text-white">flowproodz@gmail.com</a>
+          <a href="mailto:contact@proodz.com" className="hover:text-white">contact@proodz.com</a>
         </nav>
         <nav aria-label={t("legal.nav")} className="grid content-start gap-2 text-sm">
           <p className="mb-1 font-semibold text-white">{t("legal.nav")}</p>

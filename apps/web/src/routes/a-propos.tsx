@@ -9,7 +9,7 @@ export const Route = createFileRoute("/a-propos")({
   head: () => ({
     meta: [
       { title: "À propos et contact — Flowproodz" },
-      { name: "description", content: "Flowproodz est un CRM développé et exploité par PROODZ, agence de transformation digitale. Qui nous sommes et comment nous contacter." },
+      { name: "description", content: "Flowproodz est un CRM développé et exploité par SOCIETE PROODZ, agence de transformation digitale. Qui nous sommes et comment nous contacter." },
     ],
     links: [{ rel: "canonical", href: "https://flowproodz.com/a-propos" }],
   }),
@@ -26,7 +26,7 @@ function about(i: LegalInfo, fr: boolean): LegalDoc {
         title: "À propos de Flowproodz",
         intro: "Flowproodz est un CRM pensé pour les petites et moyennes entreprises : suivre ses prospects et ses clients du premier contact jusqu'au paiement.",
         blocks: [
-          { h: "Qui sommes-nous", p: ["Flowproodz est développé et exploité par PROODZ, agence de transformation digitale. Nous l'utilisons nous-mêmes chaque jour pour notre propre activité commerciale."] },
+          { h: "Qui sommes-nous", p: ["Flowproodz est développé et exploité par SOCIETE PROODZ, agence de transformation digitale. Nous l'utilisons nous-mêmes chaque jour pour notre propre activité commerciale."] },
           {
             h: "Ce que fait Flowproodz",
             list: [
@@ -43,7 +43,7 @@ function about(i: LegalInfo, fr: boolean): LegalDoc {
         title: "About Flowproodz",
         intro: "Flowproodz is a CRM built for small and medium businesses: follow your leads and clients from the first contact to the payment.",
         blocks: [
-          { h: "Who we are", p: ["Flowproodz is developed and operated by PROODZ, a digital transformation agency. We use it every day for our own sales."] },
+          { h: "Who we are", p: ["Flowproodz is developed and operated by SOCIETE PROODZ, a digital transformation agency. We use it every day for our own sales."] },
           {
             h: "What Flowproodz does",
             list: [
