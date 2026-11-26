@@ -1,11 +1,13 @@
 import { and, eq, gte } from "drizzle-orm"
 import { db } from "@/db"
-import { integrationKonnect, invoice, onlinePayment } from "@/db/schema"
+import { integrationKonnect, integrationPayment, invoice, onlinePayment } from "@/db/schema"
 import { currencyDecimals, roundTo } from "@/lib/invoice-math"
 import { todayTunis } from "@/lib/subscription"
 import { paidByInvoice, recordPayment } from "./billing-core"
 import { decryptSecret } from "./crypto"
 import { publicBaseUrl } from "./mailer"
+import { GatewayError, clictopayCreate, clictopayStatus, flouciCreate, flouciStatus } from "./pay-gateways"
+import type { GatewayConfig } from "./pay-gateways"
 import { newId } from "./util"
 
 // Paiement en ligne Konnect (Tunisie : carte bancaire, e-DINAR, wallet). Logique serveur seulement.
@@ -40,6 +42,32 @@ export function platformKonnect(): KonnectConfig | null {
 }
 
 export class KonnectError extends Error {}
+
+/** Moyens de paiement en ligne possibles pour les factures. Flouci et ClicToPay : en dinars seulement. */
+export const PAY_PROVIDERS = ["konnect", "flouci", "clictopay"] as const
+export type PayProvider = (typeof PAY_PROVIDERS)[number]
+export const providerCurrencies = (p: PayProvider): readonly string[] => (p === "konnect" ? KONNECT_CURRENCIES : ["TND"])
+
+/** Identifiants Flouci ou ClicToPay d'un espace (null si non configuré ou illisible). */
+export async function orgGateway(orgId: string, provider: "flouci" | "clictopay"): Promise<GatewayConfig | null> {
+  const [r] = await db.select().from(integrationPayment).where(and(eq(integrationPayment.organizationId, orgId), eq(integrationPayment.provider, provider))).limit(1)
+  if (!r) return null
+  try {
+    return { publicKey: r.publicKey, secret: decryptSecret(r.secretEnc), sandbox: r.sandbox }
+  } catch {
+    return null
+  }
+}
+
+/** Moyens de paiement activés pour une facture de cet espace, dans cette devise. */
+export async function availableProviders(orgId: string, currency: string): Promise<PayProvider[]> {
+  const out: PayProvider[] = []
+  if ((KONNECT_CURRENCIES as readonly string[]).includes(currency) && (await orgKonnect(orgId))) out.push("konnect")
+  if (currency === "TND") for (const p of ["flouci", "clictopay"] as const) if (await orgGateway(orgId, p)) out.push(p)
+  return out
+}
+
+const PROVIDER_LABEL: Record<PayProvider, string> = { konnect: "Konnect", flouci: "Flouci", clictopay: "ClicToPay" }
 
 type InitInput = { amount: number; currency: string; description: string; orderId: string; firstName?: string | null; lastName?: string | null; email?: string | null }
 
@@ -89,10 +117,22 @@ export async function settleOnlinePayment(ref: string) {
   const [row] = await db.select().from(onlinePayment).where(eq(onlinePayment.paymentRef, ref)).limit(1)
   if (!row) return { status: "unknown" as const }
   if (row.status === "completed") return { status: "completed" as const }
-  const cfg = row.purpose === "subscription" ? platformKonnect() : await orgKonnect(row.organizationId)
-  if (!cfg) return { status: "pending" as const }
-  const p = await fetchPayment(cfg, ref)
-  if (p.status !== "completed") return { status: "pending" as const }
+  const provider = (row.provider ?? "konnect") as PayProvider
+  let reachedMinor = 0
+  if (provider === "konnect") {
+    const cfg = row.purpose === "subscription" ? platformKonnect() : await orgKonnect(row.organizationId)
+    if (!cfg) return { status: "pending" as const }
+    const p = await fetchPayment(cfg, ref)
+    if (p.status !== "completed") return { status: "pending" as const }
+    reachedMinor = p.reachedAmount
+  } else {
+    // Flouci, ClicToPay : jamais cru sur parole (alerte ou retour du client) ; seul l'état lu chez le fournisseur compte.
+    const cfg = await orgGateway(row.organizationId, provider)
+    if (!cfg) return { status: "pending" as const }
+    const p = provider === "flouci" ? await flouciStatus(cfg, ref) : await clictopayStatus(cfg, ref)
+    if (!p.paid) return { status: "pending" as const }
+    reachedMinor = p.amountMinor
+  }
   // Réservé avant l'enregistrement : une alerte en double n'enregistre jamais deux paiements.
   const claimed = await db
     .update(onlinePayment)
@@ -100,7 +140,7 @@ export async function settleOnlinePayment(ref: string) {
     .where(and(eq(onlinePayment.id, row.id), eq(onlinePayment.status, "pending")))
     .returning({ id: onlinePayment.id })
   if (!claimed.length) return { status: "completed" as const }
-  const paid = p.reachedAmount > 0 ? fromMinor(p.reachedAmount, row.currency) : Number(row.amount)
+  const paid = reachedMinor > 0 ? fromMinor(reachedMinor, row.currency) : Number(row.amount)
   try {
     if (row.purpose === "invoice" && row.invoiceId) {
       const [inv] = await db.select({ total: invoice.total, withholding: invoice.withholding, currency: invoice.currency }).from(invoice).where(eq(invoice.id, row.invoiceId)).limit(1)
@@ -109,7 +149,7 @@ export async function settleOnlinePayment(ref: string) {
         const already = (await paidByInvoice(row.organizationId, [row.invoiceId])).get(row.invoiceId) ?? 0
         const balance = roundTo(Number(inv.total) - Number(inv.withholding) - already, decimals)
         const amount = roundTo(Math.min(paid, balance), decimals)
-        if (amount > 0) await recordPayment(row.organizationId, { invoiceId: row.invoiceId, amount, paidAt: todayTunis(), method: "carte", reference: `Konnect ${ref}` })
+        if (amount > 0) await recordPayment(row.organizationId, { invoiceId: row.invoiceId, amount, paidAt: todayTunis(), method: "carte", reference: `${PROVIDER_LABEL[provider]} ${ref}` })
       }
     } else if (row.purpose === "subscription") {
       const { applySubscriptionPayment } = await import("./subscription-pay")
@@ -126,16 +166,18 @@ export async function settleOnlinePayment(ref: string) {
 }
 
 /** Paiement en ligne d'une facture par le client (lien public) : réutilise un paiement récent encore ouvert. */
-export async function startInvoicePayment(inv: typeof invoice.$inferSelect, balance: number) {
+export async function startInvoicePayment(inv: typeof invoice.$inferSelect, balance: number, provider: PayProvider = "konnect") {
+  if (balance <= 0) throw new KonnectError("Cette facture est déjà réglée.")
+  if (!providerCurrencies(provider).includes(inv.currency))
+    throw new KonnectError(provider === "konnect" ? "Paiement en ligne possible en TND, EUR ou USD seulement." : `Paiement ${PROVIDER_LABEL[provider]} possible en dinars (TND) seulement.`)
+  if (provider !== "konnect") return startGatewayPayment(inv, balance, provider)
   const cfg = await orgKonnect(inv.organizationId)
   if (!cfg) throw new KonnectError("Le paiement en ligne n'est pas activé pour cette facture.")
-  if (!(KONNECT_CURRENCIES as readonly string[]).includes(inv.currency)) throw new KonnectError("Paiement en ligne possible en TND, EUR ou USD seulement.")
-  if (balance <= 0) throw new KonnectError("Cette facture est déjà réglée.")
   const recent = new Date(Date.now() - 30 * 60_000)
   const [open] = await db
     .select()
     .from(onlinePayment)
-    .where(and(eq(onlinePayment.invoiceId, inv.id), eq(onlinePayment.status, "pending"), gte(onlinePayment.createdAt, recent)))
+    .where(and(eq(onlinePayment.invoiceId, inv.id), eq(onlinePayment.provider, "konnect"), eq(onlinePayment.status, "pending"), gte(onlinePayment.createdAt, recent)))
     .limit(1)
   if (open && Number(open.amount) === balance) return { payUrl: open.payUrl }
   const id = newId()
@@ -173,5 +215,40 @@ export async function settlePendingForInvoice(invoiceId: string) {
     } catch {
       /* Konnect injoignable : on réessaiera à la prochaine visite ou à l'alerte */
     }
+  }
+}
+
+/** Paiement d'une facture par Flouci ou ClicToPay : le client revient sur sa facture, le paiement est revérifié auprès du fournisseur. */
+async function startGatewayPayment(inv: typeof invoice.$inferSelect, balance: number, provider: "flouci" | "clictopay") {
+  const cfg = await orgGateway(inv.organizationId, provider)
+  if (!cfg) throw new KonnectError(`Le paiement ${PROVIDER_LABEL[provider]} n'est pas activé pour cette facture.`)
+  if (!inv.shareToken) throw new KonnectError("Facture introuvable")
+  const recent = new Date(Date.now() - 25 * 60_000)
+  const [open] = await db
+    .select()
+    .from(onlinePayment)
+    .where(and(eq(onlinePayment.invoiceId, inv.id), eq(onlinePayment.provider, provider), eq(onlinePayment.status, "pending"), gte(onlinePayment.createdAt, recent)))
+    .limit(1)
+  if (open && Number(open.amount) === balance) return { payUrl: open.payUrl }
+  const base = publicBaseUrl()
+  const back = `${base}/i/${inv.shareToken}`
+  const amountMinor = toMinor(balance, "TND")
+  try {
+    const created =
+      provider === "flouci"
+        ? await flouciCreate(cfg, { amountMinor, successUrl: `${back}?paiement=ok`, failUrl: `${back}?paiement=echec`, webhookUrl: `${base}/api/pay/flouci`, trackingId: inv.number })
+        : await clictopayCreate(cfg, {
+            amountMinor,
+            // Numéro de commande unique chez ClicToPay (une facture peut être payée en plusieurs fois).
+            orderNumber: `${inv.number.replace(/[^A-Za-z0-9-]/g, "")}-${newId().slice(0, 6)}`,
+            returnUrl: `${back}?paiement=ok`,
+            failUrl: `${back}?paiement=echec`,
+            description: `Facture ${inv.number}`,
+          })
+    await db.insert(onlinePayment).values({ id: newId(), organizationId: inv.organizationId, provider, purpose: "invoice", invoiceId: inv.id, paymentRef: created.ref, payUrl: created.payUrl, amount: String(balance), currency: inv.currency })
+    return { payUrl: created.payUrl }
+  } catch (e) {
+    if (e instanceof GatewayError) throw new KonnectError(e.message)
+    throw e
   }
 }

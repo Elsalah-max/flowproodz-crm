@@ -35,7 +35,7 @@ import {
   toggleWebhook,
 } from "@/server/integrations"
 import type { getIntegrations } from "@/server/integrations"
-import { disconnectKonnect, getKonnectSettings, saveKonnect } from "@/server/konnect"
+import { disconnectKonnect, disconnectPaymentGateway, getKonnectSettings, getPaymentGateways, saveKonnect, savePaymentGateway } from "@/server/konnect"
 import type { MetaKind } from "@/server/util"
 
 type Data = Awaited<ReturnType<typeof getIntegrations>>
@@ -83,7 +83,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds"
+type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds" | "flouci" | "clictopay"
 
 type CatalogItem = {
   id: string
@@ -120,7 +120,11 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
     },
     {
       title: "cat.group.payments",
-      items: [{ id: "konnect", name: "Konnect", desc: "cat.desc.konnect", icon: <Logo><CreditCardIcon /></Logo>, color: "bg-[#00A651]", kind: "connect", connected: data.konnect, panel: "konnect" }],
+      items: [
+        { id: "konnect", name: "Konnect", desc: "cat.desc.konnect", icon: <Logo><CreditCardIcon /></Logo>, color: "bg-[#00A651]", kind: "connect", connected: data.konnect, panel: "konnect" },
+        { id: "flouci", name: "Flouci", desc: "cat.desc.flouci", icon: <Logo><CreditCardIcon /></Logo>, color: "bg-[#2BB673]", kind: "connect", connected: data.payGateways.includes("flouci"), panel: "flouci" },
+        { id: "clictopay", name: "ClicToPay", desc: "cat.desc.clictopay", icon: <Logo><CreditCardIcon /></Logo>, color: "bg-[#C8102E]", kind: "connect", connected: data.payGateways.includes("clictopay"), panel: "clictopay" },
+      ],
     },
     {
       title: "cat.group.ads",
@@ -181,6 +185,10 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
       return <AgentCard data={data} />
     case "googleads":
       return <GoogleAdsCard data={data} />
+    case "flouci":
+      return <GatewayCard provider="flouci" />
+    case "clictopay":
+      return <GatewayCard provider="clictopay" />
     case "konnect":
       return <KonnectCard />
     case "metaAds":
@@ -1040,6 +1048,98 @@ function KonnectCard() {
               }}
             >
               {t("konnect.disconnect")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+const GATEWAY_TEXT = {
+  flouci: { title: "gw.flouci.title", hint: "gw.flouci.hint", pub: "gw.flouci.pub", secret: "gw.flouci.secret", where: "gw.flouci.where", sandbox: "gw.flouci.sandbox" },
+  clictopay: { title: "gw.ctp.title", hint: "gw.ctp.hint", pub: "gw.ctp.pub", secret: "gw.ctp.secret", where: "gw.ctp.where", sandbox: "gw.ctp.sandbox" },
+} as const
+
+/** Paiement en ligne des factures par Flouci (wallet et carte) ou ClicToPay (cartes bancaires : Zitouna, BIAT, STB… via la SMT). */
+function GatewayCard({ provider }: { provider: "flouci" | "clictopay" }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const tx = GATEWAY_TEXT[provider]
+  const [cfg, setCfg] = useState<Awaited<ReturnType<typeof getPaymentGateways>> | null>(null)
+  const [form, setForm] = useState({ publicKey: "", secret: "", sandbox: false })
+  const [editing, setEditing] = useState(false)
+  const load = () =>
+    getPaymentGateways().then((c) => {
+      setCfg(c)
+      setForm({ publicKey: c[provider].publicKey, secret: "", sandbox: c[provider].sandbox })
+    })
+  useEffect(() => {
+    void load()
+  }, [])
+  if (!cfg) return null
+  const cur = cfg[provider]
+  const showForm = !cur.connected || editing
+  return (
+    <Card
+      title={t(tx.title)}
+      hint={t(tx.hint)}
+      icon={<CreditCardIcon className="size-4" />}
+      status={<Pill tone={cur.connected ? "green" : "neutral"}>{cur.connected ? t("int.connected") : t("int.notConnected")}</Pill>}
+    >
+      {!cfg.owner ? (
+        <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
+      ) : showForm ? (
+        <form
+          className="grid gap-3"
+          data-testid={`gw-form-${provider}`}
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (await run(() => savePaymentGateway({ data: { provider, ...form } }), t("gw.saved"))) {
+              setEditing(false)
+              await load()
+            }
+          }}
+        >
+          <Field label={t(tx.pub)} htmlFor={`gw-pub-${provider}`}>
+            <Input id={`gw-pub-${provider}`} required autoComplete="off" value={form.publicKey} onChange={(e) => setForm({ ...form, publicKey: e.target.value })} />
+          </Field>
+          <Field label={t(tx.secret)} htmlFor={`gw-secret-${provider}`}>
+            <PasswordInput id={`gw-secret-${provider}`} required autoComplete="off" value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} />
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[#FC5F00]" checked={form.sandbox} onChange={(e) => setForm({ ...form, sandbox: e.target.checked })} />
+            {t(tx.sandbox)}
+          </label>
+          <p className="text-xs text-muted-foreground">{t(tx.where)}</p>
+          <div className="flex gap-2">
+            <Button type="submit" disabled={busy}>
+              {t("common.save")}
+            </Button>
+            {editing && (
+              <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+                {t("common.cancel")}
+              </Button>
+            )}
+          </div>
+        </form>
+      ) : (
+        <div className="grid gap-3" data-testid={`gw-ready-${provider}`}>
+          <p className="text-sm font-medium">{t("gw.connectedAs", { id: cur.publicKey })}</p>
+          {cur.sandbox && <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{t("gw.sandboxOn")}</p>}
+          <p className="text-sm text-muted-foreground">{t("gw.today")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              {t("gw.edit")}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={async () => {
+                if (await run(() => disconnectPaymentGateway({ data: { provider } }), t("gw.disconnected"))) await load()
+              }}
+            >
+              {t("gw.disconnect")}
             </Button>
           </div>
         </div>

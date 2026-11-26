@@ -2,11 +2,11 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { integrationKonnect, invoice, onlinePayment, organization } from "@/db/schema"
+import { integrationKonnect, integrationPayment, invoice, onlinePayment, organization } from "@/db/schema"
 import { computeTotals, currencyDecimals, netToPay, roundTo } from "@/lib/invoice-math"
 import { ensureSettings, paidByInvoice } from "./billing-core"
 import { encryptSecret } from "./crypto"
-import { KonnectError, initPayment, platformKonnect, settlePendingSubscription, startInvoicePayment } from "./konnect-core"
+import { KonnectError, PAY_PROVIDERS, initPayment, platformKonnect, settlePendingSubscription, startInvoicePayment } from "./konnect-core"
 import { authed, authedEvenSuspended, ownerNotDemo } from "./session"
 import { platformOrgId } from "./subscription-pay"
 import { auditS } from "./audit"
@@ -63,7 +63,7 @@ const limited = (key: string) => {
 
 /** Le client clique sur « Payer en ligne » depuis le lien de sa facture : on l'envoie sur la page de paiement Konnect. */
 export const payInvoiceOnline = createServerFn({ method: "POST" })
-  .validator(z.object({ token: z.string().min(16).max(64).regex(/^[a-f0-9]+$/) }))
+  .validator(z.object({ token: z.string().min(16).max(64).regex(/^[a-f0-9]+$/), provider: z.enum(PAY_PROVIDERS).default("konnect") }))
   .handler(async ({ data }) => {
     if (limited(data.token)) throw new Error("Trop de tentatives : réessayez dans une minute.")
     const [inv] = await db.select().from(invoice).where(eq(invoice.shareToken, data.token)).limit(1)
@@ -72,7 +72,7 @@ export const payInvoiceOnline = createServerFn({ method: "POST" })
     const paid = (await paidByInvoice(inv.organizationId, [inv.id])).get(inv.id) ?? 0
     const balance = roundTo(netToPay(Number(inv.total), Number(inv.withholding), decimals) - paid, decimals)
     try {
-      return await startInvoicePayment(inv, balance)
+      return await startInvoicePayment(inv, balance, data.provider)
     } catch (e) {
       return friendly(e)
     }
@@ -123,4 +123,52 @@ export const paySubscriptionOnline = createServerFn({ method: "POST" })
     } catch (e) {
       return friendly(e)
     }
+  })
+
+// ---------- Flouci et ClicToPay (identifiants de l'espace) ----------
+const GATEWAYS = ["flouci", "clictopay"] as const
+const GATEWAY_NAME = { flouci: "Flouci", clictopay: "ClicToPay" } as const
+
+export const getPaymentGateways = createServerFn({ method: "GET" })
+  .middleware([authed])
+  .handler(async ({ context }) => {
+    const rows = await db
+      .select({ provider: integrationPayment.provider, publicKey: integrationPayment.publicKey, sandbox: integrationPayment.sandbox })
+      .from(integrationPayment)
+      .where(eq(integrationPayment.organizationId, context.session.organizationId))
+    const of = (p: (typeof GATEWAYS)[number]) => {
+      const r = rows.find((x) => x.provider === p)
+      // Le jeton public ou l'identifiant marchand n'est pas secret ; le secret n'est JAMAIS renvoyé à l'écran.
+      return { connected: !!r, publicKey: r?.publicKey ?? "", sandbox: r?.sandbox ?? false }
+    }
+    return { flouci: of("flouci"), clictopay: of("clictopay"), owner: context.session.role === "owner" && !context.session.demo }
+  })
+
+export const savePaymentGateway = createServerFn({ method: "POST" })
+  .middleware([ownerNotDemo])
+  .validator(
+    z.object({
+      provider: z.enum(GATEWAYS),
+      publicKey: z.string().trim().min(3, "Identifiant trop court").max(200).regex(/^[A-Za-z0-9_.@:-]+$/, "Identifiant invalide"),
+      secret: z.string().trim().min(4, "Secret trop court").max(300),
+      sandbox: z.boolean().default(false),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const set = { publicKey: data.publicKey, secretEnc: encryptSecret(data.secret), sandbox: data.sandbox, createdAt: new Date() }
+    await db
+      .insert(integrationPayment)
+      .values({ organizationId: context.session.organizationId, provider: data.provider, ...set })
+      .onConflictDoUpdate({ target: [integrationPayment.organizationId, integrationPayment.provider], set })
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.payment_saved", `Paiement en ligne ${GATEWAY_NAME[data.provider]} configuré`)
+    return { ok: true }
+  })
+
+export const disconnectPaymentGateway = createServerFn({ method: "POST" })
+  .middleware([ownerNotDemo])
+  .validator(z.object({ provider: z.enum(GATEWAYS) }))
+  .handler(async ({ data, context }) => {
+    await db.delete(integrationPayment).where(and(eq(integrationPayment.organizationId, context.session.organizationId), eq(integrationPayment.provider, data.provider)))
+    await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "integrations.payment_removed", `Paiement en ligne ${GATEWAY_NAME[data.provider]} déconnecté`)
+    return { ok: true }
   })

@@ -853,8 +853,27 @@ export const integrationKonnect = pgTable("integration_konnect", {
   createdAt: createdAt(),
 })
 
+/** Identifiants des autres moyens de paiement en ligne d'un espace (Flouci, ClicToPay). Le secret est chiffré. */
+export const integrationPayment = pgTable(
+  "integration_payment",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** flouci | clictopay */
+    provider: text("provider").notNull(),
+    publicKey: text("public_key").notNull(),
+    secretEnc: text("secret_enc").notNull(),
+    sandbox: boolean("sandbox").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.provider] })],
+)
+
 export const onlinePayment = pgTable("online_payment", {
   id: text("id").primaryKey(),
+  /** konnect | flouci | clictopay */
+  provider: text("provider").notNull().default("konnect"),
   organizationId: text("organization_id")
     .notNull()
     .references(() => organization.id, { onDelete: "cascade" }),

@@ -60,6 +60,7 @@ import { Route as ApiGoogleAdsTokenRouteImport } from './routes/api.google-ads.$
 import { Route as ApiKonnectWebhookRouteImport } from './routes/api.konnect.webhook'
 import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
 import { Route as ApiMetaWebhookRouteImport } from './routes/api.meta.webhook'
+import { Route as ApiPayFlouciRouteImport } from './routes/api.pay.flouci'
 import { Route as ApiV1SplatRouteImport } from './routes/api.v1.$'
 import { Route as AppBillingEditInvoiceIdRouteImport } from './routes/_app.billing.edit.$invoiceId'
 import { Route as AppBillingQuotesIndexRouteImport } from './routes/_app.billing.quotes.index'
@@ -332,6 +333,11 @@ const ApiMetaWebhookRoute = ApiMetaWebhookRouteImport.update({
   path: '/api/meta/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPayFlouciRoute = ApiPayFlouciRouteImport.update({
+  id: '/api/pay/flouci',
+  path: '/api/pay/flouci',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   id: '/api/v1/$',
   path: '/api/v1/$',
@@ -471,6 +477,7 @@ export interface FileRoutesByFullPath {
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
+  '/api/pay/flouci': typeof ApiPayFlouciRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing/': typeof AppBillingIndexRoute
   '/clients/': typeof AppClientsIndexRoute
@@ -540,6 +547,7 @@ export interface FileRoutesByTo {
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
+  '/api/pay/flouci': typeof ApiPayFlouciRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/billing': typeof AppBillingIndexRoute
   '/clients': typeof AppClientsIndexRoute
@@ -611,6 +619,7 @@ export interface FileRoutesById {
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
+  '/api/pay/flouci': typeof ApiPayFlouciRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/billing/': typeof AppBillingIndexRoute
   '/_app/clients/': typeof AppClientsIndexRoute
@@ -682,6 +691,7 @@ export interface FileRouteTypes {
     | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
+    | '/api/pay/flouci'
     | '/api/v1/$'
     | '/billing/'
     | '/clients/'
@@ -751,6 +761,7 @@ export interface FileRouteTypes {
     | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
+    | '/api/pay/flouci'
     | '/api/v1/$'
     | '/billing'
     | '/clients'
@@ -821,6 +832,7 @@ export interface FileRouteTypes {
     | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
+    | '/api/pay/flouci'
     | '/api/v1/$'
     | '/_app/billing/'
     | '/_app/clients/'
@@ -872,6 +884,7 @@ export interface RootRouteChildren {
   ApiKonnectWebhookRoute: typeof ApiKonnectWebhookRoute
   ApiLeadTokenRoute: typeof ApiLeadTokenRoute
   ApiMetaWebhookRoute: typeof ApiMetaWebhookRoute
+  ApiPayFlouciRoute: typeof ApiPayFlouciRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiAgentDocumentIdRoute: typeof ApiAgentDocumentIdRoute
   ApiContactDocumentIdRoute: typeof ApiContactDocumentIdRoute
@@ -1241,6 +1254,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMetaWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/pay/flouci': {
+      id: '/api/pay/flouci'
+      path: '/api/pay/flouci'
+      fullPath: '/api/pay/flouci'
+      preLoaderRoute: typeof ApiPayFlouciRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/$': {
       id: '/api/v1/$'
       path: '/api/v1/$'
@@ -1468,6 +1488,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiKonnectWebhookRoute: ApiKonnectWebhookRoute,
   ApiLeadTokenRoute: ApiLeadTokenRoute,
   ApiMetaWebhookRoute: ApiMetaWebhookRoute,
+  ApiPayFlouciRoute: ApiPayFlouciRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiAgentDocumentIdRoute: ApiAgentDocumentIdRoute,
   ApiContactDocumentIdRoute: ApiContactDocumentIdRoute,

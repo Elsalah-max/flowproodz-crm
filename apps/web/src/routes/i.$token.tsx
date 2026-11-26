@@ -33,16 +33,18 @@ function PublicError() {
 }
 
 function PublicInvoice() {
-  const { invoice, items, issuer, payOnline } = Route.useLoaderData()
+  const { invoice, items, issuer, payWith } = Route.useLoaderData()
   const { token } = Route.useParams()
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const pay = async () => {
+  // Retour depuis la page de paiement : « ok » (le paiement est revérifié chez le fournisseur au chargement) ou « échec ».
+  const back = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("paiement") : null
+  const pay = async (provider: (typeof payWith)[number]) => {
     setBusy(true)
     setError("")
     try {
-      const { payUrl } = await payInvoiceOnline({ data: { token } })
+      const { payUrl } = await payInvoiceOnline({ data: { token, provider } })
       window.location.href = payUrl
     } catch (e) {
       setError(errorMessage(e))
@@ -64,20 +66,34 @@ function PublicInvoice() {
             </Button>
           </div>
         </div>
-        {payOnline && invoice.balance > 0 && (
+        {back === "ok" && invoice.balance > 0 && (
+          <p role="status" className="rounded-xl border bg-card p-3 text-sm print:hidden">
+            {t("pay.back.pending")}
+          </p>
+        )}
+        {back === "echec" && invoice.balance > 0 && (
+          <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm print:hidden">
+            {t("pay.back.failed")}
+          </p>
+        )}
+        {payWith.length > 0 && invoice.balance > 0 && (
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4 print:hidden" data-testid="pay-online">
             <div>
               <p className="font-medium">{t("pay.title", { amount: formatMoneyExact(invoice.balance, invoice.currency) })}</p>
-              <p className="text-sm text-muted-foreground">{t("pay.hint")}</p>
+              <p className="text-sm text-muted-foreground">{payWith.length === 1 && payWith[0] === "konnect" ? t("pay.hint") : t("pay.hint.choose")}</p>
               {error && (
                 <p role="alert" className="mt-1 text-sm text-destructive">
                   {error}
                 </p>
               )}
             </div>
-            <Button size="lg" disabled={busy} onClick={() => void pay()} data-testid="pay-online-btn">
-              <CreditCardIcon /> {busy ? t("pay.redirect") : t("pay.cta")}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {payWith.map((p, i) => (
+                <Button key={p} size="lg" variant={i === 0 ? "default" : "outline"} disabled={busy} onClick={() => void pay(p)} data-testid={`pay-online-${p}`}>
+                  <CreditCardIcon /> {busy ? t("pay.redirect") : payWith.length === 1 ? t("pay.cta") : t(`pay.with.${p}`)}
+                </Button>
+              ))}
+            </div>
           </section>
         )}
         <InvoiceDocument invoice={invoice} items={items} issuer={issuer} />

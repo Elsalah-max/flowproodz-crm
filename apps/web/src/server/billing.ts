@@ -16,7 +16,7 @@ import {
 } from "@/lib/invoice-math"
 import type { InvoiceStatus } from "@/lib/invoice-math"
 import { deliverInvoiceEmail, ensureSettings, paidByInvoice, recordPayment } from "./billing-core"
-import { KONNECT_CURRENCIES, orgKonnect, settlePendingForInvoice } from "./konnect-core"
+import { availableProviders, settlePendingForInvoice } from "./konnect-core"
 import { authed } from "./session"
 import { emitEvent } from "./webhooks"
 import { auditS } from "./audit"
@@ -637,8 +637,8 @@ export const getPublicInvoice = createServerFn({ method: "GET" })
       },
       items: items.map((i) => ({ id: i.id, description: i.description, quantity: num(i.quantity), unitPrice: num(i.unitPrice), taxRate: num(i.taxRate) })),
       issuer: s ? toSettings(s) : null,
-      // Paiement en ligne possible : compte Konnect de l'entreprise, facture envoyée, monnaie acceptée.
-      payOnline: inv.status === "sent" && (KONNECT_CURRENCIES as readonly string[]).includes(inv.currency) && !!(await orgKonnect(inv.organizationId)),
+      // Moyens de paiement en ligne possibles : facture envoyée, moyen configuré par l'entreprise, monnaie acceptée par ce moyen.
+      payWith: inv.status === "sent" ? await availableProviders(inv.organizationId, inv.currency) : [],
     }
   })
 
