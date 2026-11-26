@@ -135,11 +135,16 @@ export async function sendViaGmail(cfg: { organizationId: string; oauthRefreshEn
     throw new Error("Impossible de joindre Gmail pour envoyer l'e-mail. Réessayez dans un instant.")
   })
   if (!res.ok) {
+    // La raison exacte de Gmail (ex. « Gmail API has not been used in project… or it is disabled ») est gardée dans les
+    // journaux du serveur : le statut HTTP seul (ex. 400) ne suffit jamais à diagnostiquer une panne d'intégration.
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string; status?: string } } | null
+    const reason = body?.error?.message ?? null
+    console.error("[gmail] envoi refusé", res.status, reason ?? JSON.stringify(body))
     if (res.status === 401 || res.status === 403) {
       cache.delete(cfg.organizationId)
       throw new Error("Gmail a refusé l'envoi : reconnectez Gmail dans Intégrations.")
     }
-    throw new Error(`Envoi impossible : Gmail a répondu ${res.status}.`)
+    throw new Error(`Envoi impossible : Gmail a répondu ${res.status}${reason ? ` (${reason})` : ""}.`)
   }
 }
 
