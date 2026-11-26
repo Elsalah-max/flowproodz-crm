@@ -40,13 +40,23 @@ export async function prepareGridQuote(orgId: string, convId: string, contactId:
   const all = p?.offers ?? []
   // Nom exact d'abord ; sinon un nom qui contient l'autre ; sinon la seule offre qui a une grille (le modèle écrit parfois le nom de l'offre un peu différemment).
   const withGrid = all.filter((o) => o.name && sanitizeGrid((o as { grid?: unknown }).grid))
-  const offer = all.find((o) => o.name && fold(o.name) === wanted) ?? (wanted ? withGrid.find((o) => fold(o.name).includes(wanted) || wanted.includes(fold(o.name))) : undefined) ?? (!wanted && withGrid.length === 1 ? withGrid[0] : undefined)
+  // Mots significatifs d'un nom d'offre (sans « de », « pour », « le »…) : « site web pour agence de voyage » ≈ « Site web agence de voyage ».
+  const words = (x: string) => new Set(fold(x).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^(pour|les|des|une|avec|sur|par|aux)$/.test(w)))
+  const overlap = (a: string, b: string) => {
+    const A = words(a), B = words(b)
+    if (!A.size || !B.size) return 0
+    let common = 0
+    for (const w of A) if (B.has(w)) common++
+    return common / Math.max(A.size, B.size)
+  }
+  const close = wanted ? withGrid.filter((o) => fold(o.name).includes(wanted) || wanted.includes(fold(o.name)) || overlap(o.name, wanted) >= 0.75) : []
+  const offer = all.find((o) => o.name && fold(o.name) === wanted) ?? (close.length === 1 ? close[0] : undefined) ?? (!wanted && withGrid.length === 1 ? withGrid[0] : undefined)
   const grid = offer ? sanitizeGrid((offer as { grid?: unknown }).grid) : null
   if (!offer || !grid) return { status: "skipped", reason: "offre sans grille de prix" }
   const answers = answersFromModel(grid, request.answers)
   const calcTry = computeGridQuote(grid, answers)
   // « ready » du modèle OU toutes les réponses valides et le client vient de demander le devis : le logiciel décide, le propriétaire valide de toute façon.
-  if (request.ready !== true && !(calcTry.complete && /devis/i.test(lastCustomer))) return { status: "skipped", reason: "pas prêt" }
+  if (request.ready !== true && !(calcTry.complete && /\bdevis\b/i.test(lastCustomer))) return { status: "skipped", reason: "pas prêt" }
 
   const calc = calcTry
   if (!calc.complete) return { status: "incomplete", reason: calc.missing.length ? `réponses manquantes : ${calc.missing.join(", ")}` : `réponses impossibles : ${calc.invalid.map((x) => `${x.key} (${x.reason})`).join(" ; ")}` }
