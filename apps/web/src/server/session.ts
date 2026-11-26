@@ -9,6 +9,7 @@ import type { Plan, Subscription } from "@/lib/subscription"
 import { contactEmail } from "./platform-mail"
 import { NOT_INVITED, auth, claimInvite, googleEnabled, isInvited, notifyAccessRequest, publicSignup, sendWelcome } from "./auth"
 import { auditUser } from "./audit"
+import { clientIp, tooMany } from "./rate-limit"
 import { CURRENCIES, DEFAULT_CURRENCY, newId, slugify } from "./util"
 
 export type SessionInfo = {
@@ -163,6 +164,8 @@ export const signIn = createServerFn({ method: "POST" })
   .validator(signInSchema)
   .handler(async ({ data }) => {
     throttle(data.email)
+    // Par appareil aussi : quelqu'un qui essaie beaucoup d'adresses différentes depuis le même endroit est freiné.
+    if (tooMany(`signin-ip:${clientIp(getRequestHeaders())}`, 100, 15 * 60_000)) throw new Error("Trop de tentatives. Réessayez dans quelques minutes.")
     let res: Awaited<ReturnType<typeof auth.api.signInEmail>>
     try {
       // Les en-têtes du navigateur permettent de reconnaître un « appareil de confiance » (double authentification).
@@ -198,6 +201,8 @@ const registerSchema = z.object({
 export const register = createServerFn({ method: "POST" })
   .validator(registerSchema)
   .handler(async ({ data }) => {
+    // 5 inscriptions (ou demandes d'accès) par heure et par appareil : évite la création de comptes en masse et l'inondation de la boîte du propriétaire.
+    if (tooMany(`register-ip:${clientIp(getRequestHeaders())}`, 10, 60 * 60_000)) throw new Error("Trop de demandes. Réessayez dans une heure.")
     const [{ total } = { total: 0 }] = await db.select({ total: count() }).from(user)
     if (total > 0 && !publicSignup() && !(await isInvited(data.email))) {
       await notifyAccessRequest(data.email, data.name, data.organizationName).catch(() => undefined)

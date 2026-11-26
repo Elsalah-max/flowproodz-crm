@@ -8,7 +8,7 @@ export const Route = createFileRoute("/api/cron/mail")({
       GET: async ({ request }) => {
         const secret = process.env.CRON_SECRET
         if (!secret) return Response.json({ error: "CRON_SECRET non configuré" }, { status: 503 })
-        if (request.headers.get("authorization") !== `Bearer ${secret}`) return Response.json({ error: "unauthorized" }, { status: 401 })
+        if (!(await import("@/server/crypto")).safeEqual(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) return Response.json({ error: "unauthorized" }, { status: 401 })
         const { runMailInbound } = await import("@/server/mail-inbound-cron")
         const result = await runMailInbound()
         return Response.json(result)

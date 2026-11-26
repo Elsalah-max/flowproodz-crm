@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/cron/daily")({
       GET: async ({ request }) => {
         const secret = process.env.CRON_SECRET
         if (!secret) return Response.json({ error: "CRON_SECRET non configuré" }, { status: 503 })
-        if (request.headers.get("authorization") !== `Bearer ${secret}`) return Response.json({ error: "unauthorized" }, { status: 401 })
+        if (!(await import("@/server/crypto")).safeEqual(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) return Response.json({ error: "unauthorized" }, { status: 401 })
         const [{ runSubscriptionReminders }, { syncAllMetaLeads }, { runDailyDigest }, { runInvoiceReminders }, { runLeadFollowups }, { cleanupDemos }, { runRecurringInvoices }, { runOnboardingReminders }, { runDealSilenceWatch }, { runAgentDigest }] = await Promise.all([
           import("@/server/subscription-cron"),
           import("@/server/meta-leads"),

@@ -8,6 +8,7 @@ import { auditLog, user } from "@/db/schema"
 import { AUDIT_GROUPS } from "@/lib/audit"
 import { auditS, auditUser } from "./audit"
 import { auth } from "./auth"
+import { clientIp, cookieKey, tooMany } from "./rate-limit"
 import { authed, ownerOnly } from "./session"
 
 // Double authentification (application d'authentification + codes de secours) et journal des actions.
@@ -96,6 +97,9 @@ export const verifyLoginCode = createServerFn({ method: "POST" })
   .validator(z.object({ code: z.string().trim().min(6).max(20), backup: z.boolean().default(false), trust: z.boolean().default(false) }))
   .handler(async ({ data }) => {
     const headers = getRequestHeaders()
+    // Code à 6 chiffres : 5 essais par connexion en cours et 20 par adresse, par quart d'heure (sinon il pourrait être deviné par essais successifs).
+    if (tooMany(`2fa:${cookieKey(headers)}`, 5, 15 * 60_000) || tooMany(`2fa-ip:${clientIp(headers)}`, 60, 15 * 60_000))
+      throw new Error("Trop de tentatives. Reconnectez-vous dans quelques minutes.")
     let r: { user?: { id: string; name: string } } | null = null
     try {
       const res = data.backup

@@ -121,6 +121,19 @@ export const auth = betterAuth({
     },
   },
   session: { expiresIn: 60 * 60 * 24 * 14 },
+  // Limiteur des adresses brutes /api/auth/* (connexion, double authentification, mot de passe) : activé TOUJOURS, pas seulement si NODE_ENV=production.
+  rateLimit: {
+    enabled: true,
+    window: 60,
+    max: 120,
+    customRules: {
+      "/get-session": false,
+      "/sign-in/email": { window: 60, max: 10 },
+      "/two-factor/*": { window: 60, max: 10 },
+      "/request-password-reset": { window: 3600, max: 5 },
+      "/reset-password": { window: 600, max: 10 },
+    },
+  },
   // Double authentification : code d'une application (Google Authenticator, Microsoft Authenticator…) et codes de secours.
   plugins: [twoFactor({ issuer: "Flowproodz CRM" }), tanstackStartCookies()],
 })
