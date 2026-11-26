@@ -4,7 +4,7 @@ import { db } from "@/db"
 import { agentDocument, agentProfile, agentUsage, member, organization, user } from "@/db/schema"
 import { LANGUAGE_LABELS, SECTOR_LABELS, TONE_LABELS } from "@/lib/agent-profile"
 import type { Sector } from "@/lib/agent-profile"
-import { costUsd, stripNul } from "@/lib/agent-config"
+import { MODEL_SMART, costUsd, stripNul } from "@/lib/agent-config"
 import { charterBlock, parseForbidden } from "@/lib/brand-charter"
 import { discountCapPct, offerPromptLines, quoteOnlyNumbers } from "@/lib/offer-rules"
 import { newId } from "./util"
@@ -54,6 +54,49 @@ export async function transcribeAudio(buffer: ArrayBuffer, mimeType: string): Pr
   const file = await toFile(buffer, "voice.ogg", { type: mimeType || "audio/ogg" })
   const res = await openai().audio.transcriptions.create({ file, model: "whisper-1" })
   return res.text.trim()
+}
+
+/**
+ * Lit le texte d'une image ou d'un PDF scanné (reconnaissance par le modèle). Recopie fidèle, jamais de résumé ni d'ajout.
+ * Renvoie "" si le document ne contient aucun texte. Lève AgentUnavailable (clé absente, limite du mois, panne) : le document sera relu plus tard.
+ */
+export async function transcribeDocument(orgId: string, buf: Buffer, mime: string, name: string): Promise<string> {
+  const { used, quota } = await agentQuota(orgId)
+  if (used >= quota) throw new AgentUnavailable("Limite mensuelle de l'Agent atteinte : le document sera lu le mois prochain.")
+  const data = `data:${mime};base64,${buf.toString("base64")}`
+  const part: OpenAI.Chat.Completions.ChatCompletionContentPart =
+    mime === "application/pdf" ? { type: "file", file: { filename: name, file_data: data } } : { type: "image_url", image_url: { url: data, detail: "high" } }
+  const model = MODEL_SMART
+  let res: OpenAI.Chat.Completions.ChatCompletion
+  try {
+    res = await openai().chat.completions.create(
+      {
+        model,
+        max_completion_tokens: 16_000,
+        reasoning_effort: "low",
+        messages: [
+          {
+            role: "system",
+            content:
+              "Tu recopies le texte d'un document d'entreprise (catalogue, tarifs, conditions, brochure) pour qu'un commercial puisse s'en servir. " +
+              "Recopie FIDÈLEMENT tout le texte visible, dans l'ordre, sans résumer, sans reformuler, sans rien ajouter ni deviner. " +
+              "Garde exactement les prix, les devises, les unités, les dates et les numéros. Un tableau : une ligne par ligne, colonnes séparées par « | ». " +
+              "Un mot ou un chiffre illisible : écris [illisible] à sa place, n'invente jamais. Si le document ne contient aucun texte, réponds exactement : [aucun texte].",
+          },
+          { role: "user", content: [{ type: "text", text: `Document : ${name}` }, part] },
+        ],
+      },
+      { timeout: 120_000 },
+    )
+  } catch (e) {
+    if (e instanceof OpenAI.APIError) throw new AgentUnavailable(`Lecture du document impossible pour le moment (erreur ${e.status ?? "réseau"}).`)
+    throw e
+  }
+  const u = res.usage
+  const usage = { input: u?.prompt_tokens ?? 0, output: u?.completion_tokens ?? 0, cacheRead: u?.prompt_tokens_details?.cached_tokens ?? 0, cacheWrite: 0 }
+  await db.insert(agentUsage).values({ id: newId(), organizationId: orgId, kind: "document", model, inputTokens: usage.input, outputTokens: usage.output, cacheReadTokens: usage.cacheRead, cacheWriteTokens: 0, costUsd: costUsd(model, usage).toFixed(6) })
+  const text = stripNul(res.choices[0]?.message?.content ?? "").trim()
+  return text === "[aucun texte]" ? "" : text
 }
 
 /** Message échangé avec le modèle, dans un format indépendant du fournisseur. */
@@ -164,7 +207,8 @@ export async function businessContext(orgId: string, orgName: string, audience: 
       const t = d.text.slice(0, budget)
       budget -= t.length
       lines.push("", `<document nom="${d.name}">`, t, "</document>")
-    } else lines.push("", `<document nom="${d.name}" type="${d.mime}">(document fourni, non lu automatiquement)</document>`)
+    } else if (d.text) lines.push("", `<document nom="${d.name}">(trop long : non lu au-delà de la limite)</document>`)
+    else lines.push("", `<document nom="${d.name}" type="${d.mime}">(${d.text === null ? "lecture en cours" : "aucun texte lisible"} : tu ne connais pas son contenu)</document>`)
   }
   lines.push("</entreprise>")
   return {

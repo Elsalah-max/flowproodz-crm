@@ -114,6 +114,10 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
       ],
     },
     {
+      title: "cat.group.calendar",
+      items: [{ id: "calendar", name: "Google Agenda", desc: "cat.desc.gcal", icon: <Logo><CalendarIcon /></Logo>, color: "bg-[#1A73E8]", kind: "connect", connected: !!data.calendarToken, panel: "calendar" }],
+    },
+    {
       title: "cat.group.social",
       items: [
         lead("linkedin", "LinkedIn", "cat.desc.linkedin", <Logo><FaLinkedinIn /></Logo>, "bg-[#0A66C2]"),
@@ -315,13 +319,13 @@ export function Integrations({
     })
   }, [gmailStatus])
 
-  // Lancement : seules WhatsApp et Gmail sont prêtes à être proposées aux clients.
-  // Les autres restent dans le catalogue (rien n'est supprimé) mais cachées de cette page jusqu'à ce que
-  // les clés API Meta et Google soient en ordre — à retirer de ce filtre quand on les active.
-  const LAUNCH_VISIBLE_IDS = new Set(["whatsapp", "gmail", "agent", "api", "ga"])
+  // Cachées tant qu'elles ne sont pas de vraies connexions directes : LinkedIn et TikTok (simple formulaire pour l'instant),
+  // et Facebook, Instagram, Meta Ads tant que l'application Meta n'est pas activée sur ce serveur.
+  // Tout le reste fonctionne avec les propres clés du client (paiements, Google Ads, conversions, agenda, Outlook).
+  const HIDDEN_IDS = new Set(["linkedin", "tiktok", ...(data.meta.enabled ? [] : ["facebook", "instagram", "ads"])])
   const groups = buildCatalog(data)
     .filter((g) => g.title !== "cat.group.ai" || session.platformAdmin)
-    .map((g) => ({ ...g, items: g.items.filter((i) => LAUNCH_VISIBLE_IDS.has(i.id)) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => !HIDDEN_IDS.has(i.id)) }))
     .map((g) => ({ ...g, items: g.items.filter((i) => !q.trim() || `${i.name} ${t(i.desc)}`.toLowerCase().includes(q.trim().toLowerCase())) }))
     .filter((g) => g.items.length > 0)
 

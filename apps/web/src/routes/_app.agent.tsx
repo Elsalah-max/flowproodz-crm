@@ -710,13 +710,31 @@ function DocumentsStep({ onDone }: { onDone: () => void }) {
         <ul className="divide-y rounded-lg border" data-testid="agent-docs">
           {docs.map((d) => (
             <li key={d.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-              <a href={`/api/agent/document/${d.id}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-2 hover:underline">
-                {d.mime.startsWith("image/") ? <ImageIcon className="size-4 shrink-0" /> : <FileTextIcon className="size-4 shrink-0" />}
-                <span className="truncate">{d.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {DOCUMENT_TYPES[d.mime]} · {Math.max(1, Math.round(d.size / 1024))} Ko
-                </span>
-              </a>
+              <div className="grid min-w-0 gap-0.5">
+                <a href={`/api/agent/document/${d.id}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-2 hover:underline">
+                  {d.mime.startsWith("image/") ? <ImageIcon className="size-4 shrink-0" /> : <FileTextIcon className="size-4 shrink-0" />}
+                  <span className="truncate">{d.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {DOCUMENT_TYPES[d.mime]} · {Math.max(1, Math.round(d.size / 1024))} Ko
+                  </span>
+                </a>
+                <p className="flex flex-wrap items-center gap-x-2 pl-6 text-xs" data-testid="agent-doc-status">
+                  {d.textLength < 0 ? (
+                    <span className="text-muted-foreground">{t("agent.docs.reading")}</span>
+                  ) : d.textLength === 0 ? (
+                    <span className="text-amber-700 dark:text-amber-300">{t("agent.docs.unreadable")}</span>
+                  ) : d.ocr ? (
+                    <span className="text-amber-700 dark:text-amber-300">{t("agent.docs.ocr")}</span>
+                  ) : (
+                    <span className="text-green-700 dark:text-green-400">{t("agent.docs.read", { n: d.textLength.toLocaleString("fr-FR") })}</span>
+                  )}
+                  {d.textLength > 0 && (
+                    <a href={`/api/agent/document/${d.id}?texte=1`} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                      {t("agent.docs.viewText")}
+                    </a>
+                  )}
+                </p>
+              </div>
               <Button
                 type="button"
                 variant="ghost"
