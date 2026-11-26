@@ -23,6 +23,11 @@ export const Route = createFileRoute("/api/agent/document/$id")({
           .limit(1)
         if (!d) return Response.json({ error: "Document introuvable" }, { status: 404 })
         const safe = d.name.replace(/[^\w.\- ()À-ÿ]/g, "_")
+        // ?texte=1 : ce que l'Agent a lu dans ce document (pour vérifier une lecture par reconnaissance).
+        if (new URL(request.url).searchParams.get("texte") === "1")
+          return new Response(d.textContent === null ? "Lecture en cours : revenez dans une minute." : d.textContent || "Aucun texte lisible dans ce document.", {
+            headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+          })
         return new Response(new Uint8Array(d.data), {
           headers: {
             "Content-Type": d.mime,

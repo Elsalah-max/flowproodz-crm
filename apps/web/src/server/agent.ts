@@ -1,11 +1,12 @@
 import { createServerFn } from "@tanstack/react-start"
-import { and, asc, count, eq } from "drizzle-orm"
+import { and, asc, count, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { agentDocument, agentProfile, organization } from "@/db/schema"
 import { DOCUMENT_TYPES, LANGUAGES, MAX_DOCUMENTS, MAX_DOCUMENT_BYTES, SECTORS, TONES, buildSummary, completeness } from "@/lib/agent-profile"
 import type { AgentProfileData, Sector } from "@/lib/agent-profile"
 import { callModel } from "./agent-llm"
+import { OCR_HEADER, readStoredDocument } from "./document-text"
 import { MODEL_SMART } from "@/lib/agent-config"
 import { fetchPublicPage, UnsafeUrl } from "./safe-fetch"
 import { sanitizeRules } from "@/lib/offer-rules"
@@ -64,7 +65,16 @@ export const getAgentProfile = createServerFn({ method: "GET" })
     if (!hasAccess(s)) return { access: false as const }
     const { data, validatedAt, updatedAt } = await loadProfile(s.organizationId)
     const documents = await db
-      .select({ id: agentDocument.id, name: agentDocument.name, mime: agentDocument.mime, size: agentDocument.size, createdAt: agentDocument.createdAt })
+      .select({
+        id: agentDocument.id,
+        name: agentDocument.name,
+        mime: agentDocument.mime,
+        size: agentDocument.size,
+        createdAt: agentDocument.createdAt,
+        // État de lecture : -1 = pas encore lu ; 0 = aucun texte ; sinon nombre de caractères lus. ocr = lu par reconnaissance (à vérifier).
+        textLength: sql<number>`coalesce(length(${agentDocument.textContent}), -1)::int`,
+        ocr: sql<boolean>`coalesce(left(${agentDocument.textContent}, ${OCR_HEADER.length}) = ${OCR_HEADER}, false)`,
+      })
       .from(agentDocument)
       .where(eq(agentDocument.organizationId, s.organizationId))
       .orderBy(asc(agentDocument.createdAt))
@@ -228,6 +238,11 @@ export const uploadAgentDocument = createServerFn({ method: "POST" })
     const textContent = mime.startsWith("text/") ? buf.toString("utf8").slice(0, 200_000) : null
     const id = newId()
     await db.insert(agentDocument).values({ id, organizationId: s.organizationId, name: data.name, mime, size: buf.length, data: buf, textContent, createdBy: s.userId })
+    // PDF avec du vrai texte : lu tout de suite, mot pour mot. Scan ou image : lu par reconnaissance en arrière-plan (quelques dizaines de secondes).
+    if (textContent === null) {
+      const status = await readStoredDocument(id, { allowOcr: false }).catch(() => "pending" as const)
+      if (status === "pending") void readStoredDocument(id).catch((e) => console.error("[agent] lecture du document", e))
+    }
     return { id }
   })
 
