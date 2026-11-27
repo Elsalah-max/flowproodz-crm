@@ -48,11 +48,14 @@ export async function orgHasAgent(orgId: string): Promise<boolean> {
   return !!admin
 }
 
-/** Transcrit un message vocal (note vocale WhatsApp…) en texte, via l'API audio d'OpenAI. Renvoie "" si l'Agent n'est pas configuré. */
-export async function transcribeAudio(buffer: ArrayBuffer, mimeType: string): Promise<string> {
+/**
+ * Transcrit un message vocal (note vocale WhatsApp…) en texte, via l'API audio d'OpenAI. Renvoie "" si l'Agent n'est pas configuré.
+ * `vocabulary` : les mots du métier (devis, nom de l'entreprise, offres…) donnés à l'avance, pour qu'un « devis » ne soit pas entendu « 2V ».
+ */
+export async function transcribeAudio(buffer: ArrayBuffer, mimeType: string, vocabulary?: string): Promise<string> {
   if (!process.env.OPENAI_API_KEY) return ""
   const file = await toFile(buffer, "voice.ogg", { type: mimeType || "audio/ogg" })
-  const res = await openai().audio.transcriptions.create({ file, model: "whisper-1" })
+  const res = await openai().audio.transcriptions.create({ file, model: "whisper-1", ...(vocabulary ? { prompt: vocabulary.slice(0, 600) } : {}) })
   return res.text.trim()
 }
 

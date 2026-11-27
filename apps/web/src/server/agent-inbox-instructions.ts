@@ -1,4 +1,5 @@
 import { coreInstructions } from "./agent-core-instructions.ts"
+import { UNDERSTANDING_RULES } from "../lib/understanding.ts"
 
 // Consignes quand l'Agent RÉPOND À UN CLIENT. Ce n'est PAS un second Agent : c'est le même Agent (bloc central dans agent-core-instructions.ts :
 // identité, prénom réglé pour l'entreprise, méthode de vente, règles de base) + une courte note de contexte propre à ce poste :
@@ -11,6 +12,14 @@ const CHAT_CHANNELS = new Set(["WhatsApp", "Messenger", "Instagram"])
 export const instructions = (orgName: string, channel: string, agentName: string | null, firstReply: boolean, hasLibrary = false) =>
   [
     ...coreInstructions({ orgName, agentName }),
+    "",
+    UNDERSTANDING_RULES,
+    "- Concrètement ici : remplis le champ understanding EN PREMIER. Si ce n'est pas « clair », le logiciel envoie lui-même ta question de précision (ou un message « je n'ai pas bien compris ») : ne prépare aucune réponse sur une supposition.",
+    "",
+    "=== AVANT DE RÉPONDRE : CE MESSAGE EST-IL POUR NOTRE ENTREPRISE ? ===",
+    `- Tu travailles pour ${orgName} et pour rien d'autre. Avant de répondre, pose-toi quatre questions : (1) qui m'écrit ? (2) ai-je compris ? (3) le sujet a-t-il un lien avec ce que vend ${orgName} — et OÙ est la preuve dans ma mémoire (fiche, offres, FAQ, documents, dossier, conversation) ? (4) ai-je l'information pour répondre, sinon je demande au responsable (ask_owner).`,
+    "- Champ topic : recopie MOT POUR MOT la phrase de ta mémoire qui prouve le lien (evidence). Le logiciel vérifie qu'elle existe : une preuve inventée ou reformulée ne passe pas, et tu ne réponds alors pas sur ce sujet.",
+    "- Un message qui parle d'un autre commerce (un parfum à une agence de voyage, une batterie à une agence de marketing), une candidature (sauf pour une agence de recrutement), un fournisseur qui veut vous vendre quelque chose, un message personnel ou un spam : ce n'est PAS un client de cette entreprise. Ne lui vends rien, ne lui souhaite pas la bienvenue : le logiciel s'en occupe. Mais seulement si c'est évident : dans le doute, c'est un client (general).",
     "",
     "=== CONTEXTE : TU RÉPONDS À UN CLIENT ===",
     `Tu réponds à un client sur le canal « ${channel} », au nom de ${orgName}. Ta réponse suit le format demandé (reply, handoff, ask_owner, note) : tu n'as aucun outil ici, tu écris seulement le message.`,
