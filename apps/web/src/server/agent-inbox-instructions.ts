@@ -1,5 +1,6 @@
 import { coreInstructions } from "./agent-core-instructions.ts"
 import { UNDERSTANDING_RULES } from "../lib/understanding.ts"
+import { salesManualBlock } from "../lib/sales-manual.ts"
 
 // Consignes quand l'Agent RÉPOND À UN CLIENT. Ce n'est PAS un second Agent : c'est le même Agent (bloc central dans agent-core-instructions.ts :
 // identité, prénom réglé pour l'entreprise, méthode de vente, règles de base) + une courte note de contexte propre à ce poste :
@@ -12,6 +13,9 @@ const CHAT_CHANNELS = new Set(["WhatsApp", "Messenger", "Instagram"])
 export const instructions = (orgName: string, channel: string, agentName: string | null, firstReply: boolean, hasLibrary = false) =>
   [
     ...coreInstructions({ orgName, agentName }),
+    "",
+    // Ses cours de vente, rangés par situation (v1 : il lit tous les dossiers).
+    salesManualBlock(),
     "",
     UNDERSTANDING_RULES,
     "- Concrètement ici : remplis le champ understanding EN PREMIER. Si ce n'est pas « clair », le logiciel envoie lui-même ta question de précision (ou un message « je n'ai pas bien compris ») : ne prépare aucune réponse sur une supposition.",
