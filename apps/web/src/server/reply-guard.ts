@@ -71,6 +71,10 @@ export function normalizeForClient(reply: string, clientText: string): string {
   return reply.replace(/؟/g, "?").replace(/،/g, ",").replace(/؛/g, ";")
 }
 
+/** « D'autres clients ont trouvé… », « nos clients sont ravis », « la plupart de nos clients disent… » : une preuve sociale qui doit exister dans la fiche. */
+const SOCIAL_PROOF =
+  /\b(?:d'autres|d’autres|beaucoup de|bien des|plusieurs|de nombreux|la plupart de(?:s| nos)|tous nos|toutes nos|nos|mes)\s+(?:clients?|clientes?|acheteurs?|voyageurs?|utilisateurs?)\s+(?:nous\s+|m'|m’)?(?:ont (?:été|trouvé|ressenti|apprécié|adoré|vu|constaté|dit|eu (?:la même|le même))|disent|trouvent|nous disent|recommandent|adorent|sont (?:très |vraiment |tous )?(?:satisfaits?|contents?|ravis?|ravies|conquis)|étaient (?:sceptiques|hésitants|inquiets|dans (?:le même|la même)))|\b\d{1,3}\s?%\s+(?:de nos|des) clients|barcha (?:clients|n(?:e|a)s) (?:9alou|qalou|7abbou|3ajbethom)/i
+
 export function checkReply(i: GuardInput): string[] {
   const problems: string[] = []
   const reply = i.reply.trim()
@@ -146,6 +150,11 @@ export function checkReply(i: GuardInput): string[] {
   // 5 septies. Jamais de facture envoyée par l'Agent à un client : seul le devis part (après accord du propriétaire).
   if (/\b(?:voici|ci-joint|je (?:vous |te )?(?:envoie|transmets|adresse|joins))\b[^.?!]{0,30}\bfactures?\b/i.test(reply))
     problems.push("annonce l'envoi d'une facture (l'Agent n'envoie jamais de facture, seulement des devis)")
+
+  // 5 octies. Jamais de témoignage inventé : « d'autres clients ont trouvé que… », « nos clients sont ravis » (technique de vente
+  // « Feel-Felt-Found ») n'est permis que si la fiche contient de vrais avis ou témoignages.
+  if (SOCIAL_PROOF.test(reply) && !/t[ée]moignage|avis (de |des |de nos )?clients?|clients? satisfaits|note (moyenne )?de \d/i.test(i.knowledge))
+    problems.push("témoignage ou avis de clients absent de la fiche")
 
   // 6. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.
   const clientArabic = (i.clientText.match(ARABIC) ?? []).length

@@ -173,6 +173,23 @@ test("RÔLE DE COMMERCIAL : « oui, je peux générer des images / des vidéos �
   assert.deepEqual(run("Je peux vous envoyer les photos du bien."), [])
 })
 
+test("TÉMOIGNAGE INVENTÉ (« d'autres clients ont trouvé… ») : retenu sauf si la fiche contient de vrais avis ; parler des clients sans rien affirmer reste permis", () => {
+  const run = (reply: string, knowledge = "Soleil Shoes vend des sneakers à 120 TND. Échange sous 7 jours.") => checkReply({ reply, knowledge, clientText: "C'est trop cher" })
+  for (const invented of [
+    "Je comprends, d'autres clients ont ressenti la même chose et ont trouvé que la qualité valait le prix.",
+    "Nos clients sont ravis de ces sneakers !",
+    "La plupart de nos clients disent qu'elles sont très confortables.",
+    "90 % de nos clients recommandent ce modèle.",
+    "Beaucoup de clients étaient hésitants au début.",
+  ])
+    assert.ok(run(invented).some((x) => /témoignage ou avis de clients absent de la fiche/.test(x)), invented)
+  // De vrais avis dans la fiche : permis.
+  assert.deepEqual(run("Nos clients sont ravis de ces sneakers !", "Avis clients : note moyenne de 4,7/5 sur 120 avis.").filter((x) => /témoignage/.test(x)), [])
+  // Parler des clients sans témoignage : permis.
+  for (const good of ["Nos clients peuvent échanger sous 7 jours.", "Je comprends, le budget compte beaucoup pour vous en ce moment. Qu'est-ce qui compte le plus pour vous ?", "Nous livrons nos clients partout en Tunisie."])
+    assert.deepEqual(run(good).filter((x) => /témoignage/.test(x)), [], good)
+})
+
 test("PRÉSENTATION UNIQUE : retirée si l'Agent a déjà écrit, gardée au premier message ou quand le client demande qui il est", async () => {
   const { stripRepeatedIntro } = await import("./reply-guard.ts")
   assert.equal(stripRepeatedIntro("Bonjour, je suis Salma, le commercial de Voyages Soleil. Avec plaisir — pour quelle période ?", true), "Avec plaisir — pour quelle période ?")
