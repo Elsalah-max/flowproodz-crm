@@ -5,7 +5,7 @@ import { db } from "@/db"
 import { agentAction, conversation } from "@/db/schema"
 import { AgentUnavailable } from "./agent-llm"
 import { draftReply } from "./agent-inbox-core"
-import { decideUnderstanding, hasArabic, isUnheardVoice, isVoice, stripVoice } from "@/lib/understanding"
+import { decideTopic, decideUnderstanding, hasArabic, isUnheardVoice, isVoice, stripVoice } from "@/lib/understanding"
 import { authed } from "./session"
 import { idInput } from "./util"
 
@@ -26,6 +26,11 @@ export const suggestAgentReply = createServerFn({ method: "POST" })
       // Protocole de compréhension : message pas compris → la proposition est une question de précision, jamais une réponse devinée.
       const decision = decideUnderstanding({ u: d.understanding, previousWasClarification: false, voice: isVoice(d.lastCustomerRaw) || isUnheardVoice(d.lastCustomerRaw), arabic: hasArabic(stripVoice(d.lastCustomerRaw)), audience: "client" })
       if (decision.action !== "answer") return { reply: decision.reply, handoff: false, reason: "" }
+      // Même tri que pour une réponse automatique : ce message est-il pour notre entreprise ?
+      const lastText = stripVoice(d.lastCustomerRaw)
+      const topic = decideTopic({ topic: d.topic, evidenceOk: d.evidenceOk, knownClient: d.knownClient, modelDeferred: !!d.askOwner || d.handoff, arabic: hasArabic(lastText), customerText: lastText, org: "", activity: d.activity })
+      if (topic.action === "silent") return { reply: "", handoff: true, reason: topic.note }
+      if (topic.action === "not_sold" || topic.action === "check_owner") return { reply: topic.reply, handoff: false, reason: "" }
       return { reply: d.reply, handoff: d.handoff, reason: d.reason }
     } catch (e) {
       if (e instanceof AgentUnavailable) throw new Error(e.message)

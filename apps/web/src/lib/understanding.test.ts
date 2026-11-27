@@ -14,6 +14,13 @@ import {
   markVoice,
   parseUnderstanding,
   stripVoice,
+  CHECK_TEXTS,
+  GENERAL_TOPIC,
+  NON_COMMERCIAL_NOTE_PREFIX,
+  activityLine,
+  decideTopic,
+  evidenceFound,
+  parseTopic,
 } from "./understanding.ts"
 
 test("NIVEAU 0 : les codes de sécurité et notifications de plateformes sont reconnus comme des messages automatiques", () => {
@@ -103,4 +110,54 @@ test("PROPRIÉTAIRE : tutoiement, marque 🤔 (qui permet de reconnaître la dem
   const r = decideUnderstanding({ ...base, audience: "owner", voice: true, u: { level: "incomprehensible", doubt: "", question: "" } })
   assert.equal(r.action === "clarify" && r.reply, OWNER_TEXTS.repeatVoice.fr)
   for (const t of [OWNER_TEXTS.repeatVoice.fr, OWNER_TEXTS.repeatText.ar, OWNER_TEXTS.stillLost.fr]) assert.ok(t.startsWith(OWNER_CLARIFY_MARK))
+})
+
+// ---------- Question 3 : lien avec l'entreprise, preuve vérifiée ----------
+
+const FICHE = `<entreprise nom="Voyages Soleil">Secteur : Agence de voyage. Offre : Circuit Turquie 8 jours — Istanbul et Cappadoce, vols inclus — à partir de 1500 TND par personne. Séjour balnéaire Djerba : Hôtel 4 étoiles, demi-pension.</entreprise>`
+
+test("PREUVE : une phrase recopiée de la fiche est retrouvée (accents, ponctuation et majuscules ignorés) ; une phrase inventée ne l'est pas", () => {
+  assert.equal(evidenceFound("Circuit Turquie 8 jours — Istanbul et Cappadoce", FICHE), true)
+  assert.equal(evidenceFound("hotel 4 etoiles demi pension", FICHE), true)
+  assert.equal(evidenceFound("Séjour Djerba hôtel 4 étoiles", FICHE), true, "mots présents à 80 %")
+  assert.equal(evidenceFound("Nous vendons des parfums de luxe", FICHE), false)
+  assert.equal(evidenceFound("Batterie 2 volts pour voiture", FICHE), false)
+  assert.equal(evidenceFound("", FICHE), false)
+  assert.equal(evidenceFound("de", FICHE), false, "un mot vide ne prouve rien")
+})
+
+test("LECTURE : topic absent → « general » ; « non commercial » sans type précis → « general » (on ne se tait pas sur une impression)", () => {
+  assert.deepEqual(parseTopic(undefined), GENERAL_TOPIC)
+  assert.deepEqual(parseTopic({ category: "non_commercial", kind: "" }), GENERAL_TOPIC)
+  assert.equal(parseTopic({ category: "non_commercial", kind: "candidature", evidence: "", subject: "" }).kind, "candidature")
+})
+
+const topicBase = { evidenceOk: false, knownClient: false, modelDeferred: false, arabic: false, customerText: "Vous vendez des tapis ?", org: "Soleil Parfums", activity: activityLine(["Parfums homme", "Parfums femme"], "E-commerce") }
+
+test("DÉCISION : dans le périmètre avec preuve vérifiée, ou question générale → réponse normale", () => {
+  assert.deepEqual(decideTopic({ ...topicBase, topic: { category: "perimetre", kind: "", evidence: "x", subject: "" }, evidenceOk: true }), { action: "answer" })
+  assert.deepEqual(decideTopic({ ...topicBase, topic: GENERAL_TOPIC }), { action: "answer" })
+})
+
+test("DÉCISION : lié au métier sans preuve, ou preuve introuvable → « je vérifie » + question au propriétaire (sauf s'il l'a déjà fait)", () => {
+  const a = decideTopic({ ...topicBase, customerText: "Vous faites les visas ?", topic: { category: "lie_au_metier", kind: "", evidence: "", subject: "" } })
+  assert.equal(a.action, "check_owner")
+  assert.equal(a.action === "check_owner" && a.reply, CHECK_TEXTS.fr)
+  assert.match(a.action === "check_owner" ? a.question : "", /Vous faites les visas \?/)
+  const b = decideTopic({ ...topicBase, topic: { category: "perimetre", kind: "", evidence: "phrase inventée", subject: "" }, evidenceOk: false })
+  assert.equal(b.action, "check_owner")
+  assert.deepEqual(decideTopic({ ...topicBase, modelDeferred: true, topic: { category: "lie_au_metier", kind: "", evidence: "", subject: "" } }), { action: "answer" })
+})
+
+test("DÉCISION : produit non vendu → réponse polie qui cite les vraies offres ; non commercial → silence avec note", () => {
+  const a = decideTopic({ ...topicBase, topic: { category: "produit_non_vendu", kind: "", evidence: "", subject: "tapis" } })
+  assert.equal(a.action === "not_sold" && a.reply, "Désolé, nous ne proposons pas « tapis ». Chez Soleil Parfums, nous proposons : Parfums homme, Parfums femme.")
+  const b = decideTopic({ ...topicBase, topic: { category: "non_commercial", kind: "candidature", evidence: "", subject: "" } })
+  assert.equal(b.action, "silent")
+  assert.ok(b.action === "silent" && b.note.startsWith(NON_COMMERCIAL_NOTE_PREFIX) && /candidature/.test(b.note))
+})
+
+test("DÉCISION : un client EXISTANT n'est jamais ignoré ni renvoyé, même s'il parle d'autre chose", () => {
+  for (const category of ["non_commercial", "produit_non_vendu"] as const)
+    assert.deepEqual(decideTopic({ ...topicBase, knownClient: true, topic: { category, kind: "personnel", evidence: "", subject: "café" } }), { action: "answer" })
 })

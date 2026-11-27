@@ -162,3 +162,124 @@ export function decideUnderstanding(i: { u: Understanding; previousWasClarificat
 /** Note interne laissée dans la conversation quand l'Agent demande une précision au client (sert aussi à reconnaître le tour suivant). */
 export const CLARIFY_NOTE_PREFIX = "❓ L'Agent n'a pas compris"
 export const clarifyNote = (why: string) => `${CLARIFY_NOTE_PREFIX} (${why}) : il demande une précision au client au lieu de deviner.`
+
+// ---------- Question 3 : le sujet a-t-il un lien avec ce que vend l'entreprise ? Où est la preuve ? ----------
+//
+// L'Agent ne juge pas « à l'impression » : il RECOPIE la ligne de sa mémoire (offre, FAQ, document, dossier, conversation)
+// qui relie le message à l'entreprise, et le CODE vérifie que cette ligne existe vraiment. Pas de preuve → il ne répond pas
+// sur ce sujet comme s'il le connaissait : « je vérifie » et question au propriétaire.
+// Dans le doute, le client est servi (« general ») : rater un vrai acheteur coûte plus cher que répondre à un curieux.
+
+export const TOPIC_CATEGORIES = ["general", "perimetre", "lie_au_metier", "produit_non_vendu", "non_commercial"] as const
+export type TopicCategory = (typeof TOPIC_CATEGORIES)[number]
+export const NON_COMMERCIAL_KINDS = ["candidature", "fournisseur", "erreur_numero", "personnel", "spam"] as const
+export type NonCommercialKind = (typeof NON_COMMERCIAL_KINDS)[number]
+export type Topic = { category: TopicCategory; kind: NonCommercialKind | ""; evidence: string; subject: string }
+
+export const GENERAL_TOPIC: Topic = { category: "general", kind: "", evidence: "", subject: "" }
+
+export const TOPIC_SCHEMA = {
+  type: "object",
+  description: [
+    "À remplir juste après understanding. Le sujet du dernier message a-t-il un lien avec ce que vend CETTE entreprise (sa fiche, ses offres, sa FAQ, ses documents, la conversation en cours) ?",
+    "« general » : salutation, question générale sur l'entreprise (qui, où, horaires, « infos svp »), simple suite de conversation, ou DOUTE.",
+    "« perimetre » : le sujet est couvert par la mémoire de l'entreprise — evidence = la phrase EXACTE recopiée mot pour mot de la fiche, d'une offre, de la FAQ, d'un document, du dossier ou de la conversation, qui le prouve (jamais une phrase inventée ou reformulée).",
+    "« lie_au_metier » : c'est bien le métier de l'entreprise, mais rien dans sa mémoire ne dit si elle le fait (ex. « vous faites les visas ? » à une agence de voyage dont la fiche n'en parle pas).",
+    "« produit_non_vendu » : un acheteur demande un produit ou un service SANS aucun rapport avec ce que vend l'entreprise (ex. des tapis à une parfumerie) — subject = ce produit, en 1 à 4 mots.",
+    "« non_commercial » : SEULEMENT si c'est évident que ce n'est pas un client pour CETTE entreprise — kind = candidature (cherche un emploi ; mais pour une agence de recrutement c'est un client, donc PAS non_commercial), fournisseur (veut vendre quelque chose à l'entreprise), erreur_numero (parle d'un autre commerce, s'est trompé de numéro), personnel (message privé d'un proche : café, famille), spam (arnaque, lien douteux, chaîne). Sinon kind vide.",
+  ].join(" "),
+  properties: {
+    category: { type: "string", enum: [...TOPIC_CATEGORIES] },
+    kind: { type: "string", enum: ["", ...NON_COMMERCIAL_KINDS] },
+    evidence: { type: "string" },
+    subject: { type: "string" },
+  },
+  required: ["category", "kind", "evidence", "subject"],
+  additionalProperties: false,
+} as const
+
+/** Lit le champ « topic » ; absent ou mal formé → « general » (comportement d'avant, jamais de blocage). */
+export function parseTopic(raw: unknown): Topic {
+  if (!raw || typeof raw !== "object") return GENERAL_TOPIC
+  const r = raw as Record<string, unknown>
+  const category = (TOPIC_CATEGORIES as readonly string[]).includes(String(r.category)) ? (r.category as TopicCategory) : "general"
+  const kind = (NON_COMMERCIAL_KINDS as readonly string[]).includes(String(r.kind)) ? (r.kind as NonCommercialKind) : ""
+  // Non commercial sans type précis : on ne se tait pas sur une impression vague.
+  if (category === "non_commercial" && !kind) return GENERAL_TOPIC
+  return { category, kind, evidence: String(r.evidence ?? "").trim().slice(0, 400), subject: String(r.subject ?? "").trim().slice(0, 60) }
+}
+
+const normalize = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+
+/**
+ * La preuve citée par l'Agent existe-t-elle vraiment dans la mémoire de l'entreprise ?
+ * Recopie exacte (sans tenir compte des accents ni de la ponctuation), ou au moins 80 % de ses mots significatifs présents.
+ */
+export function evidenceFound(evidence: string, knowledge: string) {
+  const e = normalize(evidence)
+  if (e.length < 4) return false
+  const k = normalize(knowledge)
+  if (k.includes(e)) return true
+  const words = e.split(" ").filter((w) => w.length >= 4)
+  if (words.length < 2) return false
+  const known = new Set(k.split(" "))
+  return words.filter((w) => known.has(w)).length / words.length >= 0.8
+}
+
+/** Message d'attente quand le sujet est lié au métier mais absent de la mémoire (une question part au propriétaire). */
+export const CHECK_TEXTS = {
+  fr: "Je vérifie ce point et je reviens vers vous très vite.",
+  ar: "نثبّت ونرجعلك في أقرب وقت.",
+} as const
+
+/** Réponse polie à un acheteur qui demande ce que l'entreprise ne vend pas ; `activity` = ses offres (ou son secteur), tirées de la fiche. */
+export const NOT_SOLD_TEXTS = {
+  fr: (subject: string, org: string, activity: string) => `Désolé, nous ne proposons pas ${subject ? `« ${subject} »` : "cela"}.${activity ? ` Chez ${org}, nous proposons : ${activity}.` : ""}`,
+  ar: (subject: string, org: string, activity: string) => `سامحنا، ما نوفّروش ${subject ? `« ${subject} »` : "هالحاجة"}.${activity ? ` في ${org} نوفّرو: ${activity}.` : ""}`,
+} as const
+
+/** Ce que vend l'entreprise, en une ligne : ses offres (4 au plus), sinon son secteur. */
+export const activityLine = (offers: string[], sector: string | null | undefined) => offers.filter(Boolean).slice(0, 4).join(", ") || (sector ?? "").trim()
+
+/** Note interne quand l'Agent se tait devant un message non commercial. */
+export const NON_COMMERCIAL_LABELS: Record<NonCommercialKind, string> = {
+  candidature: "candidature (cherche un emploi)",
+  fournisseur: "démarchage d'un fournisseur",
+  erreur_numero: "erreur de numéro probable (parle d'un autre commerce)",
+  personnel: "message personnel",
+  spam: "spam ou arnaque probable",
+}
+export const NON_COMMERCIAL_NOTE_PREFIX = "🚫 Message non commercial"
+export const nonCommercialNote = (kind: NonCommercialKind) =>
+  `${NON_COMMERCIAL_NOTE_PREFIX} : ${NON_COMMERCIAL_LABELS[kind]}. L'Agent ne répond pas. Si c'est un client, répondez-lui ici ou cliquez « Relancer l'Agent ici ».`
+
+export type TopicDecision =
+  | { action: "answer" }
+  | { action: "check_owner"; reply: string; question: string }
+  | { action: "not_sold"; reply: string }
+  | { action: "silent"; note: string }
+
+/**
+ * Décision du LOGICIEL sur le lien entre le message et l'entreprise.
+ * knownClient : client existant (statut actif, opportunité, devis ou facture) → jamais de silence, jamais « pas pour nous ».
+ * modelDeferred : l'Agent a déjà choisi de demander au propriétaire ou de passer la main → on respecte son choix.
+ */
+export function decideTopic(i: { topic: Topic; evidenceOk: boolean; knownClient: boolean; modelDeferred: boolean; arabic: boolean; customerText: string; org: string; activity: string }): TopicDecision {
+  const lang = i.arabic ? "ar" : "fr"
+  const t = i.topic
+  if (i.knownClient && (t.category === "non_commercial" || t.category === "produit_non_vendu")) return { action: "answer" }
+  if (t.category === "non_commercial" && t.kind) return { action: "silent", note: nonCommercialNote(t.kind) }
+  if (t.category === "produit_non_vendu") return { action: "not_sold", reply: NOT_SOLD_TEXTS[lang](t.subject, i.org, i.activity) }
+  const unproven = t.category === "lie_au_metier" || (t.category === "perimetre" && !i.evidenceOk)
+  if (unproven && !i.modelDeferred) {
+    const why = t.category === "perimetre" ? "le lien cité est introuvable dans la fiche" : "ce n'est pas écrit dans la fiche de l'entreprise"
+    return { action: "check_owner", reply: CHECK_TEXTS[lang], question: `Un client demande : « ${i.customerText.replace(/\s+/g, " ").slice(0, 240)} ». Je ne lui réponds pas sans être sûr (${why}). Que dois-je lui répondre ?` }
+  }
+  return { action: "answer" }
+}

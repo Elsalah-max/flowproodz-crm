@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, lt, notInArray, sql } from "drizzle-orm"
 import { db } from "@/db"
-import { activity, agentAction, agentOwnerQuestion, agentSettings, contact, contactNote, conversation, deal, member, message, organization, user } from "@/db/schema"
+import { activity, agentAction, agentOwnerQuestion, agentProfile, agentSettings, contact, contactNote, conversation, deal, invoice, member, message, organization, quote, user } from "@/db/schema"
 import { MODEL_FAST, MODEL_SMART, isDialectMessage, shouldStaySilent } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
@@ -25,8 +25,8 @@ import { prepareGridQuote } from "./grid-quote"
 import type { QuoteRequest } from "./grid-quote"
 import { dossierForInbox } from "./contact-file"
 import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from "./contact-file-format"
-import { AUTOMATED_NOTE, CLARIFY_NOTE_PREFIX, CLEAR, UNDERSTANDING_SCHEMA, clarifyNote, decideUnderstanding, hasArabic, isAutomatedMessage, isUnheardVoice, isVoice, parseUnderstanding, stripVoice } from "@/lib/understanding"
-import type { Understanding } from "@/lib/understanding"
+import { AUTOMATED_NOTE, CLARIFY_NOTE_PREFIX, CLEAR, GENERAL_TOPIC, TOPIC_SCHEMA, UNDERSTANDING_SCHEMA, activityLine, clarifyNote, decideTopic, decideUnderstanding, evidenceFound, hasArabic, isAutomatedMessage, isUnheardVoice, isVoice, parseTopic, parseUnderstanding, stripVoice } from "@/lib/understanding"
+import type { Topic, Understanding } from "@/lib/understanding"
 
 // Logique serveur de l'Agent dans l'Inbox (aucune fonction appelée par le navigateur ici).
 // L'Agent lit le message du client et, selon le réglage choisi,
@@ -37,6 +37,8 @@ export const REPLY_SCHEMA = {
   properties: {
     // Protocole de compréhension (lib/understanding.ts) : déclaré AVANT tout le reste ; si ce n'est pas « clair », le logiciel pose la question lui-même.
     understanding: UNDERSTANDING_SCHEMA,
+    // Le sujet a-t-il un lien avec ce que vend l'entreprise ? Avec la PREUVE recopiée de sa mémoire, vérifiée par le logiciel.
+    topic: TOPIC_SCHEMA,
     // Écrite EN PREMIER : l'Agent réfléchit avant de répondre. Jamais envoyée au client.
     analysis: {
       type: "string",
@@ -94,11 +96,11 @@ export const REPLY_SCHEMA = {
     },
     brief: { ...BRIEF_SCHEMA, description: "Le dossier commercial de cette personne, MIS À JOUR après son dernier message et ta réponse (jamais montré au client). Repars du <dossier_commercial> fourni s'il existe : garde ce qui reste vrai, corrige ce qui a changé, ajoute ce qui est nouveau." },
   },
-  required: ["understanding", "analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "media", "opt_out", "brief", "quote_request", "appointment_request"],
+  required: ["understanding", "topic", "analysis", "reply", "handoff", "reason", "ask_owner", "note", "important", "media", "opt_out", "brief", "quote_request", "appointment_request"],
   additionalProperties: false,
 }
 
-type Draft = { understanding: Understanding; analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; media: string[]; optOut: boolean; briefRaw?: unknown; quoteRequest?: unknown; appointmentRequest?: unknown }
+type Draft = { understanding: Understanding; topic: Topic; analysis: string; reply: string; handoff: boolean; reason: string; askOwner: string; note: string; important: boolean; media: string[]; optOut: boolean; briefRaw?: unknown; quoteRequest?: unknown; appointmentRequest?: unknown }
 
 /** Rédige la prochaine réponse de la conversation (sans rien envoyer). */
 /** Question déjà posée au propriétaire, sans réponse : l'Agent continue la conversation sans jamais répondre à sa place. */
@@ -110,7 +112,7 @@ export async function draftReply(
   convId: string,
   kind = "inbox",
   opts: { aliasConfirmed?: boolean; pendingOwnerQuestion?: string } = {},
-): Promise<Draft & { briefNext: Brief | null; problems: string[]; channel: string; contactId: string | null; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string; lastCustomerRaw: string }> {
+): Promise<Draft & { briefNext: Brief | null; problems: string[]; channel: string; contactId: string | null; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string; lastCustomerRaw: string; evidenceOk: boolean; knownClient: boolean; activity: string }> {
   const [conv] = await db
     .select({ id: conversation.id, channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId })
     .from(conversation)
@@ -148,6 +150,10 @@ export async function draftReply(
   // Réponse décidée par le LOGICIEL, sans modèle.
   const fixed = (reply: string, understanding: Understanding = CLEAR) => ({
     understanding,
+    topic: GENERAL_TOPIC,
+    evidenceOk: false,
+    knownClient: false,
+    activity: "",
     analysis: "",
     reply,
     handoff: false,
@@ -174,6 +180,10 @@ export async function draftReply(
   if (outOfRole === "image" || outOfRole === "video")
     return {
       understanding: CLEAR,
+      topic: GENERAL_TOPIC,
+      evidenceOk: false,
+      knownClient: false,
+      activity: "",
       analysis: "",
       reply: clientRefusal(org?.name ?? ""),
       handoff: false,
@@ -223,9 +233,9 @@ export async function draftReply(
     let d: Draft
     try {
       const parsed = JSON.parse(text) as Partial<Draft> & { ask_owner?: string }
-      d = { understanding: parseUnderstanding((parsed as { understanding?: unknown }).understanding), analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true, briefRaw: (parsed as { brief?: unknown }).brief, quoteRequest: (parsed as { quote_request?: unknown }).quote_request, appointmentRequest: (parsed as { appointment_request?: unknown }).appointment_request }
+      d = { understanding: parseUnderstanding((parsed as { understanding?: unknown }).understanding), topic: parseTopic((parsed as { topic?: unknown }).topic), analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true, briefRaw: (parsed as { brief?: unknown }).brief, quoteRequest: (parsed as { quote_request?: unknown }).quote_request, appointmentRequest: (parsed as { appointment_request?: unknown }).appointment_request }
     } catch {
-      d = { understanding: CLEAR, analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, media: [], optOut: false }
+      d = { understanding: CLEAR, topic: GENERAL_TOPIC, analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, media: [], optOut: false }
     }
     if (d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie ça et je reviens vers vous très vite." }
     if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie avec mon responsable et je reviens vers vous très vite.", handoff: true, reason: "Réponse impossible à préparer" }
@@ -264,13 +274,34 @@ export async function draftReply(
   // s'ils échouent, le message d'attente standard remplace la réponse. Jamais de délai promis au client dans un message d'attente.
   if ((d.askOwner || d.handoff) && d.reply && !opts.pendingOwnerQuestion && fullCheck(d).some(askSafe)) d = { ...d, reply: FAILURE_HOLD_TEXT }
   // Dossier mis à jour (validé et borné par le logiciel) ; jamais pour un contact dont l'identité n'est pas certaine.
+  // Question 3 : la preuve citée par l'Agent existe-t-elle vraiment dans la mémoire de l'entreprise (fiche, dossier, conversation) ?
+  const evidenceOk = d.topic.category === "perimetre" && evidenceFound(d.topic.evidence, `${biz.text}
+${catalog}
+${dossier.block}
+${facts}
+${briefBlock}
+${transcript}`)
+  // Client existant (statut actif, opportunité, devis ou facture) : jamais traité comme « pas pour nous ».
+  const knownClient = !!conv.contactId && (c?.status === "actif" || (await isKnownClient(orgId, conv.contactId)))
+  const [prof] = await db.select({ sector: agentProfile.sector, offers: agentProfile.offers }).from(agentProfile).where(eq(agentProfile.organizationId, orgId)).limit(1)
+  const activityText = activityLine((prof?.offers ?? []).map((o) => o.name), prof?.sector)
   // (Jamais à partir d'un message que l'Agent n'a pas compris : on n'enregistre pas une supposition.)
   const briefNext = conv.contactId && !dossier.uncertain && d.understanding.level === "clair" ? applyBriefUpdate(prevBrief?.brief ?? emptyBriefValue(), d.briefRaw, new Date()) : null
-  return { ...d, briefNext, problems, channel: conv.channel, contactId: conv.contactId, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName, lastCustomerRaw }
+  return { ...d, evidenceOk, knownClient, activity: activityText, briefNext, problems, channel: conv.channel, contactId: conv.contactId, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName, lastCustomerRaw }
 }
 
 const note = (convId: string, content: string) =>
   db.insert(message).values({ id: newId(), conversationId: convId, content, authorName: "Agent", byAgent: true, delivery: null })
+
+/** Le contact a-t-il déjà une opportunité, un devis ou une facture dans cet espace ? */
+async function isKnownClient(orgId: string, contactId: string): Promise<boolean> {
+  const [d1] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.organizationId, orgId), eq(deal.contactId, contactId))).limit(1)
+  if (d1) return true
+  const [q1] = await db.select({ id: quote.id }).from(quote).where(and(eq(quote.organizationId, orgId), eq(quote.contactId, contactId))).limit(1)
+  if (q1) return true
+  const [i1] = await db.select({ id: invoice.id }).from(invoice).where(and(eq(invoice.organizationId, orgId), eq(invoice.contactId, contactId))).limit(1)
+  return !!i1
+}
 
 /** Au tour précédent (entre l'avant-dernier et le dernier message du client), l'Agent avait-il déjà demandé une précision ? */
 async function askedClarificationLastTurn(convId: string): Promise<boolean> {
@@ -473,12 +504,27 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       arabic: hasArabic(stripVoice(last.content)),
       audience: "client",
     })
+    // Réponse écrite par le logiciel : rien d'autre n'est déclenché (pas de fichier, devis, rendez-vous, question, ni contrôle de la réponse du modèle).
+    const neutral = { askOwner: "", important: false, media: [], optOut: false, quoteRequest: undefined, appointmentRequest: undefined, problems: [] }
     if (decision.action !== "answer") {
-      const neutral = { reply: decision.reply, askOwner: "", note: "", important: false, media: [], optOut: false, quoteRequest: undefined, appointmentRequest: undefined, briefNext: null, problems: [] }
+      const notUnderstood = { ...neutral, reply: decision.reply, note: "", briefNext: null }
       if (decision.action === "clarify") {
-        d = { ...d, ...neutral, handoff: false, reason: "" }
+        d = { ...d, ...notUnderstood, handoff: false, reason: "" }
         await note(convId, clarifyNote(decision.why))
-      } else d = { ...d, ...neutral, handoff: true, reason: `l'Agent n'a pas compris le client : ${decision.why}` }
+      } else d = { ...d, ...notUnderstood, handoff: true, reason: `l'Agent n'a pas compris le client : ${decision.why}` }
+    } else {
+      // Question 3 : ce message est-il pour NOTRE entreprise ? (preuve vérifiée par le logiciel ; dans le doute, le client est servi)
+      const lastText = stripVoice(last.content)
+      const topic = decideTopic({ topic: d.topic, evidenceOk: d.evidenceOk, knownClient: d.knownClient, modelDeferred: !!d.askOwner || d.handoff, arabic: hasArabic(lastText), customerText: lastText, org: org.name, activity: d.activity })
+      if (topic.action === "silent") {
+        // Candidature, fournisseur, erreur de numéro, message personnel, spam : pas un client. Aucune réponse, aucune trace commerciale.
+        const [already] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, topic.note), gt(message.createdAt, new Date(Date.now() - 24 * 3_600_000)))).limit(1)
+        if (!already) await note(convId, topic.note)
+        return { skipped: "non_commercial" }
+      }
+      if (topic.action === "not_sold") d = { ...d, ...neutral, reply: topic.reply, note: "", briefNext: null, handoff: false, reason: "" }
+      // Lié au métier mais absent de la mémoire (ou lien impossible à prouver) : il ne répond pas comme s'il savait — il vérifie avec le propriétaire.
+      if (topic.action === "check_owner") d = { ...d, ...neutral, reply: topic.reply, askOwner: topic.question, handoff: false, reason: "" }
     }
     await noteContact(orgId, d.contactId, d.note)
     // Dossier commercial vivant : enregistré même si la réponse est retenue (ce que le client a dit reste vrai).
