@@ -14,6 +14,7 @@ import { META_KINDS, WEBHOOK_EVENTS, idInput, newId } from "./util"
 import type { MetaKind } from "./util"
 import { auditS } from "./audit"
 import { assertPublicUrl, deliverToWebhook, emitEvent } from "./webhooks"
+import { phone8Of } from "./contact-match-core"
 
 // ---------- Lecture ----------
 export const getIntegrations = createServerFn({ method: "GET" })
@@ -301,9 +302,10 @@ export const importContactsCsv = createServerFn({ method: "POST" })
     if (iFirst < 0 && iLast < 0 && iEmail < 0) throw new Error("Colonnes non reconnues. Utilisez : prénom, nom, email, téléphone")
     if (rows.length - 1 > 2000) throw new Error("2000 contacts maximum par import")
 
-    const existing = new Set(
-      (await db.select({ e: contact.email }).from(contact).where(eq(contact.organizationId, orgId))).map((r) => r.e?.toLowerCase()).filter(Boolean) as string[],
-    )
+    const known = await db.select({ e: contact.email, p: contact.phone }).from(contact).where(eq(contact.organizationId, orgId))
+    const existing = new Set(known.map((r) => r.e?.toLowerCase()).filter(Boolean) as string[])
+    // Sans e-mail, le contact est reconnu par son numéro (8 derniers chiffres, même règle que WhatsApp) : réimporter le même fichier ne crée pas de doublon.
+    const existingPhones = new Set(known.map((r) => phone8Of(r.p)).filter(Boolean) as string[])
     const toInsert: (typeof contact.$inferInsert)[] = []
     let skipped = 0
     for (const r of rows.slice(1)) {
@@ -313,11 +315,13 @@ export const importContactsCsv = createServerFn({ method: "POST" })
       const lastName = get(iLast)
       if (!firstName && !lastName) firstName = email.split("@")[0] ?? ""
       const emailOk = !email || z.string().email().safeParse(email).success
-      if (!firstName || !emailOk || (email && existing.has(email))) {
+      const phone8 = phone8Of(get(iPhone))
+      if (!firstName || !emailOk || (email && existing.has(email)) || (!email && phone8 && existingPhones.has(phone8))) {
         skipped++
         continue
       }
       if (email) existing.add(email)
+      if (phone8) existingPhones.add(phone8)
       toInsert.push({ id: newId(), organizationId: orgId, firstName: firstName.slice(0, 100), lastName: lastName.slice(0, 100), email: email || null, phone: get(iPhone).slice(0, 40) || null, status: "prospect", origin: "import" })
     }
     for (let i = 0; i < toInsert.length; i += 500) await db.insert(contact).values(toInsert.slice(i, i + 500))
