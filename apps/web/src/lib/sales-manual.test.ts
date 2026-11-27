@@ -6,7 +6,7 @@ import { SALES_MANUAL, salesManualBlock } from "./sales-manual.ts"
 import { instructions } from "../server/agent-inbox-instructions.ts"
 
 test("STRUCTURE : chaque dossier a un identifiant unique, une situation, des étapes, des exemples et des interdits", () => {
-  assert.ok(SALES_MANUAL.length >= 10 && SALES_MANUAL.length <= 20, `${SALES_MANUAL.length} dossiers`)
+  assert.ok(SALES_MANUAL.length >= 10 && SALES_MANUAL.length <= 25, `${SALES_MANUAL.length} dossiers`)
   const ids = SALES_MANUAL.map((f) => f.id)
   assert.equal(new Set(ids).size, ids.length, "identifiants uniques")
   for (const f of SALES_MANUAL) {
@@ -17,7 +17,7 @@ test("STRUCTURE : chaque dossier a un identifiant unique, une situation, des ét
 })
 
 test("LES SITUATIONS DEMANDÉES SONT COUVERTES : prix, trop cher, négociation, réfléchir, conclure, relance, méfiance, client difficile", () => {
-  for (const id of ["prix_demande", "trop_cher", "negociation", "reflechir", "conclure", "bloque", "relance", "mefiance", "client_difficile", "decouverte"])
+  for (const id of ["prix_demande", "trop_cher", "negociation", "reflechir", "conclure", "bloque", "relance", "mefiance", "client_difficile", "decouverte", "commande", "retour_remboursement", "reclamation", "paiement_probleme", "parler_humain"])
     assert.ok(SALES_MANUAL.some((f) => f.id === id), id)
 })
 
@@ -35,7 +35,7 @@ test("PRIORITÉ ET TAILLE : le manuel rappelle que les règles de base passent a
   const block = salesManualBlock()
   assert.match(block, /règles de base ci-dessus passent TOUJOURS avant/)
   assert.match(block, /JAMAIS par une invention/)
-  assert.ok(block.length < 12_000, `${block.length} caractères`)
+  assert.ok(block.length < 14_000, `${block.length} caractères`)
   assert.equal(block.match(/📁/g)?.length, SALES_MANUAL.length)
 })
 

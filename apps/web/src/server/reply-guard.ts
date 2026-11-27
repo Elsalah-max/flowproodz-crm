@@ -75,6 +75,10 @@ export function normalizeForClient(reply: string, clientText: string): string {
 const SOCIAL_PROOF =
   /\b(?:d'autres|d’autres|beaucoup de|bien des|plusieurs|de nombreux|la plupart de(?:s| nos)|tous nos|toutes nos|nos|mes)\s+(?:clients?|clientes?|acheteurs?|voyageurs?|utilisateurs?)\s+(?:nous\s+|m'|m’)?(?:ont (?:été|trouvé|ressenti|apprécié|adoré|vu|constaté|dit|eu (?:la même|le même))|disent|trouvent|nous disent|recommandent|adorent|sont (?:très |vraiment |tous )?(?:satisfaits?|contents?|ravis?|ravies|conquis)|étaient (?:sceptiques|hésitants|inquiets|dans (?:le même|la même)))|\b\d{1,3}\s?%\s+(?:de nos|des) clients|barcha (?:clients|n(?:e|a)s) (?:9alou|qalou|7abbou|3ajbethom)/i
 
+/** « Votre colis est en route », « votre commande a été expédiée », « votre remboursement a été effectué », « j'ai annulé votre commande ». */
+const ORDER_STATUS =
+  /\b(?:votre|ta|la|ton|le)\s+(?:commande|colis|livraison|paquet|paiement)\s+(?:a\s+(?:bien\s+)?été\s+|est\s+(?:bien\s+)?|sera\s+)(?:expédiée?|envoyée?|livrée?|partie?|en route|en chemin|en cours de (?:livraison|préparation|traitement|acheminement)|annulée?|modifiée?|prête?|reçue?|validée?|confirmée?)|\b(?:votre|ton|le)\s+remboursement\s+(?:a\s+(?:bien\s+)?été|est|sera)\s+(?:bien\s+)?(?:effectué|validé|accepté|lancé|envoyé|fait|versé)|\b(?:je\s+(?:vous\s+|te\s+)?|j['’](?:ai|vous\s+ai)\s+)(?:rembours[ée]?|annul[ée]?|modifi[ée]?)\s+(?:votre|ta|ton)\s+(?:commande|achat|paiement)|\bje\s+vous\s+rembourse\b/i
+
 export function checkReply(i: GuardInput): string[] {
   const problems: string[] = []
   const reply = i.reply.trim()
@@ -155,6 +159,10 @@ export function checkReply(i: GuardInput): string[] {
   // « Feel-Felt-Found ») n'est permis que si la fiche contient de vrais avis ou témoignages.
   if (SOCIAL_PROOF.test(reply) && !/t[ée]moignage|avis (de |des |de nos )?clients?|clients? satisfaits|note (moyenne )?de \d/i.test(i.knowledge))
     problems.push("témoignage ou avis de clients absent de la fiche")
+
+  // 5 nonies. Après-vente : l'Agent n'a AUCUN accès aux commandes, colis, paiements ni remboursements. Il n'affirme donc jamais leur état
+  // (« votre colis est en route », « votre remboursement a été effectué », « j'ai annulé votre commande ») : seul le responsable le sait et le fait.
+  if (ORDER_STATUS.test(reply)) problems.push("affirme l'état d'une commande, d'un paiement ou d'un remboursement (l'Agent n'y a pas accès)")
 
   // 6. Alphabet : un client qui écrit en lettres latines ne doit pas recevoir de lettres arabes.
   const clientArabic = (i.clientText.match(ARABIC) ?? []).length

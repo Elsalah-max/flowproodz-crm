@@ -197,3 +197,12 @@ test("PRÉSENTATION UNIQUE : retirée si l'Agent a déjà écrit, gardée au pre
   assert.match(stripRepeatedIntro("Je suis Salma, le commercial de Voyages Soleil. Je m'occupe de votre voyage.", true, "Vous êtes qui ?"), /^Je suis Salma/)
   assert.equal(stripRepeatedIntro("Très bien, quelle destination ?", true), "Très bien, quelle destination ?")
 })
+
+test("APRÈS-VENTE : l'Agent n'affirme jamais l'état d'une commande, d'un paiement ou d'un remboursement (il n'y a pas accès) ; transmettre reste permis", () => {
+  const run = (reply: string) => checkReply({ reply, knowledge: "Soleil Shoes : livraison partout en Tunisie, paiement à la livraison, échange sous 7 jours.", clientText: "Où est ma commande ?" })
+  const flagged = (reply: string) => run(reply).some((x) => /affirme l'état d'une commande/.test(x))
+  for (const bad of ["Votre commande a été expédiée hier.", "Votre colis est en route !", "Votre colis est bien en cours de livraison.", "Votre remboursement a été effectué.", "J'ai annulé votre commande.", "Je vous rembourse sans problème.", "Votre paiement a bien été reçu."])
+    assert.ok(flagged(bad), bad)
+  for (const good of ["Je transmets votre demande au responsable, il revient vers vous très vite.", "Le paiement se fait à la livraison.", "Vous pouvez me donner le nom utilisé pour la commande et la date ?", "La livraison est possible partout en Tunisie.", "Je transmets votre demande de remboursement au responsable."])
+    assert.ok(!flagged(good), good)
+})

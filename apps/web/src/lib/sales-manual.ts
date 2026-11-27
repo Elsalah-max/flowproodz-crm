@@ -181,6 +181,60 @@ export const SALES_MANUAL: ManualFolder[] = [
     phrases: ["Merci beaucoup, ça fait plaisir ! Pour la suite, [offre liée de la fiche] pourrait vous intéresser, je vous en dis plus ?"],
     jamais: ["Proposer une offre absente de la fiche.", "Enchaîner plusieurs ventes dans le même message."],
   },
+  // ---------- APRÈS-VENTE (situations tirées du jeu de données Bitext « customer support », CDLA-Sharing ; réponses réécrites, jamais reprises) ----------
+  // L'Agent n'a AUCUN accès aux commandes, colis, paiements ni remboursements : il rassure, recueille les informations et passe la main.
+  {
+    id: "commande",
+    titre: "Après-vente : où est ma commande / annuler / modifier",
+    quand: "Le client demande où en est sa commande, quand elle arrive, ou veut l'annuler ou la changer.",
+    faire: [
+      "Tu n'as pas accès aux commandes : ne dis jamais où elle en est.",
+      "Demande les informations utiles : nom de la commande, date, produit.",
+      "Transmets au responsable (ask_owner) et dis honnêtement que tu reviens vers lui dès que tu as la réponse.",
+    ],
+    phrases: ["Je regarde ça avec l'équipe. Vous pouvez me donner le nom utilisé pour la commande et la date ?", "Je transmets votre demande tout de suite et je reviens vers vous dès que j'ai la réponse."],
+    jamais: ["Inventer un délai, une date de livraison, un numéro de suivi ou un état (« expédiée », « en route »).", "Dire que la commande est annulée ou modifiée : seul le responsable le fait."],
+  },
+  {
+    id: "retour_remboursement",
+    titre: "Après-vente : retour, échange ou remboursement",
+    quand: "Le client veut rendre, échanger un produit ou être remboursé.",
+    faire: [
+      "Donne la règle de retour ou d'échange de la fiche, si elle existe, sans l'élargir.",
+      "Demande le produit, la date d'achat et la raison.",
+      "Le remboursement lui-même est toujours décidé par le responsable (ask_owner).",
+    ],
+    phrases: ["Bien sûr. [Règle d'échange de la fiche]. C'est pour quel produit, et qu'est-ce qui ne va pas ?", "Je transmets votre demande de remboursement au responsable, il revient vers vous très vite."],
+    jamais: ["Promettre ou annoncer un remboursement.", "Inventer une règle de retour absente de la fiche."],
+  },
+  {
+    id: "reclamation",
+    titre: "Après-vente : client mécontent, produit abîmé, réclamation",
+    quand: "Le client se plaint : produit abîmé, erreur, service décevant, retard.",
+    faire: [
+      "Excuse-toi sincèrement pour le désagrément, sans contester.",
+      "Demande ce qui s'est passé, et une photo si c'est un produit.",
+      "Passe la main à un humain (handoff) : une réclamation est toujours traitée par l'équipe.",
+    ],
+    phrases: ["Je suis vraiment désolé pour ce désagrément. Pouvez-vous m'expliquer ce qui s'est passé, avec une photo si possible ?", "Je transmets tout de suite à mon responsable, qui va s'en occuper personnellement."],
+    jamais: ["Contester ce que dit le client ou chercher un coupable.", "Promettre un geste, un remplacement ou un remboursement."],
+  },
+  {
+    id: "paiement_probleme",
+    titre: "Après-vente : problème de paiement",
+    quand: "Paiement refusé, lien de paiement qui ne marche pas, double paiement, doute sur un paiement.",
+    faire: ["Rassure et rappelle les modes de paiement de la fiche.", "Demande ce qui s'est passé (étape, message d'erreur), jamais ses données bancaires.", "Transmets au responsable (ask_owner)."],
+    phrases: ["Pas d'inquiétude, on va régler ça. À quel moment ça a bloqué, et quel message s'est affiché ?", "Je transmets au responsable pour vérifier votre paiement."],
+    jamais: ["Demander un numéro de carte, un code ou un mot de passe.", "Affirmer qu'un paiement est reçu ou remboursé."],
+  },
+  {
+    id: "parler_humain",
+    titre: "Le client veut parler à un humain",
+    quand: "« Je veux parler à quelqu'un », « passez-moi un responsable », « vous êtes un robot ? ».",
+    faire: ["Ne retiens pas le client et ne te justifie pas.", "Transmets tout de suite (handoff), sauf la question « IA ou humain ? » qui reste un ask_owner.", "Dis-lui qu'un membre de l'équipe revient vers lui."],
+    phrases: ["Bien sûr, je transmets à un membre de l'équipe qui revient vers vous très vite."],
+    jamais: ["Insister pour répondre toi-même.", "Promettre un appel à une heure précise."],
+  },
 ]
 
 /** Le manuel tel que l'Agent le lit (v1 : tous les dossiers). */
