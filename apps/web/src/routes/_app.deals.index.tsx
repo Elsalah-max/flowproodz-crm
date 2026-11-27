@@ -45,7 +45,7 @@ import { useI18n } from "@/i18n"
 export const Route = createFileRoute("/_app/deals/")({
   validateSearch: z.object({
     q: z.string().optional(),
-    vue: z.enum(["pipeline", "liste"]).optional(),
+    vue: z.enum(["pipeline", "liste"]).optional().catch(undefined),
     contact: z.string().optional(),
   }),
   loaderDeps: ({ search }) => ({ q: search.q }),

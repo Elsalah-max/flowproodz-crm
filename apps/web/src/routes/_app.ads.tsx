@@ -15,7 +15,7 @@ import { AD_PERIODS, getAdsReport } from "@/server/meta-ads"
 const SOURCES = ["meta", "google"] as const
 
 export const Route = createFileRoute("/_app/ads")({
-  validateSearch: z.object({ periode: z.enum(AD_PERIODS).optional(), source: z.enum(SOURCES).optional() }),
+  validateSearch: z.object({ periode: z.enum(AD_PERIODS).optional().catch(undefined), source: z.enum(SOURCES).optional().catch(undefined) }),
   loaderDeps: ({ search }) => ({ period: search.periode ?? "last_30d" }),
   loader: async ({ deps }) => {
     const [meta, google] = await Promise.all([getAdsReport({ data: { period: deps.period } }), getGoogleAdsReport({ data: { period: deps.period } })])

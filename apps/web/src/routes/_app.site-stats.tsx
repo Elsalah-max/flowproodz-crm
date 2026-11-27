@@ -12,7 +12,7 @@ import { GADS_PERIODS } from "@/server/google-ads-stats-core"
 import { getGoogleAnalyticsReport } from "@/server/ganalytics-fns"
 
 export const Route = createFileRoute("/_app/site-stats")({
-  validateSearch: z.object({ periode: z.enum(GADS_PERIODS).optional() }),
+  validateSearch: z.object({ periode: z.enum(GADS_PERIODS).optional().catch(undefined) }),
   loaderDeps: ({ search }) => ({ period: search.periode ?? "last_30d" }),
   loader: ({ deps }) => getGoogleAnalyticsReport({ data: { period: deps.period } }),
   errorComponent: ({ error }) => <EmptyState title={errorMessage(error)} />,
