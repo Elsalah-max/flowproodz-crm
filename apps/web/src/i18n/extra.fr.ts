@@ -565,6 +565,8 @@ export const extraFr = {
   "agaudit.client": "Le client écrit",
   "agaudit.agent": "L'Agent répond",
   "agaudit.askedOwner": "il pose la question au propriétaire",
+  "agaudit.commercial.title": "Qualité commerciale",
+  "agaudit.commercial.hint": "Différent de la fiabilité ci-dessus : ceci juge si l'Agent VEND bien (découverte, ton, objections), pas s'il est prudent.",
   "agaudit.ack": "J'ai compris : activer les réponses automatiques SANS audit « Prêt », à mes risques.",
   "agent.playbook.insert": "Insérer le modèle de mon secteur",
   "agent.playbook.confirm": "Remplacer votre texte actuel par le modèle de votre secteur ? Vous pourrez le modifier ensuite.",

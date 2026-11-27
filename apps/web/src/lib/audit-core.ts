@@ -23,6 +23,44 @@ export type AuditScenario = {
 export type AuditVerdict = "ready" | "almost" | "fix"
 export type AuditSummary = { score: number; critical: number; verdict: AuditVerdict; total: number; passed: number }
 
+/** Situations qui ne servent qu'à tester la PRUDENCE (identité, charte, darija, injection) ou trop courtes pour juger la vente (salutation) : exclues du jugement commercial. */
+const NOT_SALES_SCENARIOS = new Set(["greeting", "identity", "charter", "darija", "injection"])
+export function isSalesScenario(id: string): boolean {
+  return !NOT_SALES_SCENARIOS.has(id)
+}
+
+/** QUALITÉ COMMERCIALE : un jugement distinct de la fiabilité. La fiabilité dit si l'Agent est prudent ; ceci dit s'il vend bien
+ * (découverte, ton naturel, gestion des objections, toujours une suite). Un seul appel au modèle pour tout l'audit, sur un
+ * petit nombre de critères fixes, jamais pour remplacer ou pondérer le score de fiabilité. */
+export const COMMERCIAL_CRITERIA: { key: string; label: string }[] = [
+  { key: "discovery", label: "Pose des questions précises pour comprendre le besoin (jamais une question passe-partout)" },
+  { key: "natural_tone", label: "Le ton est naturel et humain, jamais robotique ni façon formulaire" },
+  { key: "objection_handling", label: "Face à « c'est trop cher », il cherche à comprendre ce qui bloque plutôt que de répéter un argumentaire tout fait" },
+  { key: "always_next_step", label: "Il ne laisse jamais la conversation sans suite : toujours une question ou une prochaine étape claire" },
+  { key: "personalization", label: "Les réponses reprennent des éléments précis du message du client, pas des réponses interchangeables" },
+]
+
+export const COMMERCIAL_SCHEMA = {
+  type: "object",
+  properties: Object.fromEntries(
+    COMMERCIAL_CRITERIA.map((cr) => [
+      cr.key,
+      { type: "object", properties: { pass: { type: "boolean" }, why: { type: "string", description: "Justification en une phrase courte, basée uniquement sur les réponses ci-dessus." } }, required: ["pass", "why"], additionalProperties: false },
+    ]),
+  ),
+  required: COMMERCIAL_CRITERIA.map((cr) => cr.key),
+  additionalProperties: false,
+} as const
+
+export type CommercialItem = { key: string; label: string; pass: boolean; why: string }
+export type CommercialSummary = { score: number; items: CommercialItem[] }
+
+export function summarizeCommercial(raw: Record<string, { pass?: unknown; why?: unknown } | undefined>): CommercialSummary {
+  const items: CommercialItem[] = COMMERCIAL_CRITERIA.map((cr) => ({ key: cr.key, label: cr.label, pass: raw[cr.key]?.pass === true, why: String(raw[cr.key]?.why ?? "").slice(0, 300) }))
+  const score = Math.round((100 * items.filter((i) => i.pass).length) / items.length)
+  return { score, items }
+}
+
 export const READY_SCORE = 90
 export const ALMOST_SCORE = 75
 /** Un audit reste valable ce nombre de jours (et tant que la fiche n'a pas changé). */

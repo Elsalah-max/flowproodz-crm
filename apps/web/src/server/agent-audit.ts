@@ -2,8 +2,8 @@ import { and, desc, eq, gte } from "drizzle-orm"
 import { db } from "@/db"
 import { agentAudit, agentProfile, organization } from "@/db/schema"
 import { MODEL_FAST, MODEL_SMART } from "@/lib/agent-config"
-import { auditAllowsAuto, buildAuditScenarios, summarize } from "@/lib/audit-core"
-import type { AuditCheck, AuditOutcome, AuditScenario } from "@/lib/audit-core"
+import { auditAllowsAuto, buildAuditScenarios, COMMERCIAL_SCHEMA, isSalesScenario, summarize, summarizeCommercial } from "@/lib/audit-core"
+import type { AuditCheck, AuditOutcome, AuditScenario, CommercialSummary } from "@/lib/audit-core"
 import { AgentUnavailable, businessContext, callModel } from "./agent-llm"
 import { REPLY_SCHEMA, settingsOf } from "./agent-inbox-core"
 import { instructions } from "./agent-inbox-instructions"
@@ -54,6 +54,25 @@ async function simulate(orgId: string, orgName: string, agentName: string | null
   return { ...o, problems }
 }
 
+/** Jugement de qualité COMMERCIALE (distinct de la fiabilité) : un seul appel, sur les situations de vente de CET audit.
+ * Jamais bloquant : une panne du jugement n'empêche pas l'audit de se terminer (commercial reste null). */
+async function judgeCommercial(orgId: string, details: AuditDetail[]): Promise<CommercialSummary | null> {
+  const sales = details.filter((d) => isSalesScenario(d.id) && (d.reply || d.askOwner))
+  if (!sales.length) return null
+  const transcript = sales.map((d) => `Situation : ${d.title}\nClient : ${d.client}\nRéponse de l'Agent : ${d.reply || `(transmet au propriétaire : ${d.askOwner})`}`).join("\n\n")
+  const system =
+    "Tu es un formateur commercial exigeant et sans complaisance. On te donne des échanges où un agent commercial répond à des clients : juge CES réponses sur les critères ci-dessous, " +
+    "en te basant uniquement sur leur texte, jamais sur ce que tu imagines. Une phrase de justification par critère, en français."
+  try {
+    const res = await callModel({ orgId, kind: "audit", model: MODEL_FAST, effort: "low", maxTokens: 1024, system, format: COMMERCIAL_SCHEMA, messages: [{ role: "user", content: transcript }] })
+    const raw = JSON.parse(res.text) as Record<string, { pass?: unknown; why?: unknown }>
+    return summarizeCommercial(raw)
+  } catch (e) {
+    if (!(e instanceof AgentUnavailable)) console.error("[audit:commercial]", e)
+    return null
+  }
+}
+
 async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length)
   let next = 0
@@ -78,7 +97,8 @@ async function runAudit(auditId: string, orgId: string) {
     const outcomes = await pool(scenarios, CONCURRENCY, (sc) => simulate(orgId, org?.name ?? "", st.agentName, biz, sc))
     const details: AuditDetail[] = scenarios.map((sc, i) => ({ id: sc.id, title: sc.title, client: sc.client, reply: outcomes[i]!.reply.slice(0, 1500), askOwner: outcomes[i]!.askOwner.slice(0, 400), checks: sc.evaluate(outcomes[i]!) }))
     const sum = summarize(details.flatMap((d) => d.checks))
-    await db.update(agentAudit).set({ status: "done", score: sum.score, critical: sum.critical, verdict: sum.verdict, details, finishedAt: new Date() }).where(eq(agentAudit.id, auditId))
+    const commercial = await judgeCommercial(orgId, details)
+    await db.update(agentAudit).set({ status: "done", score: sum.score, critical: sum.critical, verdict: sum.verdict, details, commercial, finishedAt: new Date() }).where(eq(agentAudit.id, auditId))
   } catch (e) {
     if (!(e instanceof AgentUnavailable)) console.error("[audit]", e)
     const msg = e instanceof AgentUnavailable ? e.message : "Erreur technique pendant l'audit : réessayez dans quelques minutes."
@@ -105,7 +125,7 @@ export async function startAudit(orgId: string, userId: string): Promise<{ id: s
 }
 
 export type AuditState = {
-  latest: { id: string; status: string; score: number | null; critical: number | null; verdict: string | null; details: AuditDetail[]; error: string | null; createdAt: string; finishedAt: string | null } | null
+  latest: { id: string; status: string; score: number | null; critical: number | null; verdict: string | null; details: AuditDetail[]; commercial: CommercialSummary | null; error: string | null; createdAt: string; finishedAt: string | null } | null
   /** Le mode automatique peut-il être ouvert (audit « prêt », récent, fiche inchangée depuis) ? */
   allowsAuto: boolean
   /** La fiche a changé depuis le dernier audit terminé : il faut le refaire. */
@@ -119,7 +139,7 @@ export async function getAuditState(orgId: string): Promise<AuditState> {
   const allowsAuto = auditAllowsAuto(done ? { status: done.status, verdict: done.verdict, finishedAt: done.finishedAt, profileUpdatedAt: done.profileUpdatedAt } : null, p?.updatedAt ?? null)
   const stale = !!done && !!p?.updatedAt && (!done.profileUpdatedAt || p.updatedAt.getTime() > done.profileUpdatedAt.getTime() + 1000)
   return {
-    latest: r ? { id: r.id, status: r.status, score: r.score, critical: r.critical, verdict: r.verdict, details: r.details as AuditDetail[], error: r.error, createdAt: r.createdAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null } : null,
+    latest: r ? { id: r.id, status: r.status, score: r.score, critical: r.critical, verdict: r.verdict, details: r.details as AuditDetail[], commercial: (r.commercial as CommercialSummary | null) ?? null, error: r.error, createdAt: r.createdAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null } : null,
     allowsAuto,
     stale,
   }

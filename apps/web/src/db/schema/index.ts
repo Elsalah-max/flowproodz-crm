@@ -1089,6 +1089,7 @@ export const agentAudit = pgTable("agent_audit", {
   critical: integer("critical"),
   verdict: text("verdict"),
   details: jsonb("details").$type<unknown[]>().notNull().default([]),
+  commercial: jsonb("commercial"),
   profileUpdatedAt: timestamp("profile_updated_at"),
   error: text("error"),
   startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),

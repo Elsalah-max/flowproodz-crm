@@ -559,6 +559,8 @@ export const extraEn: Record<keyof typeof extraFr, string> = {
   "agaudit.client": "The customer writes",
   "agaudit.agent": "The Agent answers",
   "agaudit.askedOwner": "it asks the owner",
+  "agaudit.commercial.title": "Commercial quality",
+  "agaudit.commercial.hint": "Different from reliability above: this judges whether the Agent SELLS well (discovery, tone, objections), not whether it is careful.",
   "agaudit.ack": "I understand: enable automatic replies WITHOUT a \"Ready\" audit, at my own risk.",
   "agent.playbook.insert": "Insert the template for my industry",
   "agent.playbook.confirm": "Replace your current text with the template for your industry? You can edit it afterwards.",
