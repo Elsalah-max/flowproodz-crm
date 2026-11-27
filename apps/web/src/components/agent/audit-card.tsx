@@ -72,6 +72,27 @@ export function AuditCard({ state, canRun, busy, onRun }: { state: AuditState | 
             </div>
           )}
 
+          {a.commercial && (
+            <div className="grid gap-2 rounded-lg border p-3" data-testid="audit-commercial">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium">{t("agaudit.commercial.title")}</p>
+                <span className="text-lg font-semibold tabular-nums">{a.commercial.score} %</span>
+              </div>
+              <p className="text-xs text-muted-foreground">{t("agaudit.commercial.hint")}</p>
+              <ul className="grid gap-1 text-xs">
+                {a.commercial.items.map((it) => (
+                  <li key={it.key} className="flex items-start gap-1.5">
+                    {it.pass ? <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-emerald-600" /> : <XCircleIcon className="mt-0.5 size-3.5 shrink-0 text-amber-600" />}
+                    <span>
+                      {it.label}
+                      {it.why && <span className="text-muted-foreground"> — {it.why}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <details className="text-sm">
             <summary className="cursor-pointer text-muted-foreground">{t("agaudit.showAll")}</summary>
             <div className="mt-2 grid gap-3">

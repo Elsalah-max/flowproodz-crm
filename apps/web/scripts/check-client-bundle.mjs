@@ -14,6 +14,7 @@ const MARKERS = [
   ["FLOUCI_API_BASE", "passerelle Flouci"],
   ["CLICTOPAY_API_BASE", "passerelle ClicToPay"],
   ["GCAL_API_BASE", "Google Agenda (serveur)"],
+  ["GA_ADMIN_API_BASE", "Google Analytics (serveur)"],
   ["system_generated", "conversions Meta (serveur)"],
   ["Parameters:TimeZone", "fichier Google Ads (serveur)"],
   ["OPENAI_API_KEY", "clé OpenAI"],

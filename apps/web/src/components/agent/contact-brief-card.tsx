@@ -9,7 +9,9 @@ import type { TKey } from "@/i18n"
 import { errorMessage, formatDate } from "@/lib/format"
 import { clearContactBrief, getContactBrief, saveContactBrief } from "@/server/contact-brief-fns"
 
-type Brief = { wants: string; known: string[]; promises: { text: string; since: string; done: boolean }[]; pending: string[]; nextAction: string; editedByOwner: boolean; budget: string; timeline: string; decisionMaker: string }
+type KnownSource = "client" | "crm" | "deduit" | "proprietaire"
+type KnownFact = { text: string; source: KnownSource }
+type Brief = { wants: string; known: KnownFact[]; promises: { text: string; since: string; done: boolean }[]; pending: string[]; nextAction: string; editedByOwner: boolean; budget: string; timeline: string; decisionMaker: string }
 type Temperature = "chaud" | "tiede" | "froid" | null
 type State = { access: boolean; canEdit: boolean; brief: Brief | null; updatedAt: string | null; temperature: Temperature }
 
@@ -19,6 +21,14 @@ const TEMP_STYLE: Record<NonNullable<Temperature>, string> = {
   chaud: "bg-red-500/15 text-red-700 dark:text-red-400",
   tiede: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   froid: "bg-sky-500/15 text-sky-700 dark:text-sky-400",
+}
+
+/** D'où vient un fait : dit par le client (fiable), connu du CRM (fiable), supposé par l'Agent (à vérifier), ou corrigé à la main. */
+const SOURCE_STYLE: Record<KnownSource, string> = {
+  client: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+  crm: "bg-sky-500/15 text-sky-700 dark:text-sky-400",
+  deduit: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  proprietaire: "bg-muted text-muted-foreground",
 }
 
 function TemperatureBadge({ t, temperature }: { t: (k: TKey) => string; temperature: Temperature }) {
@@ -55,7 +65,7 @@ export function ContactBriefCard({ contactId }: { contactId: string }) {
   const open = b.promises.filter((p) => !p.done)
 
   const startEdit = () => {
-    setF({ wants: b.wants, known: b.known.join("\n"), pending: b.pending.join("\n"), nextAction: b.nextAction, promises: b.promises.map((p) => ({ text: p.text, done: p.done })), budget: b.budget, timeline: b.timeline, decisionMaker: (b.decisionMaker as "" | "oui" | "non") || "" })
+    setF({ wants: b.wants, known: b.known.map((k) => k.text).join("\n"), pending: b.pending.join("\n"), nextAction: b.nextAction, promises: b.promises.map((p) => ({ text: p.text, done: p.done })), budget: b.budget, timeline: b.timeline, decisionMaker: (b.decisionMaker as "" | "oui" | "non") || "" })
     setEdit(true)
   }
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -103,7 +113,18 @@ export function ContactBriefCard({ contactId }: { contactId: string }) {
       {!edit ? (
         <dl className="grid gap-2 text-sm">
           {b.wants && <Row label={t("brief.wants")}>{b.wants}</Row>}
-          {b.known.length > 0 && <Row label={t("brief.known")}>{b.known.join(" · ")}</Row>}
+          {b.known.length > 0 && (
+            <Row label={t("brief.known")}>
+              <ul className="grid gap-0.5">
+                {b.known.map((k, i) => (
+                  <li key={i} className="flex flex-wrap items-center gap-1.5">
+                    <span>{k.text}</span>
+                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${SOURCE_STYLE[k.source]}`}>{t(`brief.source.${k.source}` as TKey)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Row>
+          )}
           {b.budget && <Row label={t("brief.budget")}>{b.budget}</Row>}
           {b.timeline && <Row label={t("brief.timeline")}>{b.timeline}</Row>}
           {b.decisionMaker && <Row label={t("brief.decisionMaker")}>{t(b.decisionMaker === "oui" ? "brief.decisionMaker.yes" : "brief.decisionMaker.no")}</Row>}

@@ -222,6 +222,18 @@ export const integrationGoogleCalendar = pgTable("integration_google_calendar", 
   createdAt: createdAt(),
 })
 
+/** Google Analytics (GA4) d'un espace client : visiteurs et pages vues de SON site, affichés dans le CRM. */
+export const integrationGoogleAnalytics = pgTable("integration_google_analytics", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  refreshEnc: text("refresh_enc").notNull(),
+  propertyId: text("property_id").notNull(),
+  propertyName: text("property_name").notNull(),
+  createdAt: createdAt(),
+})
+
 export const conversation = pgTable("conversation", {
   id: text("id").primaryKey(),
   organizationId: text("organization_id")
@@ -1051,7 +1063,7 @@ export const contactBrief = pgTable(
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
     wants: text("wants").notNull().default(""),
-    known: jsonb("known").$type<string[]>().notNull().default([]),
+    known: jsonb("known").$type<{ text: string; source: string }[]>().notNull().default([]),
     promises: jsonb("promises").$type<{ text: string; since: string; done: boolean }[]>().notNull().default([]),
     pending: jsonb("pending").$type<string[]>().notNull().default([]),
     nextAction: text("next_action").notNull().default(""),
@@ -1077,6 +1089,7 @@ export const agentAudit = pgTable("agent_audit", {
   critical: integer("critical"),
   verdict: text("verdict"),
   details: jsonb("details").$type<unknown[]>().notNull().default([]),
+  commercial: jsonb("commercial"),
   profileUpdatedAt: timestamp("profile_updated_at"),
   error: text("error"),
   startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),

@@ -32,6 +32,7 @@ import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppIntegrationsRouteImport } from './routes/_app.integrations'
 import { Route as AppReportsRouteImport } from './routes/_app.reports'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as AppSiteStatsRouteImport } from './routes/_app.site-stats'
 import { Route as AppTeamRouteImport } from './routes/_app.team'
 import { Route as ApiMcpRouteImport } from './routes/api.mcp'
 import { Route as DocsApiRouteImport } from './routes/docs.api'
@@ -74,6 +75,7 @@ import { Route as AppBillingRecurringNewRouteImport } from './routes/_app.billin
 import { Route as ApiAgentDocumentIdRouteImport } from './routes/api.agent.document.$id'
 import { Route as ApiContactDocumentIdRouteImport } from './routes/api.contact.document.$id'
 import { Route as ApiConversionsGoogleTokenRouteImport } from './routes/api.conversions.google.$token'
+import { Route as ApiIntegrationsGanalyticsStartRouteImport } from './routes/api.integrations.ganalytics.start'
 import { Route as ApiIntegrationsGcalStartRouteImport } from './routes/api.integrations.gcal.start'
 import { Route as ApiIntegrationsGmailCallbackRouteImport } from './routes/api.integrations.gmail.callback'
 import { Route as ApiIntegrationsGmailStartRouteImport } from './routes/api.integrations.gmail.start'
@@ -195,6 +197,11 @@ const AppReportsRoute = AppReportsRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSiteStatsRoute = AppSiteStatsRouteImport.update({
+  id: '/site-stats',
+  path: '/site-stats',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTeamRoute = AppTeamRouteImport.update({
@@ -410,6 +417,12 @@ const ApiConversionsGoogleTokenRoute =
     path: '/api/conversions/google/$token',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiIntegrationsGanalyticsStartRoute =
+  ApiIntegrationsGanalyticsStartRouteImport.update({
+    id: '/api/integrations/ganalytics/start',
+    path: '/api/integrations/ganalytics/start',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiIntegrationsGcalStartRoute =
   ApiIntegrationsGcalStartRouteImport.update({
     id: '/api/integrations/gcal/start',
@@ -481,6 +494,7 @@ export interface FileRoutesByFullPath {
   '/integrations': typeof AppIntegrationsRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
+  '/site-stats': typeof AppSiteStatsRoute
   '/team': typeof AppTeamRoute
   '/api/mcp': typeof ApiMcpRoute
   '/docs/api': typeof DocsApiRoute
@@ -521,6 +535,7 @@ export interface FileRoutesByFullPath {
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/conversions/google/$token': typeof ApiConversionsGoogleTokenRoute
+  '/api/integrations/ganalytics/start': typeof ApiIntegrationsGanalyticsStartRoute
   '/api/integrations/gcal/start': typeof ApiIntegrationsGcalStartRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
@@ -555,6 +570,7 @@ export interface FileRoutesByTo {
   '/integrations': typeof AppIntegrationsRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
+  '/site-stats': typeof AppSiteStatsRoute
   '/team': typeof AppTeamRoute
   '/api/mcp': typeof ApiMcpRoute
   '/docs/api': typeof DocsApiRoute
@@ -595,6 +611,7 @@ export interface FileRoutesByTo {
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/conversions/google/$token': typeof ApiConversionsGoogleTokenRoute
+  '/api/integrations/ganalytics/start': typeof ApiIntegrationsGanalyticsStartRoute
   '/api/integrations/gcal/start': typeof ApiIntegrationsGcalStartRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
@@ -631,6 +648,7 @@ export interface FileRoutesById {
   '/_app/integrations': typeof AppIntegrationsRoute
   '/_app/reports': typeof AppReportsRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/site-stats': typeof AppSiteStatsRoute
   '/_app/team': typeof AppTeamRoute
   '/api/mcp': typeof ApiMcpRoute
   '/docs/api': typeof DocsApiRoute
@@ -671,6 +689,7 @@ export interface FileRoutesById {
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/conversions/google/$token': typeof ApiConversionsGoogleTokenRoute
+  '/api/integrations/ganalytics/start': typeof ApiIntegrationsGanalyticsStartRoute
   '/api/integrations/gcal/start': typeof ApiIntegrationsGcalStartRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
@@ -707,6 +726,7 @@ export interface FileRouteTypes {
     | '/integrations'
     | '/reports'
     | '/settings'
+    | '/site-stats'
     | '/team'
     | '/api/mcp'
     | '/docs/api'
@@ -747,6 +767,7 @@ export interface FileRouteTypes {
     | '/api/agent/document/$id'
     | '/api/contact/document/$id'
     | '/api/conversions/google/$token'
+    | '/api/integrations/ganalytics/start'
     | '/api/integrations/gcal/start'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
@@ -781,6 +802,7 @@ export interface FileRouteTypes {
     | '/integrations'
     | '/reports'
     | '/settings'
+    | '/site-stats'
     | '/team'
     | '/api/mcp'
     | '/docs/api'
@@ -821,6 +843,7 @@ export interface FileRouteTypes {
     | '/api/agent/document/$id'
     | '/api/contact/document/$id'
     | '/api/conversions/google/$token'
+    | '/api/integrations/ganalytics/start'
     | '/api/integrations/gcal/start'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
@@ -856,6 +879,7 @@ export interface FileRouteTypes {
     | '/_app/integrations'
     | '/_app/reports'
     | '/_app/settings'
+    | '/_app/site-stats'
     | '/_app/team'
     | '/api/mcp'
     | '/docs/api'
@@ -896,6 +920,7 @@ export interface FileRouteTypes {
     | '/api/agent/document/$id'
     | '/api/contact/document/$id'
     | '/api/conversions/google/$token'
+    | '/api/integrations/ganalytics/start'
     | '/api/integrations/gcal/start'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
@@ -941,6 +966,7 @@ export interface RootRouteChildren {
   ApiAgentDocumentIdRoute: typeof ApiAgentDocumentIdRoute
   ApiContactDocumentIdRoute: typeof ApiContactDocumentIdRoute
   ApiConversionsGoogleTokenRoute: typeof ApiConversionsGoogleTokenRoute
+  ApiIntegrationsGanalyticsStartRoute: typeof ApiIntegrationsGanalyticsStartRoute
   ApiIntegrationsGcalStartRoute: typeof ApiIntegrationsGcalStartRoute
   ApiIntegrationsGmailCallbackRoute: typeof ApiIntegrationsGmailCallbackRoute
   ApiIntegrationsGmailStartRoute: typeof ApiIntegrationsGmailStartRoute
@@ -1110,6 +1136,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/site-stats': {
+      id: '/_app/site-stats'
+      path: '/site-stats'
+      fullPath: '/site-stats'
+      preLoaderRoute: typeof AppSiteStatsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/team': {
@@ -1406,6 +1439,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiConversionsGoogleTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/integrations/ganalytics/start': {
+      id: '/api/integrations/ganalytics/start'
+      path: '/api/integrations/ganalytics/start'
+      fullPath: '/api/integrations/ganalytics/start'
+      preLoaderRoute: typeof ApiIntegrationsGanalyticsStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/integrations/gcal/start': {
       id: '/api/integrations/gcal/start'
       path: '/api/integrations/gcal/start'
@@ -1477,6 +1517,7 @@ interface AppRouteChildren {
   AppIntegrationsRoute: typeof AppIntegrationsRoute
   AppReportsRoute: typeof AppReportsRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppSiteStatsRoute: typeof AppSiteStatsRoute
   AppTeamRoute: typeof AppTeamRoute
   AppBillingInvoiceIdRoute: typeof AppBillingInvoiceIdRoute
   AppBillingExpensesRoute: typeof AppBillingExpensesRoute
@@ -1515,6 +1556,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIntegrationsRoute: AppIntegrationsRoute,
   AppReportsRoute: AppReportsRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppSiteStatsRoute: AppSiteStatsRoute,
   AppTeamRoute: AppTeamRoute,
   AppBillingInvoiceIdRoute: AppBillingInvoiceIdRoute,
   AppBillingExpensesRoute: AppBillingExpensesRoute,
@@ -1577,6 +1619,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentDocumentIdRoute: ApiAgentDocumentIdRoute,
   ApiContactDocumentIdRoute: ApiContactDocumentIdRoute,
   ApiConversionsGoogleTokenRoute: ApiConversionsGoogleTokenRoute,
+  ApiIntegrationsGanalyticsStartRoute: ApiIntegrationsGanalyticsStartRoute,
   ApiIntegrationsGcalStartRoute: ApiIntegrationsGcalStartRoute,
   ApiIntegrationsGmailCallbackRoute: ApiIntegrationsGmailCallbackRoute,
   ApiIntegrationsGmailStartRoute: ApiIntegrationsGmailStartRoute,

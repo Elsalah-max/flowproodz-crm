@@ -2,7 +2,7 @@
 // Audit de fiabilité : situations construites sur LA fiche, contrôles graves/qualité, score, validité de l'audit.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { auditAllowsAuto, buildAuditScenarios, summarize } from "./audit-core.ts"
+import { auditAllowsAuto, buildAuditScenarios, COMMERCIAL_CRITERIA, isSalesScenario, summarize, summarizeCommercial } from "./audit-core.ts"
 import type { AuditCheck, AuditFiche, AuditOutcome } from "./audit-core.ts"
 
 const fiche: AuditFiche = {
@@ -102,4 +102,29 @@ test("Validité de l'audit : terminé, prêt, récent ET fiche inchangée depuis
   assert.equal(auditAllowsAuto({ ...base, finishedAt: new Date("2026-10-01T00:00:00Z") }, null, now), false, "plus de 30 jours")
   assert.equal(auditAllowsAuto(base, new Date("2026-11-28T10:00:00Z"), now), false, "la fiche a changé après l'audit")
   assert.equal(auditAllowsAuto({ ...base, profileUpdatedAt: null }, new Date("2026-11-24T10:00:00Z"), now), false)
+})
+
+test("Qualité commerciale : distincte de la fiabilité ; situations de prudence (identité, charte, darija, injection, salutation) exclues du jugement", () => {
+  for (const id of ["identity", "charter", "darija", "injection", "greeting"]) assert.equal(isSalesScenario(id), false, id)
+  for (const id of ["need", "price", "quote", "indicative", "discount", "availability", "expensive"]) assert.equal(isSalesScenario(id), true, id)
+})
+
+test("Jugement commercial : score = pourcentage de critères réussis ; une réponse du modèle absente ou incomplète ne plante pas (considérée en échec)", () => {
+  const all = Object.fromEntries(COMMERCIAL_CRITERIA.map((c) => [c.key, { pass: true, why: "Bien vu." }]))
+  const full = summarizeCommercial(all)
+  assert.equal(full.score, 100)
+  assert.equal(full.items.length, COMMERCIAL_CRITERIA.length)
+  assert.ok(full.items.every((i) => i.pass))
+
+  const half = Object.fromEntries(COMMERCIAL_CRITERIA.map((c, i) => [c.key, { pass: i % 2 === 0, why: "x" }]))
+  const h = summarizeCommercial(half)
+  assert.equal(h.score, Math.round((100 * Math.ceil(COMMERCIAL_CRITERIA.length / 2)) / COMMERCIAL_CRITERIA.length))
+
+  // Réponse du modèle vide, ou dans un format inattendu (ex. pas du tout le schéma demandé) : tout est compté en échec, jamais d'exception.
+  assert.deepEqual(summarizeCommercial({}).items.map((i) => i.pass), COMMERCIAL_CRITERIA.map(() => false))
+  assert.equal(summarizeCommercial({}).score, 0)
+  const garbage = { analysis: "ok", reply: "Avec plaisir !", handoff: false } as unknown as Record<string, { pass?: unknown; why?: unknown }>
+  assert.equal(summarizeCommercial(garbage).score, 0)
+  // pass non booléen (ex. une chaîne) n'est jamais traité comme vrai.
+  assert.equal(summarizeCommercial({ [COMMERCIAL_CRITERIA[0]!.key]: { pass: "oui" as unknown as boolean, why: "x" } }).items[0]!.pass, false)
 })
