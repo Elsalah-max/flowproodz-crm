@@ -3,7 +3,7 @@ import { getRequestHeaders } from "@tanstack/react-start/server"
 import { and, asc, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { account, member, organization, user } from "@/db/schema"
+import { account, member, organization, session, user } from "@/db/schema"
 import { auth } from "./auth"
 import { authed, notDemo, ownerNotDemo, ownerOnly } from "./session"
 import { auditS } from "./audit"
@@ -98,6 +98,8 @@ export const resetMemberPassword = createServerFn({ method: "POST" })
       .where(and(eq(account.userId, data.userId), eq(account.providerId, "credential")))
       .returning({ id: account.id })
     if (updated.length === 0) throw new Error("Compte introuvable")
+    // Comme « mot de passe oublié » : les connexions déjà ouvertes avec l'ancien mot de passe sont fermées.
+    await db.delete(session).where(eq(session.userId, data.userId))
     await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "team.password_reset", "Mot de passe d'un membre réinitialisé")
     return { ok: true }
   })
