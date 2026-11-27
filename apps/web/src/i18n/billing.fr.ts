@@ -132,6 +132,7 @@ export const billingFr = {
 
   "bill.set.title": "Réglages de facturation",
   "bill.set.subtitle": "Les informations de votre entreprise figurent en en-tête de chaque facture.",
+  "bill.set.ownerOnly": "Consultation seulement : seul le propriétaire de l'espace peut modifier ces réglages (raison sociale, coordonnées bancaires, numérotation), car ils figurent sur chaque facture.",
   "bill.set.issuer": "Votre entreprise (émetteur)",
   "bill.set.legalName": "Raison sociale",
   "bill.set.address": "Adresse",

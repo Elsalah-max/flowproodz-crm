@@ -80,9 +80,17 @@ function BillingSettingsPage() {
     )
   }
 
+  const isOwner = session.role === "owner"
+
   return (
     <form onSubmit={submit} className="grid max-w-4xl gap-5">
       <PageHeader title={t("bill.set.title")} description={t("bill.set.subtitle")} />
+      {!isOwner && (
+        <p role="status" className="rounded-lg bg-muted p-3 text-sm text-muted-foreground" data-testid="billing-settings-readonly">
+          {t("bill.set.ownerOnly")}
+        </p>
+      )}
+      <fieldset disabled={!isOwner} className="contents">
 
       <section className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2">
         <h2 className="font-medium sm:col-span-2">{t("bill.set.issuer")}</h2>
@@ -191,11 +199,14 @@ function BillingSettingsPage() {
         <TemplatePicker value={f.defaultTemplate} onChange={(tpl) => setF((x) => ({ ...x, defaultTemplate: tpl }))} />
       </section>
 
-      <div>
-        <Button type="submit" disabled={busy}>
-          {t("common.save")}
-        </Button>
-      </div>
+      {isOwner && (
+        <div>
+          <Button type="submit" disabled={busy}>
+            {t("common.save")}
+          </Button>
+        </div>
+      )}
+      </fieldset>
     </form>
   )
 }
