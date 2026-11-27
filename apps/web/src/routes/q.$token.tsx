@@ -10,14 +10,13 @@ import { Field } from "@/components/crm/kit"
 import { LanguageSwitcher } from "@/components/crm/language-switcher"
 import { useT } from "@/i18n"
 import { errorMessage, formatDate } from "@/lib/format"
-import { localToday } from "@/lib/invoice-math"
 import { getPublicQuote, respondToQuote } from "@/server/quotes"
 
 /** Page du devis pour le client : lien secret, sans compte. Il peut l'accepter (avec son nom) ou le refuser. */
 export const Route = createFileRoute("/q/$token")({
   ssr: false,
   head: () => ({ meta: [{ title: "Devis" }, { name: "robots", content: "noindex, nofollow" }] }),
-  loader: ({ params }) => getPublicQuote({ data: { token: params.token, today: localToday() } }),
+  loader: ({ params }) => getPublicQuote({ data: { token: params.token } }),
   errorComponent: PublicError,
   component: PublicQuote,
 })
@@ -49,7 +48,7 @@ function PublicQuote() {
     setBusy(true)
     setError("")
     try {
-      await respondToQuote({ data: { token, today: localToday(), decision, name, note } })
+      await respondToQuote({ data: { token, decision, name, note } })
       setMode(null)
       await router.invalidate()
     } catch (e) {
