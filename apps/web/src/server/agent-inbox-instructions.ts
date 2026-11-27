@@ -1,4 +1,5 @@
 import { coreInstructions } from "./agent-core-instructions.ts"
+import { UNDERSTANDING_RULES } from "../lib/understanding.ts"
 
 // Consignes quand l'Agent RÉPOND À UN CLIENT. Ce n'est PAS un second Agent : c'est le même Agent (bloc central dans agent-core-instructions.ts :
 // identité, prénom réglé pour l'entreprise, méthode de vente, règles de base) + une courte note de contexte propre à ce poste :
@@ -11,6 +12,9 @@ const CHAT_CHANNELS = new Set(["WhatsApp", "Messenger", "Instagram"])
 export const instructions = (orgName: string, channel: string, agentName: string | null, firstReply: boolean, hasLibrary = false) =>
   [
     ...coreInstructions({ orgName, agentName }),
+    "",
+    UNDERSTANDING_RULES,
+    "- Concrètement ici : remplis le champ understanding EN PREMIER. Si ce n'est pas « clair », le logiciel envoie lui-même ta question de précision (ou un message « je n'ai pas bien compris ») : ne prépare aucune réponse sur une supposition.",
     "",
     "=== CONTEXTE : TU RÉPONDS À UN CLIENT ===",
     `Tu réponds à un client sur le canal « ${channel} », au nom de ${orgName}. Ta réponse suit le format demandé (reply, handoff, ask_owner, note) : tu n'as aucun outil ici, tu écris seulement le message.`,

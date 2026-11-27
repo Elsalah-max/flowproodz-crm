@@ -9,6 +9,7 @@ import { hasKey, normalizeKeys } from "./contact-match-core"
 import { resolveContact } from "./contact-match"
 import { senderKeyOf } from "@/lib/sender-key"
 import { unmatchedSubject, verificationTaskTitle } from "@/lib/unmatched"
+import { AUTOMATED_NOTE, isAutomatedMessage } from "@/lib/understanding"
 
 const CHANNELS = ["E-mail", "WhatsApp", "Messenger", "Instagram", "Téléphone", "Autre"]
 
@@ -27,6 +28,8 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
   const email = input.email?.trim().toLowerCase() || null
   const phone = input.phone?.trim() || null
   const keys = { phone, email, social: input.social ?? null }
+  // Code de sécurité, notification d'une plateforme : ce n'est pas un prospect (aucune fiche, aucune réponse de l'Agent), mais le message reste lisible dans l'Inbox.
+  if (isAutomatedMessage(input.text)) return receiveAutomated(orgId, channel, input)
   if (!hasKey(normalizeKeys(keys))) throw new Error("Un numéro de téléphone (8 chiffres minimum) ou un e-mail est requis.")
 
   const resolution = await resolveContact(orgId, keys, async (tx) => {
@@ -80,6 +83,30 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
   // Un agent (Oryxos…) abonné à cet événement peut répondre aussitôt dans la conversation.
   emitEvent(orgId, "message.received", { conversationId: convId, contactId: c.id, contactName: author, channel, text: input.text, email, phone, contactCreated: created })
   return { contactId: c.id as string | null, conversationId: convId, contactCreated: created, needsReview: false }
+}
+
+/**
+ * Message envoyé par une machine (code de vérification Facebook, Google, WhatsApp… ou notification « ne répondez pas »).
+ * Il est rangé dans une conversation sans contact, pour que le propriétaire puisse le lire (un code peut lui être utile),
+ * mais il ne crée AUCUNE fiche, ne déclenche ni automatisation, ni tâche, ni alerte, ni réponse de l'Agent.
+ */
+async function receiveAutomated(orgId: string, channel: string, input: InboundInput) {
+  const who = input.name?.trim() || input.phone?.trim() || input.email?.trim().toLowerCase() || "expéditeur inconnu"
+  const subject = `Message automatique (${channel}) — ${who}`.slice(0, 200)
+  const [existing] = await db
+    .select({ id: conversation.id })
+    .from(conversation)
+    .where(and(eq(conversation.organizationId, orgId), isNull(conversation.contactId), eq(conversation.channel, channel), eq(conversation.subject, subject)))
+    .orderBy(desc(conversation.updatedAt))
+    .limit(1)
+  const convId = existing?.id ?? newId()
+  await db.transaction(async (tx) => {
+    if (existing) await tx.update(conversation).set({ status: "open", updatedAt: new Date() }).where(eq(conversation.id, convId))
+    else await tx.insert(conversation).values({ id: convId, organizationId: orgId, contactId: null, channel, subject })
+    await tx.insert(message).values({ id: newId(), conversationId: convId, content: input.text, authorId: null, authorName: who, fromCustomer: true, externalId: input.externalId ?? null })
+    if (!existing) await tx.insert(message).values({ id: newId(), conversationId: convId, content: AUTOMATED_NOTE, authorName: "Agent", byAgent: true, delivery: null })
+  })
+  return { contactId: null as string | null, conversationId: convId, contactCreated: false, needsReview: false }
 }
 
 /**

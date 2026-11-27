@@ -1,10 +1,11 @@
 import { and, eq } from "drizzle-orm"
 import { db } from "@/db"
-import { agentSettings, contact, conversation, integrationMeta, message } from "@/db/schema"
+import { agentProfile, agentSettings, contact, conversation, integrationMeta, message, organization } from "@/db/schema"
 import { orgHasAgent, transcribeAudio } from "./agent-llm"
 import { decryptSecret, hmacHex, safeEqual } from "./crypto"
 import { receiveMessage } from "./inbound"
 import { handleOwnerWhatsAppMessage, matchesOwnerNumber } from "./agent-owner-chat"
+import { markVoice } from "@/lib/understanding"
 
 // Messagerie Meta côté serveur : réception (webhook) et envoi des messages WhatsApp (Cloud API),
 // Messenger (Page Facebook) et Instagram (messages privés du compte professionnel relié à la Page).
@@ -256,6 +257,21 @@ async function notifyFailedAgentSend(orgId: string, conversationId: string) {
 
 const MAX_AUDIO_BYTES = 24 * 1024 * 1024 // limite de l'API audio d'OpenAI (25 Mo)
 
+/**
+ * Mots donnés à l'avance au service de transcription : le nom de l'entreprise, ses offres, et le vocabulaire courant d'une vente
+ * en Tunisie (français, darija). Sans eux, « devis » prononcé à la tunisienne peut être écrit « 2V ».
+ */
+async function transcriptionVocabulary(orgId: string): Promise<string> {
+  try {
+    const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1)
+    const [p] = await db.select({ offers: agentProfile.offers }).from(agentProfile).where(eq(agentProfile.organizationId, orgId)).limit(1)
+    const offers = (p?.offers ?? []).map((o) => o.name).filter(Boolean).slice(0, 8).join(", ")
+    return `Message WhatsApp à ${org?.name ?? "l'entreprise"}, en français, en tunisien ou en arabe. Mots fréquents : devis, facture, prix, dinars, alf, remise, rendez-vous, paiement, abonnement, commande${offers ? `, ${offers}` : ""}.`
+  } catch {
+    return ""
+  }
+}
+
 /** Télécharge puis transcrit une note vocale WhatsApp. Ne lève jamais d'erreur : null si indisponible (pack sans Agent, échec réseau, fichier trop lourd…). */
 async function transcribeIncomingAudio(orgId: string, mediaId: string): Promise<string | null> {
   try {
@@ -270,7 +286,7 @@ async function transcribeIncomingAudio(orgId: string, mediaId: string): Promise<
     if (!fileRes.ok) return null
     const buffer = await fileRes.arrayBuffer()
     if (buffer.byteLength > MAX_AUDIO_BYTES) return null
-    const text = await transcribeAudio(buffer, meta.mime_type ?? "audio/ogg")
+    const text = await transcribeAudio(buffer, meta.mime_type ?? "audio/ogg", await transcriptionVocabulary(orgId))
     return text || null
   } catch (e) {
     console.error("[whatsapp] transcription audio", e)
@@ -300,7 +316,8 @@ export async function handleMetaWebhook(payload: Payload) {
           const [dup] = await db.select({ id: message.id }).from(message).where(eq(message.externalId, m.id)).limit(1)
           if (dup) continue
           const transcribed = m.type === "audio" && m.audio?.id ? await transcribeIncomingAudio(conn.orgId, m.audio.id) : null
-          const text = transcribed ?? (waText(m).trim() || "[Message vide]")
+          // Une note vocale transcrite est marquée comme telle : l'Agent sait que des mots peuvent être faux (protocole de compréhension).
+          const text = transcribed ? markVoice(transcribed) : waText(m).trim() || "[Message vide]"
           // Message venant du numéro WhatsApp du propriétaire : discussion avec l'Agent (CRM), jamais traité comme un prospect.
           const [st] = await db.select({ ownerWhatsapp: agentSettings.ownerWhatsapp }).from(agentSettings).where(eq(agentSettings.organizationId, conn.orgId)).limit(1)
           if (matchesOwnerNumber(st?.ownerWhatsapp, m.from)) {

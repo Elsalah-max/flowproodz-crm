@@ -5,6 +5,7 @@ import { db } from "@/db"
 import { agentAction, conversation } from "@/db/schema"
 import { AgentUnavailable } from "./agent-llm"
 import { draftReply } from "./agent-inbox-core"
+import { decideUnderstanding, hasArabic, isUnheardVoice, isVoice, stripVoice } from "@/lib/understanding"
 import { authed } from "./session"
 import { idInput } from "./util"
 
@@ -22,6 +23,9 @@ export const suggestAgentReply = createServerFn({ method: "POST" })
     if (s.plan !== "ia" && !s.demo) throw new Error("L'Agent est inclus dans le pack Agent.")
     try {
       const d = await draftReply(s.organizationId, data.conversationId, "suggest")
+      // Protocole de compréhension : message pas compris → la proposition est une question de précision, jamais une réponse devinée.
+      const decision = decideUnderstanding({ u: d.understanding, previousWasClarification: false, voice: isVoice(d.lastCustomerRaw) || isUnheardVoice(d.lastCustomerRaw), arabic: hasArabic(stripVoice(d.lastCustomerRaw)), audience: "client" })
+      if (decision.action !== "answer") return { reply: decision.reply, handoff: false, reason: "" }
       return { reply: d.reply, handoff: d.handoff, reason: d.reason }
     } catch (e) {
       if (e instanceof AgentUnavailable) throw new Error(e.message)

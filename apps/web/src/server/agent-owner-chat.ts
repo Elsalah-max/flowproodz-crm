@@ -12,6 +12,8 @@ import { sendWhatsAppText } from "./meta-messaging"
 import { newId } from "./util"
 import { answerHowTo, relayAnswer, routeOwnerMessage } from "./owner-answer"
 import type { PendingQuestion } from "./owner-answer"
+import { OWNER_CLARIFY_MARK, UNDERSTANDING_RULES, decideUnderstanding, hasArabic, isUnheardVoice, isVoice, stripVoice } from "@/lib/understanding"
+import { checkOwnerUnderstanding } from "./owner-understanding"
 
 // Discussion WhatsApp du propriétaire avec l'Agent : même cerveau que la discussion « Agent » de la CRM
 // (lecture du CRM, actions proposées confirmées par OUI/NON), mais côté canal WhatsApp.
@@ -101,7 +103,9 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       .where(and(eq(agentAction.chatId, chatId), eq(agentAction.status, "pending")))
       .orderBy(desc(agentAction.createdAt))
       .limit(1)
-    const clean = text.trim()
+    // Texte réellement dit (sans la marque « vocal transcrit ») : sert à reconnaître OUI / NON / REPONSE / un salut.
+    const clean = stripVoice(text).trim()
+    const voice = isVoice(text) || isUnheardVoice(text)
     if (pending && YES.test(clean)) {
       const claimed = await db.update(agentAction).set({ status: "running" }).where(and(eq(agentAction.id, pending.id), eq(agentAction.status, "pending"))).returning({ id: agentAction.id })
       let reply = "Déjà traité."
@@ -176,10 +180,27 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     const isFirstMessage = history.length <= 1
 
     const biz = await businessContext(orgId, org.name, "team")
+
+    // Protocole de compréhension : l'Agent ne répond jamais sur un mot qu'il n'a pas compris (vocal mal transcrit, sujet sans rapport).
+    // Le LOGICIEL décide : question ciblée, « je n'ai pas compris, répète », ou au 2e échec un exemple de demande.
+    const prevAssistant = history.slice(0, -1).reverse().find((m) => m.role === "assistant")
+    const understanding = isUnheardVoice(clean)
+      ? { level: "incomprehensible" as const, doubt: "", question: "" }
+      : await checkOwnerUnderstanding(orgId, { orgName: org.name, company: biz.text, recent: messages.slice(0, -1).map((m) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.content ?? "" })), text: clean, voice, pendingClientQuestions: pendingQs.map((q) => q.question) })
+    const decision = decideUnderstanding({ u: understanding, previousWasClarification: !!prevAssistant?.content.startsWith(OWNER_CLARIFY_MARK), voice, arabic: hasArabic(clean), audience: "owner" })
+    if (decision.action !== "answer") {
+      const reply = decision.reply + answerHowTo(pendingQs)
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
+      await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
+      await sendWhatsAppText(orgId, fromPhone, reply)
+      return
+    }
     const system = [
       biz.text,
       "",
       chatInstructions({ organizationName: org.name, name: owner.name, currency: org.currency, agentName: (await settingsOf(orgId)).agentName }),
+      "",
+      UNDERSTANDING_RULES,
       "",
       "- Tu réponds par WhatsApp : reste très court (3-4 lignes au plus), sans mise en forme markdown. Exception : quand tu présentes des prospects après analyze_prospects, donne pour chacun 3 lignes au plus (niveau, pourquoi maintenant, comment le contacter), sans markdown ; un accusé « je vérifie » est déjà parti, donne directement le résultat sans le répéter.",
       "- Termine par « Réponds OUI pour confirmer, ou NON pour annuler. » UNIQUEMENT quand tu viens d'enregistrer une action avec un outil propose_… ; jamais après une simple question (pour une question, pose-la normalement, sans OUI/NON).",
@@ -188,7 +209,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
         ? `- C'est le tout premier message de cette discussion : avant de répondre à sa demande (s'il y en a une), présente-toi en une phrase : « ${selfIntro((await settingsOf(orgId)).agentName, org.name)} » (jamais comme l'assistant de ${owner.name}), avec 1-2 exemples concrets de ce qu'il peut te demander (ex. « donne-moi 3 prospects à relancer », « où en est [contact] ? »).`
         : "",
     ].join("\n")
-    const model = pickModel(text)
+    const model = pickModel(clean)
     const ctx = { orgId, userId: owner.userId, userName: owner.name, currency: org.currency, chatId }
     let answer = ""
     // Analyse de prospects : première réponse immédiate (« je vérifie »), le résultat arrive ensuite dans un second message.
