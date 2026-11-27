@@ -6,10 +6,14 @@
 import { ago, dd } from "./contact-facts-core.ts"
 
 export type Promise_ = { text: string; since: string; done: boolean }
+/** D'où vient un fait de `known` : dit par le client lui-même, donnée déjà connue du CRM, supposition de l'Agent, ou corrigé par le propriétaire.
+ * Jamais calculé : c'est le modèle qui le déclare (sauf "proprietaire", posé par le logiciel sur une correction manuelle). */
+export type KnownSource = "client" | "crm" | "deduit" | "proprietaire"
+export type KnownFact = { text: string; source: KnownSource }
 /** "" = pas encore évoqué ; decisionMaker : "oui" | "non" | "". */
 export type Brief = {
   wants: string
-  known: string[]
+  known: KnownFact[]
   promises: Promise_[]
   pending: string[]
   nextAction: string
@@ -74,6 +78,49 @@ const strings = (v: unknown, max: number, chars: number): string[] => {
   return out
 }
 
+const ALL_KNOWN_SOURCES = new Set<KnownSource>(["client", "crm", "deduit", "proprietaire"])
+/** "proprietaire" n'est JAMAIS une source que le modèle peut déclarer lui-même : elle n'est posée que par le logiciel, sur une correction manuelle (knownFromOwnerText). */
+const MODEL_KNOWN_SOURCES = new Set<KnownSource>(["client", "crm", "deduit"])
+/** Une source hors liste, ou absente (ex. ancienne donnée en base écrite avant cette fonctionnalité) : jamais affirmée "client" par défaut — "deduit" est le choix honnête quand la provenance n'est pas sûre. */
+const asModelKnownSource = (v: unknown): KnownSource => (typeof v === "string" && MODEL_KNOWN_SOURCES.has(v as KnownSource) ? (v as KnownSource) : "deduit")
+const asStoredKnownSource = (v: unknown): KnownSource => (typeof v === "string" && ALL_KNOWN_SOURCES.has(v as KnownSource) ? (v as KnownSource) : "deduit")
+
+/** Faits proposés par le modèle : {text, source}[], bornés et dédoublonnés sur le texte (source non comparée). */
+const knownFacts = (v: unknown, max: number, chars: number): KnownFact[] => {
+  if (!Array.isArray(v)) return []
+  const out: KnownFact[] = []
+  for (const x of v) {
+    if (!x || typeof x !== "object") continue
+    const text = clip((x as { text?: unknown }).text, chars)
+    if (text && !out.some((o) => sameText(o.text, text) && o.text.toLowerCase() === text.toLowerCase())) out.push({ text, source: asModelKnownSource((x as { source?: unknown }).source) })
+    if (out.length >= max) break
+  }
+  return out
+}
+
+/** Lu en base : accepte aussi l'ANCIEN format (simples chaînes, écrites avant cette fonctionnalité) sans planter, en "deduit" (provenance inconnue). */
+const knownFactsFromRow = (v: unknown, max: number, chars: number): KnownFact[] => {
+  if (!Array.isArray(v)) return []
+  const out: KnownFact[] = []
+  for (const x of v) {
+    const text = clip(typeof x === "string" ? x : (x as { text?: unknown } | null)?.text, chars)
+    if (text) out.push({ text, source: typeof x === "string" ? "deduit" : asStoredKnownSource((x as { source?: unknown }).source) })
+    if (out.length >= max) break
+  }
+  return out
+}
+
+/** Correction du propriétaire (texte libre, une ligne par fait) : toujours marquée "proprietaire" (jamais calculée), bornée et dédoublonnée. */
+const knownFromOwnerText = (v: string[], max: number, chars: number): KnownFact[] => {
+  const out: KnownFact[] = []
+  for (const raw of v) {
+    const text = clip(raw, chars)
+    if (text && !out.some((o) => sameText(o.text, text) && o.text.toLowerCase() === text.toLowerCase())) out.push({ text, source: "proprietaire" })
+    if (out.length >= max) break
+  }
+  return out
+}
+
 export type BriefUpdate = { wants?: unknown; known?: unknown; promises?: unknown; pending?: unknown; next_action?: unknown; budget?: unknown; timeline?: unknown; decision_maker?: unknown }
 
 /**
@@ -91,7 +138,7 @@ export function applyBriefUpdate(prev: Brief, raw: unknown, now: Date): Brief {
 
   const wants = clip(u.wants, L.wants) || prev.wants
   const nextAction = "next_action" in u ? clip(u.next_action, L.nextAction) : prev.nextAction
-  const proposedKnown = strings(u.known, L.known, L.knownChars)
+  const proposedKnown = knownFacts(u.known, L.known, L.knownChars)
   const known = proposedKnown.length || !prev.known.length ? proposedKnown : prev.known
 
   // Promesses
@@ -157,7 +204,7 @@ export function briefFromRow(
   const dm = clip(r.decision_maker ?? r.decisionMaker, L.decisionMaker).toLowerCase()
   return {
     wants: clip(r.wants, L.wants),
-    known: strings(r.known, L.known, L.knownChars),
+    known: knownFactsFromRow(r.known, L.known, L.knownChars),
     promises: promises.slice(0, L.promises),
     pending: strings(r.pending, L.pending, L.pendingChars),
     nextAction: clip(r.next_action ?? r.nextAction, L.nextAction),
@@ -173,7 +220,7 @@ export function formatBrief(b: Brief, now: Date, updatedAt?: Date | null): strin
   if (isEmptyBrief(b)) return ""
   const L: string[] = []
   if (b.wants) L.push(`Ce qu'il cherche : ${b.wants}`)
-  if (b.known.length) L.push(`Ce qu'il nous a déjà dit : ${b.known.join(" ; ")}`)
+  if (b.known.length) L.push(`Ce qu'il nous a déjà dit : ${b.known.map((k) => k.text).join(" ; ")}`)
   if (b.budget) L.push(`Budget évoqué : ${b.budget}`)
   if (b.timeline) L.push(`Délai souhaité : ${b.timeline}`)
   if (b.decisionMaker === "oui") L.push("C'est lui/elle qui décide.")
@@ -197,7 +244,24 @@ export const BRIEF_SCHEMA = {
   type: "object",
   properties: {
     wants: { type: "string", description: "Ce que cette personne cherche, en une phrase (reprends ses mots). Garde l'ancienne valeur si rien n'a changé." },
-    known: { type: "array", items: { type: "string" }, description: "Ce qu'elle t'a déjà dit, en faits courts (ex. « Turquie en juillet », « 4 personnes », « budget 800 TND »). Liste complète à jour, 12 au plus." },
+    known: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          text: { type: "string", description: "Le fait, en faits courts (ex. « Turquie en juillet », « 4 personnes », « budget 800 TND »)." },
+          source: {
+            type: "string",
+            enum: ["client", "crm", "deduit"],
+            description:
+              "'client' SEULEMENT si cette personne l'a dit elle-même, dans la conversation ou avant. 'crm' si ça vient des faits datés ou du dossier déjà fournis (devis, appels, historique), pas de ce qu'elle a dit. 'deduit' si c'est une supposition de ta part, non confirmée explicitement. Ne mets JAMAIS 'client' si tu ne l'as pas entendue le dire.",
+          },
+        },
+        required: ["text", "source"],
+        additionalProperties: false,
+      },
+      description: "Ce qu'elle t'a déjà dit ou ce que tu sais d'elle, avec la source de CHAQUE fait. Liste complète à jour, 12 au plus.",
+    },
     promises: {
       type: "array",
       description: "Promesses faites à cette personne par toi ou par l'équipe (ex. « revenir avec la remise », « envoyer le devis »). Reprends celles du dossier ; mets done = true quand elle est tenue. Ajoute celle que tu viens de faire.",
@@ -234,7 +298,7 @@ export function applyOwnerEdit(prev: Brief, edit: OwnerEdit, now: Date): Brief {
   const dm = edit.decisionMaker !== undefined ? clip(edit.decisionMaker, L.decisionMaker).toLowerCase() : prev.decisionMaker
   return {
     wants: edit.wants !== undefined ? clip(edit.wants, L.wants) : prev.wants,
-    known: edit.known ? strings(edit.known, L.known, L.knownChars) : prev.known,
+    known: edit.known ? knownFromOwnerText(edit.known, L.known, L.knownChars) : prev.known,
     promises,
     pending: edit.pending ? strings(edit.pending, L.pending, L.pendingChars) : prev.pending,
     nextAction: edit.nextAction !== undefined ? clip(edit.nextAction, L.nextAction) : prev.nextAction,

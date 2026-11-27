@@ -8,9 +8,9 @@ const NOW = new Date("2026-11-24T10:00:00Z")
 const LATER = new Date("2026-11-26T10:00:00Z")
 
 test("Première mise à jour : le dossier se remplit, les dates des promesses sont posées par le logiciel", () => {
-  const b = applyBriefUpdate(emptyBrief(), { wants: "Voyage en Turquie", known: ["Turquie en juillet", "4 personnes"], promises: [{ text: "Revenir avec la remise de groupe", done: false }], pending: ["Accord du responsable pour -20 %"], next_action: "Attendre la réponse du responsable" }, NOW)
+  const b = applyBriefUpdate(emptyBrief(), { wants: "Voyage en Turquie", known: [{ text: "Turquie en juillet", source: "client" }, { text: "4 personnes", source: "client" }], promises: [{ text: "Revenir avec la remise de groupe", done: false }], pending: ["Accord du responsable pour -20 %"], next_action: "Attendre la réponse du responsable" }, NOW)
   assert.equal(b.wants, "Voyage en Turquie")
-  assert.deepEqual(b.known, ["Turquie en juillet", "4 personnes"])
+  assert.deepEqual(b.known, [{ text: "Turquie en juillet", source: "client" }, { text: "4 personnes", source: "client" }])
   assert.equal(b.promises.length, 1)
   assert.equal(b.promises[0].since, NOW.toISOString())
   assert.deepEqual(b.pending, ["Accord du responsable pour -20 %"])
@@ -19,11 +19,11 @@ test("Première mise à jour : le dossier se remplit, les dates des promesses so
 })
 
 test("Une réponse invalide ou vide du modèle n'efface JAMAIS le dossier", () => {
-  const prev = applyBriefUpdate(emptyBrief(), { wants: "Site vitrine", known: ["Boutique de chaussures"], promises: [{ text: "Envoyer le devis", done: false }], pending: [], next_action: "Envoyer le devis" }, NOW)
+  const prev = applyBriefUpdate(emptyBrief(), { wants: "Site vitrine", known: [{ text: "Boutique de chaussures", source: "client" }], promises: [{ text: "Envoyer le devis", done: false }], pending: [], next_action: "Envoyer le devis" }, NOW)
   for (const bad of [null, undefined, "n'importe quoi", 42, [], {}]) assert.deepEqual(applyBriefUpdate(prev, bad, LATER).promises, prev.promises)
   const empty = applyBriefUpdate(prev, { wants: "", known: [], promises: [], pending: [], next_action: "" }, LATER)
   assert.equal(empty.wants, "Site vitrine", "wants vide : on garde l'ancien")
-  assert.deepEqual(empty.known, ["Boutique de chaussures"], "known vide : on garde l'ancien")
+  assert.deepEqual(empty.known, [{ text: "Boutique de chaussures", source: "client" }], "known vide : on garde l'ancien")
   assert.equal(empty.promises.length, 1, "une promesse non reprise n'est pas oubliée")
   assert.equal(empty.promises[0].done, false)
   assert.equal(empty.nextAction, "", "next_action vide = rien à faire : accepté")
@@ -50,12 +50,29 @@ test("Les promesses déjà tenues ne s'accumulent pas (3 au plus), celles en cou
 })
 
 test("Ce qui attend une validation disparaît quand le modèle ne le liste plus ; les faits sont bornés et nettoyés", () => {
-  const a = applyBriefUpdate(emptyBrief(), { pending: ["Accord du responsable"], known: Array.from({ length: 30 }, (_, i) => `Fait ${i} <b>x</b>\nligne`) }, NOW)
+  const a = applyBriefUpdate(emptyBrief(), { pending: ["Accord du responsable"], known: Array.from({ length: 30 }, (_, i) => ({ text: `Fait ${i} <b>x</b>\nligne`, source: "client" })) }, NOW)
   assert.equal(a.pending.length, 1)
   assert.equal(a.known.length, 12)
-  assert.doesNotMatch(a.known.join(" "), /[<>\n]/)
+  assert.doesNotMatch(a.known.map((k) => k.text).join(" "), /[<>\n]/)
   const b = applyBriefUpdate(a, { pending: [] }, LATER)
   assert.deepEqual(b.pending, [])
+})
+
+test("Qualité commerciale : source de chaque fait proposée par le modèle, jamais 'client' par défaut si invalide ou absente", () => {
+  const a = applyBriefUpdate(emptyBrief(), { known: [{ text: "Budget 800 TND", source: "client" }, { text: "Déjà client chez nous", source: "crm" }, { text: "Semble pressé", source: "deduit" }] }, NOW)
+  assert.deepEqual(a.known, [{ text: "Budget 800 TND", source: "client" }, { text: "Déjà client chez nous", source: "crm" }, { text: "Semble pressé", source: "deduit" }])
+  // Source absente, ou valeur inventée ("proprietaire" n'est jamais une source que LE MODÈLE peut déclarer) : jamais affirmée "client", toujours "deduit".
+  const b = applyBriefUpdate(emptyBrief(), { known: [{ text: "Sans source" }, { text: "Source bidon", source: "n'importe quoi" }, { text: "Usurpe le propriétaire", source: "proprietaire" }] }, NOW)
+  assert.deepEqual(b.known.map((k) => k.source), ["deduit", "deduit", "deduit"])
+  // Une entrée sans texte, ou qui n'est pas un objet : ignorée, jamais de plantage.
+  const c = applyBriefUpdate(emptyBrief(), { known: ["juste une chaîne", null, 42, { source: "client" }, { text: "" }] }, NOW)
+  assert.deepEqual(c.known, [])
+})
+
+test("Correction du propriétaire sur « ce qu'elle a déjà dit » : toujours marquée « proprietaire », jamais affirmée venir du client", () => {
+  const prev = applyBriefUpdate(emptyBrief(), { known: [{ text: "Ancien fait", source: "client" }] }, NOW)
+  const e = applyOwnerEdit(prev, { known: ["Nouveau fait ajouté à la main", "Nouveau fait ajouté à la main"] }, LATER)
+  assert.deepEqual(e.known, [{ text: "Nouveau fait ajouté à la main", source: "proprietaire" }], "remplace l'ancien ; doublon ignoré")
 })
 
 test("Données abîmées en base : lecture sûre", () => {
@@ -67,9 +84,17 @@ test("Données abîmées en base : lecture sûre", () => {
   assert.deepEqual(briefFromRow(null), emptyBrief())
 })
 
+test("Dossier écrit en base AVANT cette fonctionnalité (simples chaînes) : lu sans planter, provenance honnêtement 'deduit' (pas affirmée 'client')", () => {
+  const b = briefFromRow({ known: ["Ancien fait écrit avant la fonctionnalité", "Autre ancien fait"] })
+  assert.deepEqual(b.known, [{ text: "Ancien fait écrit avant la fonctionnalité", source: "deduit" }, { text: "Autre ancien fait", source: "deduit" }])
+  // Le nouveau format (objets) est bien sûr lu normalement, y compris une source invalide ramenée à "deduit".
+  const c = briefFromRow({ known: [{ text: "Fait récent", source: "crm" }, { text: "Fait louche", source: "n'importe quoi" }] })
+  assert.deepEqual(c.known, [{ text: "Fait récent", source: "crm" }, { text: "Fait louche", source: "deduit" }])
+})
+
 test("Mise en forme pour l'Agent : promesse en cours avec sa date et son ancienneté, rien du tout si le dossier est vide", () => {
   assert.equal(formatBrief(emptyBrief(), NOW), "")
-  const b = applyBriefUpdate(emptyBrief(), { wants: "Voyage en Turquie", known: ["Turquie en juillet"], promises: [{ text: "Revenir avec la remise", done: false }], pending: ["Accord du responsable"], next_action: "Relancer le responsable" }, NOW)
+  const b = applyBriefUpdate(emptyBrief(), { wants: "Voyage en Turquie", known: [{ text: "Turquie en juillet", source: "client" }], promises: [{ text: "Revenir avec la remise", done: false }], pending: ["Accord du responsable"], next_action: "Relancer le responsable" }, NOW)
   const t = formatBrief(b, LATER, NOW)
   assert.match(t, /^<dossier_commercial>/)
   assert.match(t, /Ce qu'il cherche : Voyage en Turquie/)
@@ -86,7 +111,7 @@ test("Comparaison de formulations", () => {
 })
 
 test("Correction du propriétaire : remplace le dossier (peut vider, supprimer une promesse), garde les dates d'origine, marque « corrigé »", () => {
-  const prev = applyBriefUpdate(emptyBrief(), { wants: "Voyage", known: ["A", "B"], promises: [{ text: "Envoyer le devis", done: false }, { text: "Rappeler lundi", done: false }], pending: ["X"], next_action: "Y" }, NOW)
+  const prev = applyBriefUpdate(emptyBrief(), { wants: "Voyage", known: [{ text: "A", source: "client" }, { text: "B", source: "crm" }], promises: [{ text: "Envoyer le devis", done: false }, { text: "Rappeler lundi", done: false }], pending: ["X"], next_action: "Y" }, NOW)
   const e = applyOwnerEdit(prev, { known: [], pending: [], promises: [{ text: "Envoyer le devis", done: true }], nextAction: "Appeler demain" }, LATER)
   assert.deepEqual(e.known, [])
   assert.deepEqual(e.pending, [])

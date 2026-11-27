@@ -1063,7 +1063,7 @@ export const contactBrief = pgTable(
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
     wants: text("wants").notNull().default(""),
-    known: jsonb("known").$type<string[]>().notNull().default([]),
+    known: jsonb("known").$type<{ text: string; source: string }[]>().notNull().default([]),
     promises: jsonb("promises").$type<{ text: string; since: string; done: boolean }[]>().notNull().default([]),
     pending: jsonb("pending").$type<string[]>().notNull().default([]),
     nextAction: text("next_action").notNull().default(""),
