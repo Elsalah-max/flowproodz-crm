@@ -10,6 +10,7 @@ import { normalizeUrl } from "@/lib/marketing"
 import { countryFromPhone, isCountryCode } from "@/lib/countries"
 import { CONTACT_SECTORS } from "@/lib/contact-sectors"
 import { auditS } from "./audit"
+import { duplicateIds } from "./contact-match"
 import { idInput, likePattern, newId, optText } from "./util"
 
 export const CONTACT_STATUSES = ["prospect", "actif", "inactif"] as const
@@ -182,6 +183,18 @@ export const saveContact = createServerFn({ method: "POST" })
         .where(and(eq(company.id, data.companyId), eq(company.organizationId, orgId), eq(company.archived, false)))
         .limit(1)
       if (!c) throw new Error("Entreprise invalide")
+    }
+    // Même règle que l'API : un 2e contact avec le même e-mail ou le même numéro (8 derniers chiffres) est refusé,
+    // sinon les messages WhatsApp de ce numéro ne sont plus rattachés à personne (« À rapprocher »).
+    // En modification, on ne contrôle que si l'e-mail ou le téléphone change (les doublons anciens restent modifiables).
+    const [cur] = data.id ? await db.select({ email: contact.email, phone: contact.phone }).from(contact).where(and(eq(contact.id, data.id), eq(contact.organizationId, orgId))).limit(1) : []
+    const keysChanged = !data.id || (data.email ?? null) !== (cur?.email ?? null) || (data.phone ?? null) !== (cur?.phone ?? null)
+    if (keysChanged && (data.email || data.phone)) {
+      const [dupId] = await duplicateIds(orgId, { email: data.email ?? null, phone: data.phone ?? null }, data.id)
+      if (dupId) {
+        const [d] = await db.select({ firstName: contact.firstName, lastName: contact.lastName }).from(contact).where(eq(contact.id, dupId)).limit(1)
+        throw new Error(`Un contact avec cet e-mail ou ce téléphone existe déjà : « ${`${d?.firstName ?? ""} ${d?.lastName ?? ""}`.trim()} ». Ouvrez sa fiche plutôt que d'en créer une deuxième.`)
+      }
     }
     const values = {
       firstName: data.firstName,
