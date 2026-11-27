@@ -9,7 +9,30 @@ export const Route = createFileRoute("/api/integrations/gmail/callback")({
       GET: async ({ request }) => {
         const url = new URL(request.url)
         if (url.searchParams.get("error")) return go("denied")
-        const [{ auth }, oauth, gcal] = await Promise.all([import("@/server/auth"), import("@/server/gmail-oauth"), import("@/server/gcal")])
+        const [{ auth }, oauth, gcal, ga] = await Promise.all([import("@/server/auth"), import("@/server/gmail-oauth"), import("@/server/gcal"), import("@/server/ganalytics")])
+        // Même adresse de retour pour Google Analytics : son état signé commence par « ga. ».
+        const gaState = ga.verifyGaState(url.searchParams.get("state"))
+        if (gaState) {
+          const code = url.searchParams.get("code")
+          const back = (s: string, extra?: Record<string, string>) => new Response(null, { status: 302, headers: { Location: `/integrations?${new URLSearchParams({ ga: s, ...extra }).toString()}` } })
+          if (!code) return back("error")
+          const session = await auth.api.getSession({ headers: request.headers })
+          if (!session || session.user.id !== gaState.userId) return back("error")
+          try {
+            const tokens = await ga.exchangeGaCode(url.origin, code)
+            const email = oauth.emailFromIdToken(tokens.id_token)
+            if (!email || !tokens.refresh_token) return back("error")
+            const properties = await ga.listGaProperties(tokens.access_token ?? "")
+            if (properties.length === 0) return back("noproperty")
+            if (properties.length === 1) {
+              await ga.saveGaConnection(gaState.orgId, email, tokens.refresh_token, properties[0]!.id, properties[0]!.label)
+              return back("connected")
+            }
+            return back("choose", { choice: ga.signGaChoice(gaState.orgId, gaState.userId, email, tokens.refresh_token) })
+          } catch {
+            return back("error")
+          }
+        }
         // Même adresse de retour pour Google Agenda : son état signé commence par « gcal. ».
         const calState = gcal.verifyCalState(url.searchParams.get("state"))
         if (calState) {

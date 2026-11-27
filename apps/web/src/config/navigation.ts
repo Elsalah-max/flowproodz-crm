@@ -32,6 +32,7 @@ export const navigation = [
       { title: "nav.dashboard", url: "/dashboard", icon: LayoutDashboard },
       { title: "nav.reports", url: "/reports", icon: ChartColumn },
       { title: "nav.ads", url: "/ads", icon: Megaphone, ownerOnly: true },
+      { title: "nav.siteStats", url: "/site-stats", icon: ChartColumn, ownerOnly: true },
     ],
   },
   {

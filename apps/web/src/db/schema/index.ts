@@ -222,6 +222,18 @@ export const integrationGoogleCalendar = pgTable("integration_google_calendar", 
   createdAt: createdAt(),
 })
 
+/** Google Analytics (GA4) d'un espace client : visiteurs et pages vues de SON site, affichés dans le CRM. */
+export const integrationGoogleAnalytics = pgTable("integration_google_analytics", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  refreshEnc: text("refresh_enc").notNull(),
+  propertyId: text("property_id").notNull(),
+  propertyName: text("property_name").notNull(),
+  createdAt: createdAt(),
+})
+
 export const conversation = pgTable("conversation", {
   id: text("id").primaryKey(),
   organizationId: text("organization_id")

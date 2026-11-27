@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { and, desc, eq } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { apiRequestLog, contact, integrationConversions, integrationKonnect, integrationPayment, integrationMeta, integrationApiKey, integrationLeadForm, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
+import { apiRequestLog, contact, integrationConversions, integrationGoogleAnalytics, integrationKonnect, integrationPayment, integrationMeta, integrationApiKey, integrationLeadForm, integrationCalendar, integrationEmail, integrationWebhook, integrationWebhookDelivery } from "@/db/schema"
 import { googleEnabled } from "./auth"
 import { encryptSecret, randomToken, sha256 } from "./crypto"
 import { revokeGmail } from "./gmail-oauth"
@@ -57,6 +57,7 @@ export const getIntegrations = createServerFn({ method: "GET" })
       calendarToken: cal?.token ?? null,
       leadToken: lead?.token ?? null,
       konnect: (await db.select({ id: integrationKonnect.organizationId }).from(integrationKonnect).where(eq(integrationKonnect.organizationId, orgId)).limit(1)).length > 0,
+      gaConnected: (await db.select({ id: integrationGoogleAnalytics.organizationId }).from(integrationGoogleAnalytics).where(eq(integrationGoogleAnalytics.organizationId, orgId)).limit(1)).length > 0,
       payGateways: (await db.select({ provider: integrationPayment.provider }).from(integrationPayment).where(eq(integrationPayment.organizationId, orgId))).map((r) => r.provider),
       conversionsOn: await db
         .select({ d: integrationConversions.metaDatasetId, g: integrationConversions.googleFeedToken })

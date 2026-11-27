@@ -37,6 +37,7 @@ import {
 import type { getIntegrations } from "@/server/integrations"
 import { disableGoogleConversions, disconnectMetaConversions, enableGoogleConversions, getConversionSettings, saveMetaConversions, sendConversionsNow } from "@/server/ad-conversions"
 import { disconnectGoogleCalendar, getGoogleCalendarStatus } from "@/server/gcal-fns"
+import { confirmGoogleAnalyticsChoice, disconnectGoogleAnalytics, getGoogleAnalyticsChoices, getGoogleAnalyticsStatus } from "@/server/ganalytics-fns"
 import { disableGoogleAdsStats, enableGoogleAdsStats, getGoogleAdsStatsSettings } from "@/server/google-ads-stats"
 import { googleAdsScript } from "@/lib/google-ads-script"
 import { disconnectKonnect, disconnectPaymentGateway, getKonnectSettings, getPaymentGateways, saveKonnect, savePaymentGateway } from "@/server/konnect"
@@ -87,7 +88,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds" | "flouci" | "clictopay" | "conversions"
+type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "ga-site" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds" | "flouci" | "clictopay" | "conversions"
 
 type CatalogItem = {
   id: string
@@ -152,7 +153,10 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
     },
     {
       title: "cat.group.analytics",
-      items: [{ id: "ga", name: "Google Analytics", desc: "cat.desc.ga", icon: <Logo><SiGoogleanalytics /></Logo>, color: "bg-[#E37400]", kind: "included", panel: "analytics" }],
+      items: [
+        { id: "ga", name: "Google Analytics", desc: "cat.desc.ga", icon: <Logo><SiGoogleanalytics /></Logo>, color: "bg-[#E37400]", kind: "included", panel: "analytics" },
+        { id: "ga-site", name: "Statistiques de votre site", desc: "cat.desc.gasite", icon: <Logo><SiGoogleanalytics /></Logo>, color: "bg-[#F9AB00]", kind: "connect", connected: data.gaConnected, panel: "ga-site" },
+      ],
     },
   ]
 }
@@ -255,6 +259,8 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
       return <InfoPanel title={t("mkt.social.title")} lines={[t("mkt.social.hint")]} />
     case "analytics":
       return <InfoPanel title="Google Analytics" lines={[t("cat.info.ga1"), t("cat.info.ga2")]} />
+    case "ga-site":
+      return <GoogleAnalyticsCard />
     case "googlelogin":
       return <InfoPanel title={t("cat.info.gl.title")} lines={[data.googleLogin ? t("cat.info.gl.on") : t("cat.info.gl.off"), t("cat.info.gl.steps")]} />
   }
@@ -266,12 +272,16 @@ export function Integrations({
   metaStatus,
   metaKind,
   metaChoice,
+  gaStatus,
+  gaChoiceToken,
 }: {
   data: Data
   gmailStatus?: string
   metaStatus?: string
   metaKind?: string
   metaChoice?: string
+  gaStatus?: string
+  gaChoiceToken?: string
 }) {
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -279,6 +289,7 @@ export function Integrations({
   const [q, setQ] = useState("")
   const [open, setOpen] = useState<CatalogItem | null>(null)
   const [choosing, setChoosing] = useState<Awaited<ReturnType<typeof getMetaChoices>> & { choice: string }>()
+  const [gaChoosing, setGaChoosing] = useState<{ options: Awaited<ReturnType<typeof getGoogleAnalyticsChoices>>["options"]; choice: string }>()
 
   // Retour de la page de connexion Google : message, puis on ouvre Gmail pour montrer le résultat.
   // Retour de la page de connexion de Meta : message, puis on ouvre la fenêtre de la plateforme concernée.
@@ -318,6 +329,28 @@ export function Integrations({
       handled.current = null
     })
   }, [gmailStatus])
+
+  // Retour de la connexion Google Analytics : « choose » ouvre la liste des propriétés (compte avec plusieurs sites).
+  const gaHandled = useRef<string | null>(null)
+  useEffect(() => {
+    const key = gaStatus ? `${gaStatus}:${gaChoiceToken ?? ""}` : null
+    if (!gaStatus || gaHandled.current === key) return
+    gaHandled.current = key
+    if (gaStatus === "choose" && gaChoiceToken) {
+      const choice = gaChoiceToken
+      getGoogleAnalyticsChoices({ data: { choice } })
+        .then((r) => setGaChoosing({ options: r.options, choice }))
+        .catch(() => toast.error(t("int.ga.choose.error")))
+    } else {
+      const msg: Record<string, TKey> = { connected: "int.ga.connected", error: "int.ga.error", unavailable: "int.gmail.unavailable", forbidden: "int.ownerOnly", noproperty: "int.ga.noproperty" }
+      const k = msg[gaStatus]
+      if (k) (gaStatus === "connected" ? toast.ok : toast.error)(t(k))
+      if (gaStatus === "connected") setOpen(buildCatalog(data).flatMap((g) => g.items).find((i) => i.id === "ga-site") ?? null)
+    }
+    void navigate({ to: "/integrations", search: {}, replace: true }).then(() => {
+      gaHandled.current = null
+    })
+  }, [gaStatus])
 
   // Cachées tant qu'elles ne sont pas de vraies connexions directes : LinkedIn et TikTok (simple formulaire pour l'instant),
   // et Facebook, Instagram, Meta Ads tant que l'application Meta n'est pas activée sur ce serveur.
@@ -390,6 +423,7 @@ export function Integrations({
       </Dialog>
 
       <MetaChooseDialog choosing={choosing} onClose={() => setChoosing(undefined)} />
+      <GaChooseDialog choosing={gaChoosing} onClose={() => setGaChoosing(undefined)} />
     </div>
   )
 }
@@ -431,6 +465,90 @@ function MetaChooseDialog({ choosing, onClose }: { choosing?: Awaited<ReturnType
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function GaChooseDialog({ choosing, onClose }: { choosing?: { options: Awaited<ReturnType<typeof getGoogleAnalyticsChoices>>["options"]; choice: string }; onClose: () => void }) {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  return (
+    <Dialog open={!!choosing} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t("int.ga.choose.title")}</DialogTitle>
+          <DialogDescription>{t("int.ga.choose.desc")}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-2">
+          {choosing?.options.map((o) => (
+            <Button
+              key={o.id}
+              type="button"
+              variant="outline"
+              className="h-auto justify-between gap-3 py-2.5 text-left"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await confirmGoogleAnalyticsChoice({ data: { choice: choosing.choice, id: o.id } })
+                  onClose()
+                }, t("int.ga.connected"))
+              }
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{o.label}</span>
+                {o.sublabel && <span className="block truncate text-xs text-muted-foreground">{o.sublabel}</span>}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">{t("int.meta.choose.pick")}</span>
+            </Button>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Statistiques du site du client (GA4) : visiteurs, pages vues, pages les plus consultées, dans le CRM. */
+function GoogleAnalyticsCard() {
+  const { t } = useI18n()
+  const { run, busy } = useAction()
+  const [st, setSt] = useState<Awaited<ReturnType<typeof getGoogleAnalyticsStatus>> | null>(null)
+  const load = () => getGoogleAnalyticsStatus().then(setSt)
+  useEffect(() => {
+    void load()
+  }, [])
+  if (!st) return null
+  return (
+    <Card
+      title={t("gasite.title")}
+      hint={t("gasite.hint")}
+      icon={<SiGoogleanalytics className="size-4" />}
+      status={<Pill tone={st.connected ? "green" : "neutral"}>{st.connected ? t("int.connected") : t("int.notConnected")}</Pill>}
+    >
+      {!st.owner ? (
+        <p className="text-sm text-muted-foreground">{t("int.ownerOnly")}</p>
+      ) : st.connected ? (
+        <div className="grid gap-3" data-testid="gasite-ready">
+          <p className="text-sm font-medium">{t("gasite.connectedAs", { email: st.email, property: st.propertyName })}</p>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/site-stats" className={`${buttonVariants({ variant: "outline" })} w-fit`} data-testid="gasite-open">
+              {t("gasite.open")}
+            </Link>
+            <Button variant="outline" disabled={busy} onClick={async () => (await run(() => disconnectGoogleAnalytics(), t("gasite.disconnected"))) && (await load())}>
+              {t("gasite.disconnect")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
+            <li>{t("gasite.what1")}</li>
+            <li>{t("gasite.what2")}</li>
+          </ul>
+          <a href="/api/integrations/ganalytics/start" className={`${buttonVariants({ variant: "default" })} w-fit`} data-testid="gasite-connect">
+            {t("gasite.connect")}
+          </a>
+        </div>
+      )}
+    </Card>
   )
 }
 
