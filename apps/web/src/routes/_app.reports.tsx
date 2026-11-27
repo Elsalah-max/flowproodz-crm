@@ -38,7 +38,7 @@ function periodRange(p: Period, today = localToday()) {
 }
 
 export const Route = createFileRoute("/_app/reports")({
-  validateSearch: z.object({ periode: z.enum(PERIODS).optional() }),
+  validateSearch: z.object({ periode: z.enum(PERIODS).optional().catch(undefined) }),
   loaderDeps: ({ search }) => ({ periode: search.periode ?? "mois" }),
   loader: ({ deps }) => getReports({ data: { ...periodRange(deps.periode), today: localToday() } }),
   component: ReportsPage,

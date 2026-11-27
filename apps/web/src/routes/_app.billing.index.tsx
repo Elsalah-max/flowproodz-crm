@@ -16,7 +16,7 @@ import type { InvoiceRow } from "@/server/billing"
 const STATUSES = ["all", "draft", "sent", "partial", "paid", "overdue", "void", "cert"] as const
 
 export const Route = createFileRoute("/_app/billing/")({
-  validateSearch: z.object({ q: z.string().optional(), statut: z.enum(STATUSES).optional() }),
+  validateSearch: z.object({ q: z.string().optional(), statut: z.enum(STATUSES).optional().catch(undefined) }),
   loaderDeps: ({ search }) => ({ q: search.q, statut: search.statut }),
   loader: async ({ deps }) => {
     const today = localToday()

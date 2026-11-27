@@ -149,7 +149,11 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
     },
     {
       title: "cat.group.developers",
-      items: [{ id: "api", name: "API", desc: "cat.desc.api", icon: <Logo><KeyRoundIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: data.apiKeys.length > 0, panel: "api" }],
+      items: [
+        { id: "api", name: "API", desc: "cat.desc.api", icon: <Logo><KeyRoundIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: data.apiKeys.length > 0, panel: "api" },
+        // Promis sur le site public (« Import depuis Excel ») : la seule entrée vers l'import de contacts.
+        { id: "csv", name: "Import CSV", desc: "cat.desc.csv", icon: <Logo><PlugZapIcon /></Logo>, color: "bg-[#6B7B86]", kind: "included", panel: "import" },
+      ],
     },
     {
       title: "cat.group.analytics",

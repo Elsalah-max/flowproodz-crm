@@ -134,6 +134,7 @@ export const billingEn: Record<keyof typeof billingFr, string> = {
 
   "bill.set.title": "Billing settings",
   "bill.set.subtitle": "Your company details appear in the header of every invoice.",
+  "bill.set.ownerOnly": "View only: only the workspace owner can change these settings (legal name, bank details, numbering), because they appear on every invoice.",
   "bill.set.issuer": "Your company (issuer)",
   "bill.set.legalName": "Legal name",
   "bill.set.address": "Address",

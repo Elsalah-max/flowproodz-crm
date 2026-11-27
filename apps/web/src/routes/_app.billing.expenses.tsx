@@ -39,9 +39,9 @@ function monthRange(offset = 0) {
 
 export const Route = createFileRoute("/_app/billing/expenses")({
   validateSearch: z.object({
-    de: z.string().regex(DAY).optional(),
-    a: z.string().regex(DAY).optional(),
-    categorie: z.enum(EXPENSE_CATEGORIES).optional(),
+    de: z.string().regex(DAY).optional().catch(undefined),
+    a: z.string().regex(DAY).optional().catch(undefined),
+    categorie: z.enum(EXPENSE_CATEGORIES).optional().catch(undefined),
     q: z.string().optional(),
   }),
   loaderDeps: ({ search }) => search,

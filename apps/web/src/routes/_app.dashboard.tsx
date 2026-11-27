@@ -8,8 +8,8 @@ import { getDashboard } from "@/server/dashboard"
 
 export const Route = createFileRoute("/_app/dashboard")({
   validateSearch: z.object({
-    periode: z.enum(["mois", "30j", "trimestre", "annee"]).optional(),
-    echelle: z.enum(["week", "month", "year"]).optional(),
+    periode: z.enum(["mois", "30j", "trimestre", "annee"]).optional().catch(undefined),
+    echelle: z.enum(["week", "month", "year"]).optional().catch(undefined),
   }),
   loaderDeps: ({ search }) => ({ periode: search.periode ?? "mois", echelle: search.echelle ?? "month" }),
   loader: ({ deps }) => {

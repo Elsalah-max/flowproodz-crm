@@ -252,6 +252,8 @@ export const resetClientPassword = createServerFn({ method: "POST" })
       .where(and(eq(account.userId, data.userId), eq(account.providerId, "credential")))
       .returning({ id: account.id })
     if (updated.length === 0) throw new Error("Compte introuvable")
+    // Les connexions déjà ouvertes avec l'ancien mot de passe sont fermées.
+    await db.delete(session).where(eq(session.userId, data.userId))
     return { ok: true }
   })
 

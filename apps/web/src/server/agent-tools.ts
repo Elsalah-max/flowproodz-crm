@@ -22,6 +22,7 @@ import { todayTunis } from "@/lib/subscription"
 import { onDealWon } from "./automations-core"
 import { ensureSettings } from "./billing-core"
 import { contactFile } from "./contact-file"
+import { duplicateIds } from "./contact-match"
 import { reviewProspects } from "./prospect-review"
 import { factsBlock } from "./contact-facts"
 import { executeAppointmentBook } from "./agent-appointments"
@@ -301,8 +302,13 @@ export async function executeAction(orgId: string, actor: { id: string; name: st
     return { result: "Note ajoutée", link: `/contacts/${c.id}` }
   }
   if (a.kind === "create_contact") {
+    const email = txt(p.email, 200).toLowerCase() || null
+    const phone = txt(p.phone, 40) || null
+    // Pas de 2e fiche pour le même e-mail ou numéro : on renvoie vers la fiche existante.
+    const [dupId] = email || phone ? await duplicateIds(orgId, { email, phone }) : []
+    if (dupId) return { result: "Contact déjà présent : fiche existante", link: `/contacts/${dupId}` }
     const id = newId()
-    await db.insert(contact).values({ id, organizationId: orgId, firstName: txt(p.first_name, 100) || "Contact", lastName: txt(p.last_name, 100), email: txt(p.email, 200).toLowerCase() || null, phone: txt(p.phone, 40) || null, status: "prospect", origin: "manual" })
+    await db.insert(contact).values({ id, organizationId: orgId, firstName: txt(p.first_name, 100) || "Contact", lastName: txt(p.last_name, 100), email, phone, status: "prospect", origin: "manual" })
     return { result: "Contact créé", link: `/contacts/${id}` }
   }
   if (a.kind === "move_deal") {

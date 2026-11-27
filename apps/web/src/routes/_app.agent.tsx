@@ -51,7 +51,7 @@ const STEP_OF: Record<MissingKey, Step> = {
 const VIEWS = ["chat", "former", "biblio", "reglages"] as const
 
 export const Route = createFileRoute("/_app/agent")({
-  validateSearch: z.object({ etape: z.enum(STEPS).optional(), vue: z.enum(VIEWS).optional(), org: z.string().optional() }),
+  validateSearch: z.object({ etape: z.enum(STEPS).optional().catch(undefined), vue: z.enum(VIEWS).optional().catch(undefined), org: z.string().optional() }),
   loaderDeps: ({ search }) => ({ org: search.org }),
   loader: async ({ deps }) => {
     const profile = await getAgentProfile({ data: { org: deps.org } })

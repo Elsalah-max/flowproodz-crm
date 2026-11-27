@@ -16,7 +16,7 @@ import { useI18n } from "@/i18n"
 
 
 export const Route = createFileRoute("/_app/activities")({
-  validateSearch: z.object({ vue: z.enum(ACTIVITY_VIEWS).optional() }),
+  validateSearch: z.object({ vue: z.enum(ACTIVITY_VIEWS).optional().catch(undefined) }),
   loaderDeps: ({ search }) => ({ vue: search.vue ?? "todo" }),
   loader: async ({ deps }) => {
     const bounds = dayBounds()

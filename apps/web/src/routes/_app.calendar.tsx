@@ -32,7 +32,7 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 
 /** Calendrier = les activités datées (tâches, appels, rendez-vous) affichées par mois. */
 export const Route = createFileRoute("/_app/calendar")({
-  validateSearch: z.object({ mois: z.string().regex(MONTH).optional() }),
+  validateSearch: z.object({ mois: z.string().regex(MONTH).optional().catch(undefined) }),
   loaderDeps: ({ search }) => ({ mois: search.mois }),
   loader: async ({ deps }) => {
     const [y, m] = (deps.mois ?? currentMonth()).split("-").map(Number)

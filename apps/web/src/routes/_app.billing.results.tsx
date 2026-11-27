@@ -15,7 +15,7 @@ const thisYear = () => Number(localToday().slice(0, 4))
 
 /** Résultats = encaissé (paiements reçus) − dépenses, mois par mois, comparé à l'année précédente. */
 export const Route = createFileRoute("/_app/billing/results")({
-  validateSearch: z.object({ annee: z.number().int().min(2000).max(2100).optional() }),
+  validateSearch: z.object({ annee: z.number().int().min(2000).max(2100).optional().catch(undefined) }),
   loaderDeps: ({ search }) => ({ annee: search.annee }),
   loader: async ({ deps, context }) => {
     if (context.session.role !== "owner") return null

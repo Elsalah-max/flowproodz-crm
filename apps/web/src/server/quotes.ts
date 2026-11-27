@@ -5,6 +5,7 @@ import { db } from "@/db"
 import { billingSettings, company, contact, invoice, invoiceItem, member, organization, quote, quoteItem, user } from "@/db/schema"
 import { INVOICE_TEMPLATES, addDays, computeTotals, currencyDecimals } from "@/lib/invoice-math"
 import { deriveQuoteStatus } from "@/lib/quotes"
+import { todayTunis } from "@/lib/subscription"
 import type { QuoteStatus } from "@/lib/quotes"
 import { ensureSettings } from "./billing-core"
 import { toSettings } from "./billing"
@@ -408,14 +409,15 @@ export const sendQuoteEmail = createServerFn({ method: "POST" })
 
 const tokenInput = z.string().min(16).max(64).regex(/^[a-f0-9]+$/)
 
+// Pages publiques : la date du jour est celle du serveur, jamais celle du navigateur du client (une horloge en retard ferait accepter un devis expiré).
 export const getPublicQuote = createServerFn({ method: "GET" })
-  .validator(z.object({ token: tokenInput, today: isoDate }))
+  .validator(z.object({ token: tokenInput }))
   .handler(async ({ data }) => {
     const [r] = await db.select().from(quote).where(eq(quote.shareToken, data.token)).limit(1)
     if (!r || r.status === "draft") throw new Error("Devis introuvable")
     const [s] = await db.select().from(billingSettings).where(eq(billingSettings.organizationId, r.organizationId)).limit(1)
     const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, r.organizationId)).limit(1)
-    const q = quoteOut(r, data.today)
+    const q = quoteOut(r, todayTunis())
     return {
       issuerName: s?.legalName || org?.name || "—",
       quote: {
@@ -461,7 +463,6 @@ export const respondToQuote = createServerFn({ method: "POST" })
   .validator(
     z.object({
       token: tokenInput,
-      today: isoDate,
       decision: z.enum(["accepted", "declined"]),
       name: z.string().trim().max(120).default(""),
       note: optText(500),
@@ -473,7 +474,7 @@ export const respondToQuote = createServerFn({ method: "POST" })
     const [r] = await db.select().from(quote).where(eq(quote.shareToken, data.token)).limit(1)
     if (!r || r.status === "draft") throw new Error("Devis introuvable")
     if (r.status !== "sent") throw new Error("Ce devis a déjà reçu une réponse.")
-    if (deriveQuoteStatus(r, data.today) === "expired") throw new Error("Ce devis a expiré : contactez l'entreprise pour en recevoir un nouveau.")
+    if (deriveQuoteStatus(r, todayTunis()) === "expired") throw new Error("Ce devis a expiré : contactez l'entreprise pour en recevoir un nouveau.")
     const decidedBy = data.name || r.clientName
     const updated = await db
       .update(quote)

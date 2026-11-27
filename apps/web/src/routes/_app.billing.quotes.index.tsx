@@ -16,7 +16,7 @@ import type { QuoteRow } from "@/server/quotes"
 const STATUSES = ["all", "draft", "sent", "accepted", "declined", "expired"] as const
 
 export const Route = createFileRoute("/_app/billing/quotes/")({
-  validateSearch: z.object({ q: z.string().optional(), statut: z.enum(STATUSES).optional() }),
+  validateSearch: z.object({ q: z.string().optional(), statut: z.enum(STATUSES).optional().catch(undefined) }),
   loaderDeps: ({ search }) => ({ q: search.q, statut: search.statut }),
   loader: ({ deps }) => listQuotes({ data: { today: localToday(), q: deps.q, status: deps.statut } }),
   component: QuotesPage,

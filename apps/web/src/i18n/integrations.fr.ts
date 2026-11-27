@@ -79,7 +79,7 @@ export const integrationsFr = {
   "int.api.never": "jamais",
   "int.api.example": "Exemple d'utilisation",
   "int.import.title": "Importer des contacts (CSV)",
-  "int.import.hint": "Colonnes reconnues : prénom, nom, email, téléphone. Les e-mails déjà présents sont ignorés.",
+  "int.import.hint": "Colonnes reconnues : prénom, nom, email, téléphone. Les contacts déjà présents (même e-mail, ou même téléphone pour un contact sans e-mail) sont ignorés.",
   "int.import.choose": "Choisir un fichier CSV",
   "int.import.done": "{n} contact(s) importé(s), {s} ignoré(s)",
 

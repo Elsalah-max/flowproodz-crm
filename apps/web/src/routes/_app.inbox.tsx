@@ -37,7 +37,7 @@ import { resolveAgentReply, setConversationAgent, suggestAgentReply } from "@/se
 
 
 export const Route = createFileRoute("/_app/inbox")({
-  validateSearch: z.object({ statut: z.enum(["open", "resolved"]).optional(), id: z.string().optional(), vue: z.enum(["rapprocher"]).optional() }),
+  validateSearch: z.object({ statut: z.enum(["open", "resolved"]).optional().catch(undefined), id: z.string().optional(), vue: z.enum(["rapprocher"]).optional().catch(undefined) }),
   loaderDeps: ({ search }) => ({ statut: search.statut, id: search.id, vue: search.vue }),
   loader: async ({ deps }) => {
     const [all, contacts, members, unmatchedCount] = await Promise.all([

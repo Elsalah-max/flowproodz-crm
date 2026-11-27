@@ -81,7 +81,7 @@ export const integrationsEn: Record<keyof typeof integrationsFr, string> = {
   "int.api.never": "never",
   "int.api.example": "Usage example",
   "int.import.title": "Import contacts (CSV)",
-  "int.import.hint": "Recognised columns: first name, last name, email, phone. Emails already in your CRM are skipped.",
+  "int.import.hint": "Recognised columns: first name, last name, email, phone. Contacts already in your CRM (same email, or same phone for a contact without email) are skipped.",
   "int.import.choose": "Choose a CSV file",
   "int.import.done": "{n} contact(s) imported, {s} skipped",
 

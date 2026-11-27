@@ -17,7 +17,7 @@ import {
 import type { InvoiceStatus } from "@/lib/invoice-math"
 import { deliverInvoiceEmail, ensureSettings, paidByInvoice, recordPayment } from "./billing-core"
 import { availableProviders, settlePendingForInvoice } from "./konnect-core"
-import { authed } from "./session"
+import { authed, ownerOnly } from "./session"
 import { emitEvent } from "./webhooks"
 import { auditS } from "./audit"
 import { idInput, newId, optText } from "./util"
@@ -111,8 +111,9 @@ const settingsInput = z.object({
   withholdingThreshold: z.number().min(0).max(100_000_000).default(1000),
 })
 
+// Raison sociale, coordonnées bancaires et numérotation figurent sur chaque facture : réservé au propriétaire, comme les paiements en ligne.
 export const saveBillingSettings = createServerFn({ method: "POST" })
-  .middleware([authed])
+  .middleware([ownerOnly])
   .validator(settingsInput)
   .handler(async ({ data, context }) => {
     const c = context as unknown as Ctx
