@@ -103,11 +103,11 @@ const quoteDoubt = (doubt: string) => doubt.replace(/[«»"]/g, "").trim()
 export const CLIENT_TEXTS = {
   repeatVoice: {
     fr: "Désolé, je n'ai pas bien entendu votre message vocal. Pouvez-vous le répéter ou me l'écrire ?",
-    ar: "سامحني، ما سمعتش مليح الميساج الصوتي متاعك. تنجم تعاودو ولا تكتبهولي؟",
+    ar: "سامحني، ما سمعتش مليح الميساج تنجم تعاودو ولا تكتبهولي؟",
   },
   repeatText: {
     fr: "Désolé, je n'ai pas bien compris votre message. Pouvez-vous me l'expliquer autrement ?",
-    ar: "سامحني، ما فهمتش مليح شنوّة تقصد. تنجم تفسّرلي بطريقة أخرى؟",
+    ar: "سامحني، ما فهمتش مليح شنوّة تقصد؟",
   },
   doubt: {
     fr: (w: string) => `Pour être sûr de bien vous comprendre : que voulez-vous dire par « ${w} » ?`,
@@ -115,7 +115,7 @@ export const CLIENT_TEXTS = {
   },
   handoff: {
     fr: "Je préfère ne pas vous répondre à côté : je transmets votre message à un conseiller, qui revient vers vous très vite.",
-    ar: "ما نحبش نجاوبك غالط: باش نبعث الميساج متاعك لواحد من الفريق، ويرجعلك في أقرب وقت.",
+    ar: "باش نبعث الميساج متاعك لواحد من الفريق، ويرجعلك في أقرب وقت",
   },
 } as const
 
