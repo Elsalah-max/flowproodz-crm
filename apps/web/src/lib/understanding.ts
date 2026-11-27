@@ -102,11 +102,11 @@ const quoteDoubt = (doubt: string) => doubt.replace(/[«»"]/g, "").trim()
 /** Messages fixes envoyés AU CLIENT (vouvoiement). */
 export const CLIENT_TEXTS = {
   repeatVoice: {
-    fr: "Désolé, je n'ai pas bien entendu votre message vocal. Pouvez-vous le répéter ou me l'écrire ?",
+    fr: "Désolé, je n'ai pas bien entendu le message. Pouvez-vous le répéter ou me l'écrire ?",
     ar: "سامحني، ما سمعتش مليح الميساج تنجم تعاودو ولا تكتبهولي؟",
   },
   repeatText: {
-    fr: "Désolé, je n'ai pas bien compris votre message. Pouvez-vous me l'expliquer autrement ?",
+    fr: "Désolé, je n'ai pas bien compris ce que vous voulez dire ?",
     ar: "سامحني، ما فهمتش مليح شنوّة تقصد؟",
   },
   doubt: {
@@ -114,7 +114,7 @@ export const CLIENT_TEXTS = {
     ar: (w: string) => `باش نفهمك مليح: شنوّة تقصد بـ« ${w} »؟`,
   },
   handoff: {
-    fr: "Je préfère ne pas vous répondre à côté : je transmets votre message à un conseiller, qui revient vers vous très vite.",
+    fr: "Je transmets votre message à un membre de l'équipe, qui revient vers vous au plus vite.",
     ar: "باش نبعث الميساج متاعك لواحد من الفريق، ويرجعلك في أقرب وقت",
   },
 } as const
