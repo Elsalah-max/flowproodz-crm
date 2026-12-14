@@ -2,7 +2,7 @@ import { and, desc, eq, gt, lt, notInArray, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, agentAction, agentOwnerQuestion, agentProfile, agentSettings, contact, contactNote, conversation, deal, invoice, member, message, organization, quote, user } from "@/db/schema"
 import { MODEL_FAST, MODEL_SMART, isDialectMessage, shouldStaySilent } from "@/lib/agent-config"
-import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
+import { AgentUnavailable, agentQuota, businessContext, callModel, isAgentConfigured } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
 import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
@@ -432,7 +432,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       await explainSkip(orgId, convId, st.inboxEnabled ? "manual" : "disabled")
       return { skipped: "off" }
     }
-    if (!process.env.OPENAI_API_KEY) {
+    if (!isAgentConfigured()) {
       await reportFailure(orgId, convId, "la clé de l'Agent n'est pas configurée sur le serveur (contacte le support)", SKIP_NOTES.nokey)
       return { skipped: "nokey" }
     }

@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { MODEL_FAST } from "@/lib/agent-config"
 import { agentAction, agentChat, agentChatMessage, agentOwnerQuestion, contact, conversation, member, message, organization, user } from "@/db/schema"
-import { AgentUnavailable, businessContext, callModel } from "./agent-llm"
+import { AgentUnavailable, businessContext, callModel, isAgentConfigured } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { detectIdentityQuestion, detectOutOfRole, ownerIdentityReply, ownerRefusal, stripUnneededConfirm } from "@/lib/role-scope"
 import { MAX_STEPS, chatInstructions, ownerGreeting, pickModel, selfIntro } from "./agent-chat"
@@ -82,7 +82,7 @@ async function relayOwnerAnswer(orgId: string, q: PendingQuestion, answer: strin
 /** Message WhatsApp reçu du numéro du propriétaire : jamais traité comme un prospect. Ne lève jamais d'erreur. */
 export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: string, text: string) {
   try {
-    if (!process.env.OPENAI_API_KEY) return
+    if (!isAgentConfigured()) return
     const [org] = await db.select({ name: organization.name, currency: organization.currency }).from(organization).where(eq(organization.id, orgId)).limit(1)
     if (!org) return
     const [owner] = await db
