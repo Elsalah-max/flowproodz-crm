@@ -4,7 +4,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { agentAction, agentChat, agentChatMessage, agentSettings } from "@/db/schema"
 import { MODEL_FAST, MODEL_SMART, REPLY_MODES } from "@/lib/agent-config"
-import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
+import { AgentUnavailable, agentQuota, businessContext, callModel, isAgentConfigured } from "./agent-llm"
 import { detectOutOfRole, ownerRefusal } from "@/lib/role-scope"
 import { auditAllowsAutoFor } from "./agent-audit"
 import type { ChatMessage } from "./agent-llm"
@@ -202,7 +202,7 @@ export const getAgentSettings = createServerFn({ method: "GET" })
       settings: await settingsOf(s.organizationId),
       usage: await agentQuota(s.organizationId),
       canEdit: s.role === "owner" || s.demo,
-      keyReady: !!process.env.OPENAI_API_KEY,
+      keyReady: isAgentConfigured(),
       pendingReplies: pending[0]?.n ?? 0,
       demoLeft,
     }

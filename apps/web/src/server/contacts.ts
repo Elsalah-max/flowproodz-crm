@@ -117,6 +117,7 @@ export const getContact = createServerFn({ method: "GET" })
         companyName: company.name,
         ownerId: contact.ownerId,
         clientSince: contact.clientSince,
+        agentDisabled: contact.agentDisabled,
         createdAt: contact.createdAt,
       })
       .from(contact)
@@ -363,4 +364,19 @@ export const deleteContactNote = createServerFn({ method: "POST" })
     if (r.length === 0) throw new Error("Note introuvable")
     await auditS((context as unknown as { session: { organizationId: string; userId: string; name: string } }).session, "contacts.note_deleted", "Note d'un contact supprimée")
     return { ok: true }
+  })
+
+/** Active ou désactive les réponses automatiques de l'Agent pour un contact précis (le résumé CRM reste actif). */
+export const setContactAgentDisabled = createServerFn({ method: "POST" })
+  .middleware([authed])
+  .validator(z.object({ id: z.string().min(1), disabled: z.boolean() }))
+  .handler(async ({ data, context }) => {
+    const orgId = context.session.organizationId
+    const updated = await db
+      .update(contact)
+      .set({ agentDisabled: data.disabled, updatedAt: new Date() })
+      .where(and(eq(contact.id, data.id), eq(contact.organizationId, orgId)))
+      .returning({ id: contact.id })
+    if (updated.length === 0) throw new Error("Contact introuvable")
+    return { ok: true, agentDisabled: data.disabled }
   })

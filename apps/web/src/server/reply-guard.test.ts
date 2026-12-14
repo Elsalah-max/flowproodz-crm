@@ -206,3 +206,9 @@ test("APRÈS-VENTE : l'Agent n'affirme jamais l'état d'une commande, d'un paiem
   for (const good of ["Je transmets votre demande au responsable, il revient vers vous très vite.", "Le paiement se fait à la livraison.", "Vous pouvez me donner le nom utilisé pour la commande et la date ?", "La livraison est possible partout en Tunisie.", "Je transmets votre demande de remboursement au responsable."])
     assert.ok(!flagged(good), good)
 })
+
+test("MONTANT ENTRE 1900 ET 2100 (trouvé au banc local : « à partir de 2000 TND » passait, pris pour une année) : contrôlé s'il est collé à une monnaie ; les années restent permises", () => {
+  const run = (reply: string) => checkReply({ reply, knowledge: "Circuit Turquie : à partir de 1500 TND par personne. Agence fondée en 2019.", clientText: "C'est combien ?" })
+  for (const bad of ["Pour vous deux, ça fait 2000 TND.", "Comptez 1 950 dinars.", "Le total est de TND 2100."]) assert.ok(run(bad).some((x) => /chiffre absent de la fiche/.test(x)), bad)
+  for (const good of ["C'est à partir de 1500 TND par personne.", "L'agence existe depuis 2019.", "Pour l'été 2027, je vous prépare tout."]) assert.deepEqual(run(good).filter((x) => /chiffre absent/.test(x)), [], good)
+})

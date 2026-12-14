@@ -237,7 +237,63 @@ export const SALES_MANUAL: ManualFolder[] = [
   },
 ]
 
-/** Le manuel tel que l'Agent le lit (v1 : tous les dossiers). */
+/**
+ * Choisit uniquement les 3 à 5 dossiers du Manuel utiles au message en cours (allège le prompt de ~65 % pour Qwen local).
+ * Garde toujours « decouverte » en début d'échange et « conclure » dès qu'un signal d'achat apparaît.
+ */
+export function selectManualFolders(customerText: string, firstReply = false): ManualFolder[] {
+  const t = customerText
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+  const wanted = new Set<string>()
+
+  if (firstReply) wanted.add("decouverte")
+
+  // Prix / budget / remise / négociation
+  if (/\b(prix|combien|tarif|cout|coute|chhal|9addech|kaddech|budget|devis|شحال|قداش|سوم|ثمن)\b/.test(t)) wanted.add("prix_demande")
+  if (/\b(cher|ghali|eleve|excessif|abuse|غالي)\b/.test(t)) {
+    wanted.add("trop_cher")
+    wanted.add("negociation")
+  }
+  if (/\b(remise|reduction|effort|geste|promo|arrangement|na9es|tna9es|تخفيض)\b/.test(t)) wanted.add("negociation")
+  if (/\b(pas le budget|pas les moyens|ma 3andich|petit budget|retraite est petite)\b/.test(t)) wanted.add("pas_de_budget")
+
+  // Objections classiques
+  if (/\b(reflechir|plus tard|on verra|recontacte|nchouf|je vais voir)\b/.test(t)) {
+    wanted.add("reflechir")
+    wanted.add("bloque")
+  }
+  if (/\b(femme|mari|epouse|epoux|associe|patron|collegue|parler a|consulter)\b/.test(t)) wanted.add("decision_a_deux")
+  if (/\b(compare|concurrent|ailleurs|moins cher ailleurs|autre offre)\b/.test(t)) wanted.add("concurrence")
+  if (/\b(deja une agence|deja un prestataire|travaille deja|on a deja)\b/.test(t)) wanted.add("prestataire_actuel")
+  if (/\b(fiable|arnaque|confiance|garantie|sûr|sur)\b/.test(t)) wanted.add("mefiance")
+
+  // Signaux d'achat / closing
+  if (/\b(reserver|reservation|commander|acheter|commencer|demarrer|ok ca me va|ca nous va|parfait|comment on fait|je prends|nheb nekhdem|nebda)\b/.test(t)) {
+    wanted.add("conclure")
+  }
+
+  // Après-vente / humain / client difficile
+  if (/\b(commande|livraison|colis|quand arrive|qd arrive|annuler)\b/.test(t)) wanted.add("commande")
+  if (/\b(retour|remboursement|rembourser|echanger|echange)\b/.test(t)) wanted.add("retour_remboursement")
+  if (/\b(abime|casse|decu|honte|scandale|reclamation|probleme|retard)\b/.test(t)) wanted.add("reclamation")
+  if (/\b(paiement|carte|flouci|konnect|virement|bloque)\b/.test(t)) wanted.add("paiement_probleme")
+  if (/\b(humain|responsable|quelqu un|robot|bot|ia)\b/.test(t)) wanted.add("parler_humain")
+
+  // Toujours inclure decouverte + conclure comme socle commercial si peu de dossiers détectés
+  if (wanted.size === 0) {
+    wanted.add("decouverte")
+    wanted.add("prix_demande")
+    wanted.add("conclure")
+  } else if (!wanted.has("commande") && !wanted.has("reclamation") && !wanted.has("retour_remboursement")) {
+    wanted.add("conclure")
+  }
+
+  return SALES_MANUAL.filter((f) => wanted.has(f.id))
+}
+
+/** Le manuel tel que l'Agent le lit (tous les dossiers par défaut, ou seulement ceux sélectionnés pour la situation). */
 export function salesManualBlock(folders: ManualFolder[] = SALES_MANUAL): string {
   return [
     "=== MANUEL DU COMMERCIAL (tes dossiers de vente) ===",

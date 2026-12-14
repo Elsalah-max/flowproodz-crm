@@ -10,25 +10,32 @@ import {
   contactNote,
   conversation,
   deal,
+  expense,
   invoice,
   invoicePayment,
+  member,
   message,
   quote,
   quoteItem,
   user,
 } from "@/db/schema"
 import { addDays, computeTotals, currencyDecimals, netToPay, roundTo } from "@/lib/invoice-math"
-import { todayTunis } from "@/lib/subscription"
+import { addDays as addSubDays, todayTunis } from "@/lib/subscription"
 import { onDealWon } from "./automations-core"
+import { collectAgentDigest } from "./agent-digest"
+import { formatAgentDigest } from "./agent-digest-core"
 import { ensureSettings } from "./billing-core"
 import { contactFile } from "./contact-file"
 import { duplicateIds } from "./contact-match"
+import { gaConnection, gaReport } from "./ganalytics"
+import { googleAdsReport } from "./google-ads-stats-run"
+import { metaAdsReport } from "./meta-ads-run"
 import { reviewProspects } from "./prospect-review"
 import { factsBlock } from "./contact-facts"
 import { executeAppointmentBook } from "./agent-appointments"
 import { executeQuoteSend } from "./grid-quote"
-import { sendOrgMail } from "./mailer"
-import { sendWhatsAppText } from "./meta-messaging"
+import { publicBaseUrl, sendOrgMail } from "./mailer"
+import { sendWhatsAppText, whatsappConnection } from "./meta-messaging"
 import { DEAL_STAGES, STAGE_PROBABILITY, newId } from "./util"
 import type { DealStage } from "./util"
 import type { ToolDef } from "./agent-llm"
@@ -57,6 +64,33 @@ export const CHAT_TOOLS: ToolDef[] = [
       focus: { type: "string", enum: ["tous", "chauds", "tiedes", "froids", "jamais_contactes"], description: "tous = les plus prometteurs d'abord (chauds, puis jamais contactés, puis tièdes, puis froids)" },
     }),
   },
+  {
+    name: "ads_report",
+    description:
+      "LECTURE SEULE (ne lance ni ne modifie jamais de campagne) : rapport et analyse des campagnes publicitaires Meta Ads (Facebook/Instagram) et Google Ads croisées avec le CRM (budget dépensé, clics, prospects entrés dans le CRM, coût par prospect, ventes gagnées et montant encaissé par campagne).",
+    inputSchema: s({
+      period: { type: "string", enum: ["last_7d", "this_month", "last_30d", "last_90d"], description: "Période analysée (défaut : last_30d)" },
+    }),
+  },
+  {
+    name: "website_analytics_report",
+    description:
+      "LECTURE SEULE : rapport des visiteurs du site web (Google Analytics 4 : visiteurs actifs, sessions, pages vues, durée moyenne, pages les plus visitées, tendance quotidienne) + liste nominative des prospects du CRM venus du site web sur la période.",
+    inputSchema: s({
+      period: { type: "string", enum: ["last_7d", "this_month", "last_30d", "last_90d"], description: "Période analysée (défaut : last_7d)" },
+    }),
+  },
+  {
+    name: "financial_results_report",
+    description:
+      "LECTURE SEULE (réservé au propriétaire) : rapport financier complet — facturé, encaissé, dépenses du mois et de l'année (par catégorie), résultat net (encaissé - dépenses), factures en retard, pipeline en cours et devis en attente.",
+    inputSchema: s({}),
+  },
+  {
+    name: "get_morning_digest",
+    description: "Génère immédiatement le rapport quotidien complet de l'entreprise (briefing du matin).",
+    inputSchema: s({}),
+  },
   // --- actions : jamais exécutées directement, l'utilisateur confirme ---
   { name: "propose_create_task", description: "PROPOSE de créer une tâche (l'utilisateur confirme ensuite).", inputSchema: s({ title: str("Titre"), due_date: str("Échéance AAAA-MM-JJ"), contact_id: str("Contact lié (facultatif)"), type: { type: "string", enum: ["Tâche", "Appel", "Rendez-vous"] } }, ["title"]) },
   { name: "propose_add_note", description: "PROPOSE d'ajouter une note sur la fiche d'un contact.", inputSchema: s({ contact_id: str("Contact"), text: str("Contenu de la note") }, ["contact_id", "text"]) },
@@ -77,6 +111,32 @@ export const CHAT_TOOLS: ToolDef[] = [
         notes: str("Remarque sur le devis"),
       },
       ["contact_id", "lines"],
+    ),
+  },
+  {
+    name: "propose_create_and_send_quote",
+    description:
+      "PROPOSE de créer ET D'ENVOYER directement un devis officiel (avec calcul automatique HT + TVA + timbre et lien d'acceptation en ligne) au contact par WhatsApp et/ou e-mail après confirmation OUI de l'utilisateur, et fait avancer l'opportunité à « Proposition ».",
+    inputSchema: s(
+      {
+        contact_id: str("Contact destinataire"),
+        lines: { type: "array", items: s({ description: str("Prestation / offre"), quantity: { type: "number" }, unit_price: { type: "number", description: "Prix unitaire HT" }, tax_rate: { type: "number", description: "TVA en % (facultatif)" } }, ["description", "quantity", "unit_price"]) },
+        channel: { type: "string", enum: ["auto", "whatsapp", "email"], description: "Canal d'envoi (auto = WhatsApp si disponible, sinon e-mail)" },
+        notes: str("Remarque sur le devis (facultatif)"),
+      },
+      ["contact_id", "lines"],
+    ),
+  },
+  {
+    name: "propose_send_existing_quote",
+    description:
+      "PROPOSE d'envoyer au client un devis DÉJÀ créé dans le CRM (brouillon ou déjà envoyé) avec son lien d'acceptation en ligne, par WhatsApp ou e-mail, après confirmation OUI.",
+    inputSchema: s(
+      {
+        quote_number_or_id: str("Numéro du devis (ex. DEV-2026-0004) ou identifiant"),
+        channel: { type: "string", enum: ["auto", "whatsapp", "email"], description: "Canal d'envoi (auto par défaut)" },
+      },
+      ["quote_number_or_id"],
     ),
   },
   {
@@ -234,6 +294,123 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
       const count = Number.isFinite(Number(input.count)) ? Number(input.count) : 3
       return { text: json(await reviewProspects(orgId, { count, focus })) }
     }
+    case "ads_report": {
+      if (!(await isOwnerUser(orgId, ctx.userId))) return { text: json({ erreur: "Rapport publicitaire réservé au propriétaire de l'espace." }) }
+      const pIn = typeof input.period === "string" ? input.period : "last_30d"
+      const period = (["last_7d", "this_month", "last_30d", "last_90d"] as const).find((x) => x === pIn) ?? "last_30d"
+      const [meta, google] = await Promise.all([metaAdsReport(orgId, period, ctx.currency), googleAdsReport(orgId, period, ctx.currency)])
+      return {
+        text: json({
+          mode: "lecture_seule_analyse",
+          periode: period,
+          meta_ads: meta,
+          google_ads: google,
+          aide: !meta.connected && !google.connected ? "Aucun compte Meta Ads ni Google Ads n'est encore connecté dans Intégrations." : undefined,
+        }),
+      }
+    }
+    case "website_analytics_report": {
+      if (!(await isOwnerUser(orgId, ctx.userId))) return { text: json({ erreur: "Statistiques du site réservées au propriétaire de l'espace." }) }
+      const pIn = typeof input.period === "string" ? input.period : "last_7d"
+      const period = (["last_7d", "this_month", "last_30d", "last_90d"] as const).find((x) => x === pIn) ?? "last_7d"
+      const today = todayTunis()
+      const since = period === "this_month" ? `${today.slice(0, 8)}01` : addSubDays(today, period === "last_7d" ? -7 : period === "last_30d" ? -30 : -90)
+      const until = today
+      const [gaConn, ga, webLeads] = await Promise.all([
+        gaConnection(orgId),
+        gaReport(orgId, since, until),
+        db
+          .select({ firstName: contact.firstName, lastName: contact.lastName, email: contact.email, phone: contact.phone, source: contact.source, campaign: contact.campaign, createdAt: contact.createdAt })
+          .from(contact)
+          .where(and(eq(contact.organizationId, orgId), sql`${contact.createdAt} >= ${new Date(`${since}T00:00:00+01:00`)}`, or(ilike(contact.source, "%site%"), ilike(contact.source, "%web%"), ilike(contact.source, "%form%"), eq(contact.origin, "api"))))
+          .orderBy(desc(contact.createdAt))
+          .limit(20),
+      ])
+      return {
+        text: json({
+          periode: { du: since, au: until },
+          google_analytics_connecte: !!gaConn,
+          propriete_ga4: gaConn?.propertyName ?? null,
+          trafic_site: ga
+            ? {
+                visiteurs_actifs: ga.totals.users,
+                sessions: ga.totals.sessions,
+                pages_vues: ga.totals.pageViews,
+                duree_moyenne_secondes: ga.totals.avgDurationSec,
+                pages_les_plus_vues: ga.topPages,
+                tendance_par_jour: ga.trend.slice(-14),
+              }
+            : null,
+          prospects_identifies_venus_du_site: webLeads.map((l) => ({
+            nom: name(l),
+            email: l.email,
+            telephone: l.phone,
+            source: l.source,
+            campagne: l.campaign,
+            date: l.createdAt.toISOString().slice(0, 10),
+          })),
+          note: !gaConn ? "Connectez Google Analytics (GA4) dans Intégrations pour voir aussi le nombre total de visiteurs anonymes et les pages vues." : undefined,
+        }),
+      }
+    }
+    case "financial_results_report": {
+      if (!(await isOwnerUser(orgId, ctx.userId))) return { text: json({ erreur: "Résultats financiers réservés au propriétaire de l'espace." }) }
+      const today = todayTunis()
+      const month = today.slice(0, 7)
+      const year = today.slice(0, 4)
+      const decimals = currencyDecimals(ctx.currency)
+      const sum = (xs: number[]) => roundTo(xs.reduce((a, b) => a + b, 0), decimals)
+      const [invs, pays, exps, openDeals, sentQuotes] = await Promise.all([
+        db.select().from(invoice).where(and(eq(invoice.organizationId, orgId), eq(invoice.status, "sent"))),
+        db.select({ invoiceId: invoicePayment.invoiceId, amount: invoicePayment.amount, paidAt: invoicePayment.paidAt }).from(invoicePayment).where(eq(invoicePayment.organizationId, orgId)),
+        db.select({ category: expense.category, amount: expense.amount, spentAt: expense.spentAt }).from(expense).where(eq(expense.organizationId, orgId)),
+        db.select({ stage: deal.stage, amount: deal.amount, probability: deal.probability }).from(deal).where(and(eq(deal.organizationId, orgId), sql`${deal.stage} not in ('Gagnée', 'Perdue')`)),
+        db.select({ total: quote.total }).from(quote).where(and(eq(quote.organizationId, orgId), eq(quote.status, "sent"))),
+      ])
+      const paidByInv = new Map<string, number>()
+      for (const p of pays) paidByInv.set(p.invoiceId, (paidByInv.get(p.invoiceId) ?? 0) + Number(p.amount))
+      const openInvs = invs.map((i) => ({ i, balance: roundTo(netToPay(Number(i.total), Number(i.withholding), decimals) - (paidByInv.get(i.id) ?? 0), decimals) })).filter((x) => x.balance > 0)
+      const cashedMonth = sum(pays.filter((p) => p.paidAt.startsWith(month)).map((p) => Number(p.amount)))
+      const cashedYear = sum(pays.filter((p) => p.paidAt.startsWith(year)).map((p) => Number(p.amount)))
+      const expMonthRows = exps.filter((e) => e.spentAt.startsWith(month))
+      const expMonth = sum(expMonthRows.map((e) => Number(e.amount)))
+      const expYear = sum(exps.filter((e) => e.spentAt.startsWith(year)).map((e) => Number(e.amount)))
+      const byCat: Record<string, number> = {}
+      for (const e of expMonthRows) byCat[e.category] = roundTo((byCat[e.category] ?? 0) + Number(e.amount), decimals)
+      return {
+        text: json({
+          monnaie: ctx.currency,
+          ce_mois: {
+            facture: sum(invs.filter((i) => i.issueDate.startsWith(month)).map((i) => Number(i.total))),
+            encaisse: cashedMonth,
+            depenses: expMonth,
+            resultat_net_encaisse_moins_depenses: roundTo(cashedMonth - expMonth, decimals),
+            depenses_par_categorie: byCat,
+          },
+          cette_annee: {
+            facture: sum(invs.filter((i) => i.issueDate.startsWith(year)).map((i) => Number(i.total))),
+            encaisse: cashedYear,
+            depenses: expYear,
+            resultat_net: roundTo(cashedYear - expYear, decimals),
+          },
+          reste_a_encaisser: sum(openInvs.map((x) => x.balance)),
+          factures_en_retard: openInvs.filter((x) => x.i.dueDate < today).slice(0, 10).map((x) => ({ numero: x.i.number, client: x.i.clientName, echeance: x.i.dueDate, reste: x.balance })),
+          pipeline_ouvert: {
+            opportunites: openDeals.length,
+            total_brut: sum(openDeals.map((d) => Number(d.amount))),
+            total_pondere: sum(openDeals.map((d) => (Number(d.amount) * Number(d.probability)) / 100)),
+          },
+          devis_envoyes_en_attente: {
+            nombre: sentQuotes.length,
+            montant_total: sum(sentQuotes.map((q) => Number(q.total))),
+          },
+        }),
+      }
+    }
+    case "get_morning_digest": {
+      const digest = await collectAgentDigest(orgId, todayTunis())
+      return { text: formatAgentDigest(digest) }
+    }
   }
   if (toolName.startsWith("propose_")) return proposeAction(ctx, toolName.slice("propose_".length), input)
   return { text: json({ erreur: `Outil inconnu : ${toolName}` }) }
@@ -258,6 +435,33 @@ async function proposeAction(ctx: ToolCtx, kind: string, input: In): Promise<{ t
     const lines = Array.isArray(input.lines) ? input.lines : []
     if (!lines.length) return { text: json({ erreur: "Le devis doit avoir au moins une ligne" }) }
     summary = `Préparer un devis en brouillon pour ${name(c)} (${lines.length} ligne${lines.length > 1 ? "s" : ""})`
+  } else if (kind === "create_and_send_quote") {
+    const c = await contactOf(ctx.orgId, txt(input.contact_id, 64))
+    if (!c) return { text: json({ erreur: "Contact introuvable" }) }
+    if (!c.phone && !c.email) return { text: json({ erreur: "Ce contact n'a ni numéro de téléphone ni e-mail pour recevoir le devis." }) }
+    const rawLines = Array.isArray(input.lines) ? input.lines : []
+    if (!rawLines.length) return { text: json({ erreur: "Le devis doit avoir au moins une ligne" }) }
+    const settings = await ensureSettings(ctx.orgId, ctx.currency)
+    const calcLines = rawLines.slice(0, 50).map((l) => {
+      const x = l as In
+      return {
+        description: txt(x.description, 300) || "Prestation",
+        quantity: Math.max(0.001, Number(x.quantity) || 1),
+        unitPrice: Math.max(0, Number(x.unit_price) || 0),
+        taxRate: Number.isFinite(Number(x.tax_rate)) ? Number(x.tax_rate) : Number(settings.defaultTaxRate),
+      }
+    })
+    const totals = computeTotals(calcLines, Number(settings.stampAmount), currencyDecimals(ctx.currency))
+    summary = `Créer et ENVOYER un devis de ${totals.total} ${ctx.currency} TTC à ${name(c)} (${calcLines.length} ligne${calcLines.length > 1 ? "s" : ""})`
+  } else if (kind === "send_existing_quote") {
+    const ref = txt(input.quote_number_or_id, 64)
+    const [q] = await db
+      .select({ id: quote.id, number: quote.number, total: quote.total, contactId: quote.contactId, clientName: quote.clientName })
+      .from(quote)
+      .where(and(eq(quote.organizationId, ctx.orgId), or(eq(quote.id, ref), ilike(quote.number, ref))!))
+      .limit(1)
+    if (!q) return { text: json({ erreur: `Devis « ${ref} » introuvable` }) }
+    summary = `Envoyer le devis ${q.number} (${q.total} ${ctx.currency} TTC) à ${q.clientName}`
   } else if (kind === "send_email") {
     const c = await contactOf(ctx.orgId, txt(input.contact_id, 64))
     if (!c) return { text: json({ erreur: "Contact introuvable" }) }
@@ -363,6 +567,71 @@ export async function executeAction(orgId: string, actor: { id: string; name: st
     })
     return { result: "Devis préparé en brouillon (à vérifier avant envoi)", link: `/billing/quotes/${id}` }
   }
+  if (a.kind === "create_and_send_quote") {
+    const c = await contactOf(orgId, txt(p.contact_id, 64))
+    if (!c) throw new Error("Contact introuvable")
+    const settings = await ensureSettings(orgId, actor.currency)
+    const lines = (Array.isArray(p.lines) ? p.lines : []).slice(0, 50).map((l) => {
+      const x = l as In
+      return { description: txt(x.description, 300) || "Prestation", quantity: Math.max(0.001, Number(x.quantity) || 1), unitPrice: Math.max(0, Number(x.unit_price) || 0), taxRate: Number.isFinite(Number(x.tax_rate)) ? Number(x.tax_rate) : Number(settings.defaultTaxRate) }
+    })
+    if (!lines.length) throw new Error("Le devis n'a pas de ligne")
+    const decimals = currencyDecimals(actor.currency)
+    const totals = computeTotals(lines, Number(settings.stampAmount), decimals)
+    const today = todayTunis()
+    const { id, number, token } = await db.transaction(async (tx) => {
+      const [counter] = await tx
+        .update(billingSettings)
+        .set({ quoteNextNumber: sql`${billingSettings.quoteNextNumber} + 1` })
+        .where(eq(billingSettings.organizationId, orgId))
+        .returning({ next: billingSettings.quoteNextNumber, prefix: billingSettings.quotePrefix })
+      if (!counter) throw new Error("Réglages de facturation introuvables")
+      const qid = newId()
+      const qnumber = `${counter.prefix}-${today.slice(0, 4)}-${String(counter.next - 1).padStart(4, "0")}`
+      const shareToken = newId().replace(/-/g, "")
+      await tx.insert(quote).values({
+        id: qid,
+        organizationId: orgId,
+        number: qnumber,
+        status: "draft",
+        contactId: c.id,
+        clientName: name(c),
+        clientEmail: c.email,
+        issueDate: today,
+        validUntil: addDays(today, settings.quoteValidityDays),
+        template: settings.defaultTemplate,
+        currency: actor.currency,
+        subtotal: String(totals.subtotal),
+        taxTotal: String(totals.taxTotal),
+        stamp: String(totals.stamp),
+        total: String(totals.total),
+        notes: txt(p.notes, 1000) || null,
+        shareToken,
+      })
+      await tx.insert(quoteItem).values(lines.map((l, position) => ({ id: newId(), quoteId: qid, position, description: l.description, quantity: String(l.quantity), unitPrice: String(l.unitPrice), taxRate: String(l.taxRate) })))
+      return { id: qid, number: qnumber, token: shareToken }
+    })
+    const sentVia = await deliverQuoteToContact(orgId, actor, c, { id, number, shareToken: token, total: totals.total }, txt(p.channel, 20))
+    await advanceContactDealToProposal(orgId, actor.id, c, number, totals.total)
+    return { result: `Devis ${number} (${totals.total} ${actor.currency} TTC) créé et envoyé à ${name(c)} par ${sentVia}.`, link: `/billing/quotes/${id}` }
+  }
+  if (a.kind === "send_existing_quote") {
+    const ref = txt(p.quote_number_or_id, 64)
+    const [q] = await db
+      .select()
+      .from(quote)
+      .where(and(eq(quote.organizationId, orgId), or(eq(quote.id, ref), ilike(quote.number, ref))!))
+      .limit(1)
+    if (!q) throw new Error(`Devis « ${ref} » introuvable`)
+    if (!q.contactId) throw new Error(`Le devis ${q.number} n'est rattaché à aucune fiche contact.`)
+    const c = await contactOf(orgId, q.contactId)
+    if (!c) throw new Error("Contact du devis introuvable")
+    const shareToken = q.shareToken || newId().replace(/-/g, "")
+    if (!q.shareToken) await db.update(quote).set({ shareToken }).where(eq(quote.id, q.id))
+    const sentVia = await deliverQuoteToContact(orgId, actor, c, { id: q.id, number: q.number, shareToken, total: Number(q.total) }, txt(p.channel, 20))
+    await advanceContactDealToProposal(orgId, actor.id, c, q.number, Number(q.total))
+    return { result: `Devis ${q.number} envoyé à ${name(c)} par ${sentVia}.`, link: `/billing/quotes/${q.id}` }
+  }
   if (a.kind === "send_email") {
     const c = await contactOf(orgId, txt(p.contact_id, 64))
     if (!c?.email) throw new Error("Contact introuvable ou sans e-mail")
@@ -408,5 +677,69 @@ async function findOrCreateConversation(orgId: string, contactId: string, channe
   const id = newId()
   await db.insert(conversation).values({ id, organizationId: orgId, contactId, channel, subject: subject.slice(0, 200) })
   return id
+}
+
+async function isOwnerUser(orgId: string, userId: string): Promise<boolean> {
+  const [m] = await db.select({ role: member.role }).from(member).where(and(eq(member.organizationId, orgId), eq(member.userId, userId))).limit(1)
+  return m?.role === "owner"
+}
+
+function safePublicBase() {
+  try {
+    return publicBaseUrl()
+  } catch {
+    return (process.env.BETTER_AUTH_URL ?? "https://flowproodz.com").replace(/\/$/, "")
+  }
+}
+
+async function deliverQuoteToContact(
+  orgId: string,
+  actor: { id: string; name: string; currency: string },
+  c: typeof contact.$inferSelect,
+  q: { id: string; number: string; shareToken: string; total: number },
+  preferredChannel: string,
+): Promise<"WhatsApp" | "e-mail"> {
+  const link = `${safePublicBase()}/q/${q.shareToken}`
+  const text = `Bonjour ${c.firstName}, voici votre devis ${q.number} (${q.total} ${actor.currency} TTC). Vous pouvez le consulter et l'accepter en ligne en un clic : ${link}`
+  const waOk = Boolean(c.phone && (await whatsappConnection(orgId)))
+  const wantWa = preferredChannel === "whatsapp" || (preferredChannel !== "email" && waOk)
+  if (wantWa && c.phone && waOk) {
+    const wamid = await sendWhatsAppText(orgId, c.phone, text)
+    await db.update(quote).set({ status: "sent", updatedAt: new Date() }).where(eq(quote.id, q.id))
+    const convId = await findOrCreateConversation(orgId, c.id, "WhatsApp", `WhatsApp — ${name(c)}`)
+    await db.insert(message).values({ id: newId(), conversationId: convId, content: text, authorName: `${actor.name} (Agent)`, byAgent: true, delivery: "whatsapp", sentTo: c.phone, externalId: wamid, deliveryStatus: "sent" })
+    return "WhatsApp"
+  }
+  if (c.email) {
+    await sendOrgMail(orgId, { to: c.email, subject: `Devis ${q.number}`, text: `${text}\n\nCordialement` })
+    await db.update(quote).set({ status: "sent", emailedAt: new Date(), updatedAt: new Date() }).where(eq(quote.id, q.id))
+    const convId = await findOrCreateConversation(orgId, c.id, "E-mail", `Devis ${q.number}`)
+    await db.insert(message).values({ id: newId(), conversationId: convId, content: text, authorName: `${actor.name} (Agent)`, byAgent: true, delivery: "email", sentTo: c.email })
+    return "e-mail"
+  }
+  throw new Error(`Le devis ${q.number} est prêt en brouillon, mais ${name(c)} n'a ni WhatsApp actif ni adresse e-mail.`)
+}
+
+async function advanceContactDealToProposal(orgId: string, actorId: string, c: typeof contact.$inferSelect, quoteNumber: string, total: number) {
+  const [open] = await db
+    .select({ id: deal.id })
+    .from(deal)
+    .where(and(eq(deal.organizationId, orgId), eq(deal.contactId, c.id), sql`${deal.stage} not in ('Gagnée', 'Perdue')`))
+    .orderBy(desc(deal.updatedAt))
+    .limit(1)
+  if (open) {
+    await db.update(deal).set({ stage: "Proposition", probability: STAGE_PROBABILITY["Proposition"], amount: String(total), updatedAt: new Date() }).where(eq(deal.id, open.id))
+  } else {
+    await db.insert(deal).values({
+      id: newId(),
+      organizationId: orgId,
+      name: `Devis ${quoteNumber} — ${name(c)}`.slice(0, 200),
+      amount: String(total),
+      stage: "Proposition",
+      probability: STAGE_PROBABILITY["Proposition"],
+      contactId: c.id,
+      ownerId: actorId,
+    })
+  }
 }
 

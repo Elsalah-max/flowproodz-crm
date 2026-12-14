@@ -5,6 +5,7 @@ import { agentDocument, agentProfile, agentUsage, member, organization, user } f
 import { LANGUAGE_LABELS, SECTOR_LABELS, TONE_LABELS } from "@/lib/agent-profile"
 import type { Sector } from "@/lib/agent-profile"
 import { MODEL_SMART, costUsd, stripNul } from "@/lib/agent-config"
+import { cleanLocalModelOutput, isAnyLlmConfigured, resolveLlmRoute } from "@/lib/llm-routing"
 import { charterBlock, parseForbidden } from "@/lib/brand-charter"
 import { discountCapPct, offerPromptLines, quoteOnlyNumbers } from "@/lib/offer-rules"
 import { newId } from "./util"
@@ -14,6 +15,13 @@ import { newId } from "./util"
 export class AgentUnavailable extends Error {}
 
 let client: OpenAI | null = null
+let localCache: { key: string; client: OpenAI } | null = null
+
+/** Indique si au moins un moteur IA (OpenAI ou Qwen local) est configuré. */
+export function isAgentConfigured(): boolean {
+  return isAnyLlmConfigured(process.env)
+}
+
 function openai() {
   const key = process.env.OPENAI_API_KEY
   if (!key) throw new AgentUnavailable("L'Agent n'est pas encore activé : la clé OpenAI n'est pas configurée.")
@@ -22,6 +30,17 @@ function openai() {
   // mieux vaut échouer proprement (message clair) que de laisser le serveur web couper la connexion (erreur 504 brute).
   client ??= new OpenAI({ apiKey: key, maxRetries: 1, timeout: 25_000 })
   return client
+}
+
+function localLlm(baseUrl: string, apiKey: string, timeoutMs: number) {
+  const cacheKey = `${baseUrl}|${apiKey}|${timeoutMs}`
+  if (!localCache || localCache.key !== cacheKey) {
+    localCache = {
+      key: cacheKey,
+      client: new OpenAI({ baseURL: baseUrl, apiKey, maxRetries: 0, timeout: timeoutMs }),
+    }
+  }
+  return localCache.client
 }
 
 const monthStart = () => {
@@ -136,27 +155,80 @@ const safeParse = (s: string): Record<string, unknown> => {
   }
 }
 
-/** Un appel au modèle : vérifie la limite du mois, enregistre la consommation. */
+/** Un appel au modèle : vérifie la limite du mois, route vers Qwen local ou OpenAI, enregistre la consommation. */
 export async function callModel(input: CallInput): Promise<CallResult> {
   // L'audit de fiabilité est un service de la plateforme : il ne consomme pas le quota mensuel du client (limité à 3 audits par jour).
   const { used, quota } = await agentQuota(input.orgId)
   if (input.kind !== "audit" && used >= quota) throw new AgentUnavailable("Limite mensuelle de l'Agent atteinte pour cet espace. Elle se renouvelle le 1er du mois.")
-  let res: OpenAI.Chat.Completions.ChatCompletion
-  try {
-    res = await openai().chat.completions.create({
-      model: input.model,
+
+  const route = resolveLlmRoute(input.model, process.env)
+  if (!route) throw new AgentUnavailable("L'Agent n'est pas encore activé : aucun fournisseur IA (OpenAI ou modèle local) n'est configuré.")
+
+  const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [{ role: "system", content: input.system }, ...input.messages.map(toOpenAIMessage)]
+  const tools = input.tools?.length ? input.tools.map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } })) : undefined
+  const responseFormat = input.format ? { type: "json_schema" as const, json_schema: { name: "response", schema: input.format, strict: true } } : undefined
+
+  const callOpenAi = (model: string) =>
+    openai().chat.completions.create({
+      model,
       max_completion_tokens: input.maxTokens ?? 2048,
-      messages: [{ role: "system", content: input.system }, ...input.messages.map(toOpenAIMessage)],
-      ...(input.tools?.length ? { tools: input.tools.map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } })) } : {}),
-      ...(input.format ? { response_format: { type: "json_schema" as const, json_schema: { name: "response", schema: input.format, strict: true } } } : {}),
+      messages,
+      ...(tools ? { tools } : {}),
+      ...(responseFormat ? { response_format: responseFormat } : {}),
       ...(input.effort ? { reasoning_effort: input.effort } : {}),
     })
-  } catch (e) {
-    if (e instanceof OpenAI.AuthenticationError) throw new AgentUnavailable("Clé OpenAI refusée : vérifiez la clé de l'Agent.")
-    if (e instanceof OpenAI.RateLimitError) throw new AgentUnavailable("L'Agent est très sollicité en ce moment : réessayez dans une minute.")
-    if (e instanceof OpenAI.APIError) throw new AgentUnavailable(`L'Agent n'a pas pu répondre (erreur ${e.status ?? "réseau"}). Réessayez.`)
-    throw e
+
+  const callLocal = (baseUrl: string, apiKey: string, model: string, timeoutMs: number, think: boolean) => {
+    const body: Record<string, unknown> = {
+      model,
+      max_tokens: input.maxTokens ?? 2048,
+      messages,
+      ...(tools ? { tools } : {}),
+      ...(responseFormat ? { response_format: responseFormat } : {}),
+      // Ollama (/v1/chat/completions) utilise reasoning_effort:"none" pour désactiver la réflexion cachée sur Qwen 3/3.5/3.8.
+      reasoning_effort: think ? (input.effort ?? "low") : "none",
+    }
+    return localLlm(baseUrl, apiKey, timeoutMs).chat.completions.create(body as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming)
   }
+
+  let res: OpenAI.Chat.Completions.ChatCompletion
+  let usedModel = route.model
+  let usedLocal = route.provider === "local"
+
+  if (route.provider === "local" && route.baseUrl) {
+    try {
+      res = await callLocal(route.baseUrl, route.apiKey, route.model, route.timeoutMs, route.think)
+    } catch (localErr) {
+      if (route.fallbackOpenAi) {
+        const msg = localErr instanceof Error ? localErr.message : String(localErr)
+        console.warn(`[agent-llm] Modèle local (${route.model}) indisponible, bascule automatique sur OpenAI (${route.fallbackOpenAi.model}) : ${msg}`)
+        usedModel = route.fallbackOpenAi.model
+        usedLocal = false
+        try {
+          res = await callOpenAi(route.fallbackOpenAi.model)
+        } catch (e) {
+          if (e instanceof OpenAI.AuthenticationError) throw new AgentUnavailable("Clé OpenAI refusée : vérifiez la clé de l'Agent.")
+          if (e instanceof OpenAI.RateLimitError) throw new AgentUnavailable("L'Agent est très sollicité en ce moment : réessayez dans une minute.")
+          if (e instanceof OpenAI.APIError) throw new AgentUnavailable(`L'Agent n'a pas pu répondre (erreur ${e.status ?? "réseau"}). Réessayez.`)
+          throw e
+        }
+      } else {
+        if (localErr instanceof OpenAI.AuthenticationError) throw new AgentUnavailable("Clé du serveur Qwen local refusée : vérifiez LOCAL_LLM_API_KEY.")
+        if (localErr instanceof OpenAI.APIError) throw new AgentUnavailable(`Le serveur Qwen local n'a pas pu répondre (erreur ${localErr.status ?? "réseau"}). Vérifiez qu'Ollama et le tunnel sont actifs.`)
+        throw new AgentUnavailable("Le serveur Qwen local est injoignable. Vérifiez que votre ordinateur, Ollama et le tunnel sont actifs.")
+      }
+    }
+  } else {
+    try {
+      res = await callOpenAi(route.model)
+    } catch (e) {
+      if (e instanceof OpenAI.AuthenticationError) throw new AgentUnavailable("Clé OpenAI refusée : vérifiez la clé de l'Agent.")
+      if (e instanceof OpenAI.RateLimitError) throw new AgentUnavailable("L'Agent est très sollicité en ce moment : réessayez dans une minute.")
+      if (e instanceof OpenAI.APIError) throw new AgentUnavailable(`L'Agent n'a pas pu répondre (erreur ${e.status ?? "réseau"}). Réessayez.`)
+      throw e
+    }
+  }
+
   const choice = res.choices[0]
   const msg = choice?.message
   const u = res.usage
@@ -165,19 +237,21 @@ export async function callModel(input: CallInput): Promise<CallResult> {
     id: newId(),
     organizationId: input.orgId,
     kind: input.kind,
-    model: input.model,
+    model: usedModel,
     inputTokens: usage.input,
     outputTokens: usage.output,
     cacheReadTokens: usage.cacheRead,
     cacheWriteTokens: usage.cacheWrite,
-    costUsd: costUsd(input.model, usage).toFixed(6),
+    costUsd: costUsd(usedModel, usage).toFixed(6),
   })
   if (msg?.refusal) throw new AgentUnavailable("L'Agent a refusé de traiter cette demande.")
   const toolCalls: ToolCall[] = (msg?.tool_calls ?? [])
     .filter((t): t is OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall => t.type === "function")
     .map((t) => ({ id: t.id, name: t.function.name, input: safeParse(t.function.arguments) }))
+  const rawContent = msg?.content ?? ""
+  const text = usedLocal ? cleanLocalModelOutput(rawContent, !!input.format) : stripNul(rawContent).trim()
   return {
-    text: stripNul(msg?.content ?? "").trim(),
+    text,
     toolCalls,
     stopReason: choice?.finish_reason === "tool_calls" ? "tool_calls" : choice?.finish_reason === "length" ? "length" : "stop",
   }

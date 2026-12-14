@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start"
-import { and, asc, desc, eq, sql } from "drizzle-orm"
+import { and, asc, desc, eq, notInArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
-import { billingSettings, company, contact, invoice, invoiceItem, member, organization, quote, quoteItem, user } from "@/db/schema"
+import { agentSettings, billingSettings, company, contact, deal, invoice, invoiceItem, member, organization, quote, quoteItem, user } from "@/db/schema"
 import { INVOICE_TEMPLATES, addDays, computeTotals, currencyDecimals } from "@/lib/invoice-math"
 import { deriveQuoteStatus } from "@/lib/quotes"
 import { todayTunis } from "@/lib/subscription"
@@ -13,7 +13,7 @@ import { publicBaseUrl, sendOrgMail } from "./mailer"
 import { sendPlatformMail } from "./platform-mail"
 import { authed } from "./session"
 import { auditS } from "./audit"
-import { idInput, newId, optText } from "./util"
+import { STAGE_PROBABILITY, idInput, newId, optText } from "./util"
 
 type Ctx = { session: { organizationId: string; currency: string; name: string } }
 
@@ -246,6 +246,7 @@ export const setQuoteStatus = createServerFn({ method: "POST" })
         .update(quote)
         .set({ status: data.status, decidedAt: new Date(), decidedBy: c.session.name, decisionNote: data.note, updatedAt: new Date() })
         .where(eq(quote.id, r.id))
+      if (data.status === "accepted") await autoWinDealForQuote(r)
     }
     return { ok: true }
   })
@@ -482,9 +483,49 @@ export const respondToQuote = createServerFn({ method: "POST" })
       .where(and(eq(quote.id, r.id), eq(quote.status, "sent")))
       .returning({ id: quote.id })
     if (updated.length === 0) throw new Error("Ce devis a déjà reçu une réponse.")
+    if (data.decision === "accepted") await autoWinDealForQuote(r)
     await notifyOwner(r, data.decision, decidedBy, data.note)
     return { ok: true, status: data.decision }
   })
+
+/** Quand un devis est accepté : passe automatiquement l'opportunité ouverte du contact à « Gagnée » (ou la crée) et active le client. */
+async function autoWinDealForQuote(r: typeof quote.$inferSelect) {
+  if (!r.contactId) return
+  try {
+    const [open] = await db
+      .select({ id: deal.id, amount: deal.amount })
+      .from(deal)
+      .where(and(eq(deal.organizationId, r.organizationId), eq(deal.contactId, r.contactId), notInArray(deal.stage, ["Gagnée", "Perdue"])))
+      .orderBy(desc(deal.updatedAt))
+      .limit(1)
+    let dealId: string
+    if (open) {
+      dealId = open.id
+      const nextAmount = num(open.amount) > 0 ? open.amount : r.total
+      await db
+        .update(deal)
+        .set({ stage: "Gagnée", probability: STAGE_PROBABILITY["Gagnée"], amount: nextAmount, updatedAt: new Date() })
+        .where(eq(deal.id, open.id))
+    } else {
+      const [owner] = await db.select({ userId: member.userId }).from(member).where(and(eq(member.organizationId, r.organizationId), eq(member.role, "owner"))).limit(1)
+      dealId = newId()
+      await db.insert(deal).values({
+        id: dealId,
+        organizationId: r.organizationId,
+        name: `Devis ${r.number} — ${r.clientName}`.slice(0, 200),
+        amount: r.total,
+        stage: "Gagnée",
+        probability: STAGE_PROBABILITY["Gagnée"],
+        contactId: r.contactId,
+        ownerId: owner?.userId ?? null,
+      })
+    }
+    const { onDealWon } = await import("./automations-core")
+    await onDealWon(r.organizationId, dealId)
+  } catch (e) {
+    console.error("[quote] passage automatique opportunité Gagnée", e)
+  }
+}
 
 /** Prévient le propriétaire de l'espace par e-mail (e-mail de la plateforme Flowproodz). */
 async function notifyOwner(r: typeof quote.$inferSelect, decision: "accepted" | "declined", by: string, note: string | null) {
@@ -519,6 +560,15 @@ async function notifyOwner(r: typeof quote.$inferSelect, decision: "accepted" | 
       text: lines.join("\n"),
       html: `<div style="font-family:Arial,sans-serif;color:#17212B;line-height:1.5">${lines.map((l) => (l === link ? `<p><a href="${esc(link)}">${esc(link)}</a></p>` : l ? `<p>${esc(l)}</p>` : "")).join("")}</div>`,
     })
+    // Alerte WhatsApp immédiate au propriétaire si son numéro WhatsApp est configuré.
+    const [st] = await db.select({ ownerWhatsapp: agentSettings.ownerWhatsapp }).from(agentSettings).where(eq(agentSettings.organizationId, r.organizationId)).limit(1)
+    if (st?.ownerWhatsapp) {
+      const waText = ok
+        ? `🎉 Deal gagné ! ${by} vient d'accepter le devis ${r.number} (${amount}).\nL'opportunité est passée automatiquement à « Gagnée ».\nTransforme-le en facture : ${link}`
+        : `ℹ️ ${by} a refusé le devis ${r.number} (${amount}).${note ? `\nMotif : ${note}` : ""}\nVoir : ${link}`
+      const { sendWhatsAppText } = await import("./meta-messaging")
+      await sendWhatsAppText(r.organizationId, st.ownerWhatsapp, waText).catch(() => {})
+    }
   } catch (e) {
     console.error("[quote] notification", e)
   }

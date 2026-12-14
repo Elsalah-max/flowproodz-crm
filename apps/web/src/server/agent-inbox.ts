@@ -28,7 +28,7 @@ export const suggestAgentReply = createServerFn({ method: "POST" })
       if (decision.action !== "answer") return { reply: decision.reply, handoff: false, reason: "" }
       // Même tri que pour une réponse automatique : ce message est-il pour notre entreprise ?
       const lastText = stripVoice(d.lastCustomerRaw)
-      const topic = decideTopic({ topic: d.topic, evidenceOk: d.evidenceOk, knownClient: d.knownClient, modelDeferred: !!d.askOwner || d.handoff, arabic: hasArabic(lastText), customerText: lastText, org: "", activity: d.activity })
+      const topic = decideTopic({ topic: d.topic, evidenceOk: d.evidenceOk, knownClient: d.knownClient, modelDeferred: !!d.askOwner || d.handoff, arabic: hasArabic(lastText), customerText: lastText, org: "", activity: d.activity, subjectInFiche: d.subjectInFiche, recruitment: d.recruitment })
       if (topic.action === "silent") return { reply: "", handoff: true, reason: topic.note }
       if (topic.action === "not_sold" || topic.action === "check_owner") return { reply: topic.reply, handoff: false, reason: "" }
       return { reply: d.reply, handoff: d.handoff, reason: d.reason }

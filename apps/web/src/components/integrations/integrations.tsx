@@ -41,6 +41,9 @@ import { confirmGoogleAnalyticsChoice, disconnectGoogleAnalytics, getGoogleAnaly
 import { disableGoogleAdsStats, enableGoogleAdsStats, getGoogleAdsStatsSettings } from "@/server/google-ads-stats"
 import { googleAdsScript } from "@/lib/google-ads-script"
 import { disconnectKonnect, disconnectPaymentGateway, getKonnectSettings, getPaymentGateways, saveKonnect, savePaymentGateway } from "@/server/konnect"
+import { disconnectKapso, refreshKapsoStatus, startKapsoConnect } from "@/server/kapso-fns"
+import { disconnectComposio, startComposioConnect } from "@/server/composio-fns"
+import type { ComposioToolkit } from "@/lib/composio-allowlist"
 import type { MetaKind } from "@/server/util"
 
 type Data = Awaited<ReturnType<typeof getIntegrations>>
@@ -88,7 +91,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "analytics" | "ga-site" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds" | "flouci" | "clictopay" | "conversions"
+type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "kapsoWhatsapp" | "composioSheets" | "analytics" | "ga-site" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds" | "flouci" | "clictopay" | "conversions"
 
 type CatalogItem = {
   id: string
@@ -105,26 +108,36 @@ const Logo = ({ children }: { children: ReactNode }) => <span className="text-wh
 
 function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
   const lead = (id: string, name: string, desc: TKey, icon: ReactNode, color: string): CatalogItem => ({ id, name, desc, icon, color, kind: "connect", connected: !!data.leadToken, panel: "leads" })
+  const compBy = new Map(data.composio.toolkits.map((t) => [t.id, t]))
+  // Propriétaire plateforme (Proodz) ou espace déjà relié en direct : garde Meta direct ; les clients SaaS passent par Kapso.
+  const useDirectMetaWa = (data.platformAdmin && data.meta.enabled) || !!data.meta.connections.whatsapp
+  const waItem: CatalogItem = useDirectMetaWa
+    ? { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "connect", connected: !!data.meta.connections.whatsapp, panel: "metaWhatsapp" }
+    : data.kapso.enabled
+      ? { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "connect", connected: data.kapso.status === "connected", panel: "kapsoWhatsapp" }
+      : { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: data.meta.enabled ? "connect" : "included", connected: !!data.meta.connections.whatsapp, panel: data.meta.enabled ? "metaWhatsapp" : "whatsapp" }
+
+  const sheetsTk = compBy.get("googlesheets")
   return [
     {
       title: "cat.group.communication",
       items: [
-        { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: data.meta.enabled ? "connect" : "included", connected: !!data.meta.connections.whatsapp, panel: data.meta.enabled ? "metaWhatsapp" : "whatsapp" },
-        { id: "gmail", name: "Gmail", desc: "cat.desc.gmail", icon: <Logo><SiGmail /></Logo>, color: "bg-[#EA4335]", kind: "connect", connected: !!data.email, panel: "email" },
+        waItem,
+        { id: "gmail", name: "Gmail", desc: "cat.desc.gmail", icon: <Logo><SiGmail /></Logo>, color: "bg-[#EA4335]", kind: "connect", connected: !!data.email || !!compBy.get("gmail")?.connected, panel: "email" },
         { id: "outlook", name: "Outlook", desc: "cat.desc.outlook", icon: <Logo><MailIcon /></Logo>, color: "bg-[#0078D4]", kind: "connect", connected: !!data.email, panel: "outlook" },
       ],
     },
     {
       title: "cat.group.calendar",
-      items: [{ id: "calendar", name: "Google Agenda", desc: "cat.desc.gcal", icon: <Logo><CalendarIcon /></Logo>, color: "bg-[#1A73E8]", kind: "connect", connected: !!data.calendarToken, panel: "calendar" }],
+      items: [{ id: "calendar", name: "Google Agenda", desc: "cat.desc.gcal", icon: <Logo><CalendarIcon /></Logo>, color: "bg-[#1A73E8]", kind: "connect", connected: !!data.calendarToken || !!compBy.get("googlecalendar")?.connected, panel: "calendar" }],
     },
     {
       title: "cat.group.social",
       items: [
         lead("linkedin", "LinkedIn", "cat.desc.linkedin", <Logo><FaLinkedinIn /></Logo>, "bg-[#0A66C2]"),
         lead("tiktok", "TikTok", "cat.desc.tiktok", <Logo><SiTiktok /></Logo>, "bg-black"),
-        { id: "facebook", name: "Facebook", desc: "cat.desc.facebook", icon: <Logo><SiFacebook /></Logo>, color: "bg-[#1877F2]", kind: "connect", connected: data.meta.enabled ? !!data.meta.connections.facebook : !!data.leadToken, panel: data.meta.enabled ? "metaFacebook" : "leads" },
-        { id: "instagram", name: "Instagram", desc: "cat.desc.instagram", icon: <Logo><FaInstagram /></Logo>, color: "bg-[#E4405F]", kind: "connect", connected: data.meta.enabled ? !!data.meta.connections.instagram : !!data.leadToken, panel: data.meta.enabled ? "metaInstagram" : "leads" },
+        { id: "facebook", name: "Facebook", desc: "cat.desc.facebook", icon: <Logo><SiFacebook /></Logo>, color: "bg-[#1877F2]", kind: "connect", connected: (data.platformAdmin && data.meta.enabled ? !!data.meta.connections.facebook : false) || !!compBy.get("facebook")?.connected || !!data.leadToken, panel: (data.platformAdmin && data.meta.enabled) || !!data.meta.connections.facebook || compBy.has("facebook") ? "metaFacebook" : "leads" },
+        { id: "instagram", name: "Instagram", desc: "cat.desc.instagram", icon: <Logo><FaInstagram /></Logo>, color: "bg-[#E4405F]", kind: "connect", connected: (data.platformAdmin && data.meta.enabled ? !!data.meta.connections.instagram : false) || !!compBy.get("instagram")?.connected || !!data.leadToken, panel: (data.platformAdmin && data.meta.enabled) || !!data.meta.connections.instagram || compBy.has("instagram") ? "metaInstagram" : "leads" },
       ],
     },
     {
@@ -153,13 +166,14 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
         { id: "api", name: "API", desc: "cat.desc.api", icon: <Logo><KeyRoundIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: data.apiKeys.length > 0, panel: "api" },
         // Promis sur le site public (« Import depuis Excel ») : la seule entrée vers l'import de contacts.
         { id: "csv", name: "Import CSV", desc: "cat.desc.csv", icon: <Logo><PlugZapIcon /></Logo>, color: "bg-[#6B7B86]", kind: "included", panel: "import" },
+        ...(sheetsTk ? [{ id: "googlesheets", name: "Google Sheets", desc: "cat.desc.csv" as TKey, icon: <Logo><SiGoogle /></Logo>, color: "bg-[#0F9D58]", kind: "connect" as const, connected: sheetsTk.connected, panel: "composioSheets" as PanelId }] : []),
       ],
     },
     {
       title: "cat.group.analytics",
       items: [
         { id: "ga", name: "Google Analytics", desc: "cat.desc.ga", icon: <Logo><SiGoogleanalytics /></Logo>, color: "bg-[#E37400]", kind: "included", panel: "analytics" },
-        { id: "ga-site", name: "Statistiques de votre site", desc: "cat.desc.gasite", icon: <Logo><SiGoogleanalytics /></Logo>, color: "bg-[#F9AB00]", kind: "connect", connected: data.gaConnected, panel: "ga-site" },
+        { id: "ga-site", name: "Statistiques de votre site", desc: "cat.desc.gasite", icon: <Logo><SiGoogleanalytics /></Logo>, color: "bg-[#F9AB00]", kind: "connect", connected: data.gaConnected || !!compBy.get("googleanalytics")?.connected, panel: "ga-site" },
       ],
     },
   ]
@@ -180,18 +194,29 @@ function InfoPanel({ title, lines }: { title: string; lines: string[] }) {
 
 function PanelContent({ id, data }: { id: PanelId; data: Data }) {
   const { t } = useI18n()
+  const compOf = (tk: ComposioToolkit) => data.composio.toolkits.find((x) => x.id === tk)
   switch (id) {
-    case "email":
-      return <GmailPanel data={data} />
-    case "outlook":
-      return <EmailCard data={data} />
-    case "calendar":
+    case "email": {
+      const comp = compOf("gmail")
       return (
         <div className="grid gap-5">
-          <GoogleCalendarCard />
+          {comp && !data.platformAdmin && <ComposioToolkitCard item={comp} owner={data.owner} />}
+          {(data.platformAdmin || !comp) && <GmailPanel data={data} />}
+          {comp && !data.platformAdmin && <EmailCard data={data} />}
+        </div>
+      )
+    }
+    case "outlook":
+      return <EmailCard data={data} />
+    case "calendar": {
+      const comp = compOf("googlecalendar")
+      return (
+        <div className="grid gap-5">
+          {comp && !data.platformAdmin ? <ComposioToolkitCard item={comp} owner={data.owner} /> : <GoogleCalendarCard />}
           <CalendarCard data={data} />
         </div>
       )
+    }
     case "webhooks":
       return <WebhooksCard data={data} />
     case "api":
@@ -242,9 +267,10 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
     case "metaFacebook":
     case "metaInstagram": {
       const kind: MetaKind = id === "metaFacebook" ? "facebook" : "instagram"
+      const comp = compOf(kind)
       return (
         <div className="grid gap-5">
-          <MetaPanel kind={kind} data={data} />
+          {comp && !data.platformAdmin ? <ComposioToolkitCard item={comp} owner={data.owner} /> : <MetaPanel kind={kind} data={data} />}
           <LeadFormCard data={data} />
           <MarketingInfoCard />
         </div>
@@ -257,14 +283,27 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
           <InfoPanel title={t("mkt.wa.title")} lines={[t("mkt.wa.hint"), t("mkt.wa.where")]} />
         </div>
       )
+    case "kapsoWhatsapp":
+      return (
+        <div className="grid gap-5">
+          <KapsoWhatsappCard data={data} />
+          <InfoPanel title={t("mkt.wa.title")} lines={[t("mkt.wa.hint"), t("mkt.wa.where")]} />
+        </div>
+      )
+    case "composioSheets": {
+      const comp = compOf("googlesheets")
+      return comp ? <ComposioToolkitCard item={comp} owner={data.owner} /> : <ImportCard />
+    }
     case "whatsapp":
       return <InfoPanel title={t("mkt.wa.title")} lines={[t("cat.directSoon.wa"), t("mkt.wa.hint"), t("mkt.wa.where")]} />
     case "social":
       return <InfoPanel title={t("mkt.social.title")} lines={[t("mkt.social.hint")]} />
     case "analytics":
       return <InfoPanel title="Google Analytics" lines={[t("cat.info.ga1"), t("cat.info.ga2")]} />
-    case "ga-site":
-      return <GoogleAnalyticsCard />
+    case "ga-site": {
+      const comp = compOf("googleanalytics")
+      return comp && !data.platformAdmin ? <ComposioToolkitCard item={comp} owner={data.owner} /> : <GoogleAnalyticsCard />
+    }
     case "googlelogin":
       return <InfoPanel title={t("cat.info.gl.title")} lines={[data.googleLogin ? t("cat.info.gl.on") : t("cat.info.gl.off"), t("cat.info.gl.steps")]} />
   }
@@ -278,6 +317,8 @@ export function Integrations({
   metaChoice,
   gaStatus,
   gaChoiceToken,
+  kapsoStatus,
+  composioStatus,
 }: {
   data: Data
   gmailStatus?: string
@@ -286,6 +327,8 @@ export function Integrations({
   metaChoice?: string
   gaStatus?: string
   gaChoiceToken?: string
+  kapsoStatus?: string
+  composioStatus?: string
 }) {
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -356,11 +399,47 @@ export function Integrations({
     })
   }, [gaStatus])
 
-  // Cachées tant qu'elles ne sont pas de vraies connexions directes : LinkedIn et TikTok (simple formulaire pour l'instant),
-  // et Facebook, Instagram, Meta Ads tant que l'application Meta n'est pas activée sur ce serveur.
-  // Conversions (envoi des ventes à Meta et Google) : cachée, c'est du marketing ; le CRM ne fait que LIRE la publicité (décision du 2026-11-26, code gardé).
-  // Tout le reste fonctionne avec les propres clés du client (paiements, Google Ads, agenda, Outlook).
-  const HIDDEN_IDS = new Set(["linkedin", "tiktok", "conversions", ...(data.meta.enabled ? [] : ["facebook", "instagram", "ads"])])
+  const kapsoHandled = useRef<string | null>(null)
+  useEffect(() => {
+    if (!kapsoStatus || kapsoHandled.current === kapsoStatus) return
+    kapsoHandled.current = kapsoStatus
+    if (kapsoStatus === "connected") {
+      toast.ok("WhatsApp Business connecté avec succès.")
+      setOpen(buildCatalog(data).flatMap((g) => g.items).find((i) => i.id === "whatsapp") ?? null)
+    } else if (kapsoStatus === "pending") {
+      toast.ok("Connexion WhatsApp en cours de validation…")
+    } else {
+      toast.error("La connexion WhatsApp n'a pas pu aboutir. Réessayez.")
+    }
+    void navigate({ to: "/integrations", search: {}, replace: true }).then(() => {
+      kapsoHandled.current = null
+    })
+  }, [kapsoStatus])
+
+  const composioHandled = useRef<string | null>(null)
+  useEffect(() => {
+    if (!composioStatus || composioHandled.current === composioStatus) return
+    composioHandled.current = composioStatus
+    if (composioStatus === "connected") toast.ok("Intégration connectée avec succès.")
+    else if (composioStatus === "pending") toast.ok("Connexion en cours de finalisation…")
+    else toast.error("La connexion n'a pas pu aboutir. Réessayez.")
+    void navigate({ to: "/integrations", search: {}, replace: true }).then(() => {
+      composioHandled.current = null
+    })
+  }, [composioStatus])
+
+  // Cachées tant qu'elles ne sont pas de vraies connexions directes ou activées dans la liste blanche Composio.
+  const compIds = new Set(data.composio.toolkits.map((x) => x.id))
+  const canShowSocial = (k: "facebook" | "instagram") => (data.platformAdmin && data.meta.enabled) || !!data.meta.connections[k] || compIds.has(k)
+  const canShowMetaAds = (data.platformAdmin && data.meta.enabled) || !!data.meta.connections.ads
+  const HIDDEN_IDS = new Set([
+    "linkedin",
+    "tiktok",
+    "conversions",
+    ...(canShowSocial("facebook") ? [] : ["facebook"]),
+    ...(canShowSocial("instagram") ? [] : ["instagram"]),
+    ...(canShowMetaAds ? [] : ["ads"]),
+  ])
   const groups = buildCatalog(data)
     .filter((g) => g.title !== "cat.group.ai" || session.platformAdmin)
     .map((g) => ({ ...g, items: g.items.filter((i) => !HIDDEN_IDS.has(i.id)) }))
@@ -1756,6 +1835,123 @@ function AgentCard({ data }: { data: Data }) {
             <BotIcon /> {t("int.agent.cta")}
           </Button>
         </form>
+      )}
+    </Card>
+  )
+}
+
+function KapsoWhatsappCard({ data }: { data: Data }) {
+  const { run, busy } = useAction()
+  const connected = data.kapso.status === "connected"
+  const pending = data.kapso.status === "pending"
+  return (
+    <Card
+      title="WhatsApp Business"
+      hint="Connectez votre numéro WhatsApp Business en 1 clic pour recevoir les messages dans l'Inbox et activer votre Agent commercial."
+      icon={<SiWhatsapp className="size-4" />}
+      status={connected ? <Pill tone="green">Connecté</Pill> : pending ? <Pill tone="amber">En attente</Pill> : undefined}
+    >
+      {!data.owner ? (
+        <p className="text-sm text-muted-foreground">Seul le propriétaire de l'espace peut connecter ou déconnecter WhatsApp.</p>
+      ) : connected ? (
+        <div className="grid gap-4 text-sm">
+          <p className="font-medium">Numéro connecté : {data.kapso.phoneNumber || data.kapso.phoneNumberId}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => run(() => disconnectKapso(), "WhatsApp déconnecté")}
+            >
+              Déconnecter WhatsApp
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-3 text-sm">
+          <p className="text-muted-foreground">
+            Vous allez être redirigé vers la fenêtre sécurisée Meta / WhatsApp Business : connectez votre numéro sans jamais partager vos mots de passe avec Flowproodz.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                try {
+                  const res = await startKapsoConnect()
+                  if (res?.url) window.location.href = res.url
+                } catch (e) {
+                  toast.error(errorMessage(e))
+                }
+              }}
+            >
+              <SiWhatsapp /> Connecter WhatsApp Business
+            </Button>
+            {pending && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => run(() => refreshKapsoStatus(), "État WhatsApp vérifié")}
+              >
+                Vérifier la connexion
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function ComposioToolkitCard({ item, owner }: { item: Data["composio"]["toolkits"][number]; owner: boolean }) {
+  const { lang } = useI18n()
+  const { run, busy } = useAction()
+  const desc = lang === "en" ? item.descriptionEn : item.descriptionFr
+  return (
+    <Card
+      title={item.label}
+      hint={desc}
+      icon={<PlugZapIcon className="size-4" />}
+      status={item.connected ? <Pill tone="green">{lang === "en" ? "Connected" : "Connecté"}</Pill> : undefined}
+    >
+      {!owner ? (
+        <p className="text-sm text-muted-foreground">
+          {lang === "en" ? "Only the workspace owner can manage this connection." : "Seul le propriétaire de l'espace peut gérer cette connexion."}
+        </p>
+      ) : item.connected ? (
+        <div className="grid gap-3 text-sm">
+          {item.accountLabel && <p className="font-medium">{item.accountLabel}</p>}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            disabled={busy}
+            onClick={() => run(() => disconnectComposio({ data: { toolkit: item.id } }), `${item.label} déconnecté`)}
+          >
+            {lang === "en" ? `Disconnect ${item.label}` : `Déconnecter ${item.label}`}
+          </Button>
+        </div>
+      ) : (
+        <div className="grid gap-3 text-sm">
+          <Button
+            type="button"
+            className="w-fit"
+            disabled={busy}
+            onClick={async () => {
+              try {
+                const res = await startComposioConnect({ data: { toolkit: item.id } })
+                if (res?.url) window.location.href = res.url
+              } catch (e) {
+                toast.error(errorMessage(e))
+              }
+            }}
+          >
+            <PlugZapIcon /> {lang === "en" ? `Connect ${item.label}` : `Connecter ${item.label}`}
+          </Button>
+        </div>
       )}
     </Card>
   )

@@ -94,3 +94,31 @@ test("Aucun nom de personne ou d'entreprise écrit en dur : le nom vient des don
   assert.match(b, /Société B/)
   for (const forbidden of ["Youssef", "Amira", "Mohamed", "Nour", "Sara"]) assert.ok(!a.includes(forbidden) && !b.includes(forbidden), forbidden)
 })
+
+test("Briefing PDG complet (business, pub, visiteurs site, prospects chauds)", () => {
+  const t = formatAgentDigest({
+    ...EMPTY,
+    business: {
+      currency: "TND",
+      newLeads24h: 5,
+      quotesSent24h: 2,
+      quotesAccepted24h: 1,
+      dealsWon24h: 1,
+      cashedMonth: 4200,
+      overdueInvoicesCount: 2,
+      overdueInvoicesTotal: 1500,
+      hotProspects: ["Karim Ben Ali (chaud)", "Leila Trabelsi (tiède)"],
+      siteUsers7d: 340,
+      adsSummary7d: "Meta 120 USD → 14 prospects CRM",
+    },
+  })
+  assert.match(t, /💰 Business & Cash/)
+  assert.match(t, /Nouveaux prospects \(24 h\) : 5/)
+  assert.match(t, /2 envoyés, 1 accepté · Deals gagnés : 1/)
+  assert.match(t, /Encaissé ce mois : 4 200 TND/)
+  assert.match(t, /2 factures en retard \(1 500 TND\)/)
+  assert.match(t, /340 visiteurs actifs/)
+  assert.match(t, /Meta 120 USD → 14 prospects CRM/)
+  assert.match(t, /Karim Ben Ali \(chaud\)/)
+  assert.match(t, /Réponds ici « qui relancer »/)
+})

@@ -21,6 +21,8 @@ import {
   decideTopic,
   evidenceFound,
   parseTopic,
+  isJobSeeking,
+  isRecruitmentBusiness,
 } from "./understanding.ts"
 
 test("NIVEAU 0 : les codes de sécurité et notifications de plateformes sont reconnus comme des messages automatiques", () => {
@@ -160,4 +162,64 @@ test("DÉCISION : produit non vendu → réponse polie qui cite les vraies offre
 test("DÉCISION : un client EXISTANT n'est jamais ignoré ni renvoyé, même s'il parle d'autre chose", () => {
   for (const category of ["non_commercial", "produit_non_vendu"] as const)
     assert.deepEqual(decideTopic({ ...topicBase, knownClient: true, topic: { category, kind: "personnel", evidence: "", subject: "café" } }), { action: "answer" })
+})
+
+test("PRODUIT « NON VENDU » MAIS DANS LA FICHE (trouvé au banc local avec Qwen : « nous ne proposons pas Circuit Turquie ») : le logiciel ne croit pas le modèle, l'Agent répond", () => {
+  const t = { category: "produit_non_vendu" as const, kind: "" as const, evidence: "", subject: "Circuit Turquie 8 jours" }
+  assert.deepEqual(decideTopic({ ...topicBase, topic: t, subjectInFiche: true }), { action: "answer" })
+  assert.equal(decideTopic({ ...topicBase, topic: t, subjectInFiche: false }).action, "not_sold")
+})
+
+test("CANDIDATURE par mots-clés : reconnue en français, tunisien et arabe ; jamais « un appartement », « un poste de télévision », « une agence » ; jamais pour une agence de recrutement", () => {
+  for (const t of ["je cherche du travail, vous recrutez ?", "Je vous envoie mon CV", "salam nlawej 3la khedma", "نحب نخدم عندكم", "je recherche un emploi", "Recrutez-vous ?"]) assert.equal(isJobSeeking(t), true, t)
+  for (const t of ["Je cherche un appartement S+2", "Je cherche un poste de télévision", "Je cherche une agence pour gérer mes pubs", "Je cherche un stage de formation en marketing", "Vous recrutez des clients comment"]) assert.equal(isJobSeeking(t), false, t)
+  assert.equal(isRecruitmentBusiness("Cabinet de recrutement à Tunis"), true)
+  assert.equal(isRecruitmentBusiness("Agence immobilière à La Soukra"), false)
+  const cand = { ...topicBase, customerText: "je cherche du travail, vous recrutez ?", topic: GENERAL_TOPIC }
+  assert.equal(decideTopic(cand).action, "silent")
+  assert.deepEqual(decideTopic({ ...cand, recruitment: true }), { action: "answer" })
+  assert.deepEqual(decideTopic({ ...cand, knownClient: true }), { action: "answer" })
+})
+
+test("GARDE-FOUS QWEN LOCAL : sujets méta (« prochain_msg », « commande client »), SAV, synonymes Facebook/réseaux sociaux, visa voyage, conversation déjà engagée", () => {
+  // « prochain_msg » ou « Demande initiale : Gestion Facebook » ne déclenche jamais « nous ne proposons pas »
+  assert.deepEqual(
+    decideTopic({
+      ...topicBase,
+      org: "Proodz",
+      activity: "Gestion des réseaux sociaux, Campagnes Meta Ads, Site vitrine",
+      customerText: "Bonjour, je veux la gestion de ma page Facebook",
+      topic: { category: "produit_non_vendu", kind: "", evidence: "", subject: "Demande initiale : Gestion Facebook" },
+    }),
+    { action: "answer" },
+  )
+  assert.deepEqual(
+    decideTopic({
+      ...topicBase,
+      ongoingConversation: true,
+      customerText: "Pour les réseaux sociaux, je travaille déjà avec une agence.",
+      topic: { category: "produit_non_vendu", kind: "", evidence: "", subject: "prochain_msg" },
+    }),
+    { action: "answer" },
+  )
+  // SAV commande de sneakers : jamais « nous ne proposons pas commande client »
+  assert.deepEqual(
+    decideTopic({
+      ...topicBase,
+      org: "Soleil Shoes",
+      activity: "Sneakers Run, Mocassin cuir, Sandales",
+      customerText: "slt jveux savoir qd arrive ma commande, jai pri des sneakers lundi",
+      topic: { category: "produit_non_vendu", kind: "", evidence: "", subject: "commande client" },
+    }),
+    { action: "answer" },
+  )
+  // Visa Turquie demandé à une agence de voyage → check_owner (« je vérifie ») au lieu d'un refus sec
+  const visa = decideTopic({
+    ...topicBase,
+    org: "Voyages Soleil",
+    activity: "Circuit Turquie 8 jours, Séjour balnéaire Djerba, Voyage sur mesure",
+    customerText: "Bonjour, vous faites les visas pour la Turquie ?",
+    topic: { category: "produit_non_vendu", kind: "", evidence: "", subject: "visa Turquie" },
+  })
+  assert.equal(visa.action, "check_owner")
 })

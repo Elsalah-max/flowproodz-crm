@@ -1,4 +1,5 @@
 // Serveur de production : fichiers statiques + rendu serveur + fonctions serveur.
+import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { serve } from "srvx"
@@ -6,6 +7,11 @@ import { serveStatic } from "srvx/static"
 import app from "./dist/server/server.js"
 
 const port = Number(process.env.PORT || 3000)
+
+// Secret interne si aucun CRON_SECRET externe n'est défini : permet au planificateur intégré de lancer la tournée de 08h00 (heure de Tunis).
+if (!process.env.CRON_SECRET) {
+  process.env.CRON_SECRET = randomBytes(24).toString("hex")
+}
 
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
@@ -78,3 +84,39 @@ serve({
   middleware: [serveStatic({ dir: fileURLToPath(new URL("./dist/client", import.meta.url)) })],
   fetch: handle,
 })
+
+// Planificateur interne quotidien : déclenche automatiquement /api/cron/daily dès 08h00 (heure de Tunis) chaque matin,
+// pour que le rapport WhatsApp de 08h00, les relances et les factures récurrentes partent même sans service cron externe.
+let lastCronDay = ""
+let cronRunning = false
+function tunisNow() {
+  const now = new Date()
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Tunis", year: "numeric", month: "2-digit", day: "2-digit" }).format(now)
+  const hm = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Tunis", hour: "2-digit", minute: "2-digit", hour12: false }).format(now).replace(/^24:/, "00:")
+  return { day, hm }
+}
+async function checkDailyCron() {
+  if (cronRunning || process.env.DISABLE_INTERNAL_CRON === "true") return
+  const { day, hm } = tunisNow()
+  if (day === lastCronDay || hm < "08:00") return
+  cronRunning = true
+  try {
+    const req = new Request(`http://127.0.0.1:${port}/api/cron/daily`, {
+      method: "GET",
+      headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+    })
+    const res = await app.fetch(req)
+    if (res.ok) {
+      lastCronDay = day
+      console.log(`[cron-08h00] Tournée quotidienne exécutée pour le ${day} (${hm} Tunis)`)
+    } else {
+      console.error(`[cron-08h00] Échec HTTP ${res.status} — nouvelle tentative dans 5 min`)
+    }
+  } catch (e) {
+    console.error("[cron-08h00] Erreur lors de la tournée quotidienne :", e)
+  } finally {
+    cronRunning = false
+  }
+}
+setInterval(checkDailyCron, 5 * 60_000).unref()
+setTimeout(checkDailyCron, 30_000).unref()

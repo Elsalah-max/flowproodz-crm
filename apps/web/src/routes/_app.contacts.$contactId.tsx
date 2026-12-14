@@ -4,6 +4,8 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
 import {
   ArchiveIcon,
   ArrowLeftIcon,
+  BotIcon,
+  BotOffIcon,
   CheckIcon,
   FileTextIcon,
   GlobeIcon,
@@ -43,7 +45,7 @@ import { localToday } from "@/lib/invoice-math"
 import { setActivityDone } from "@/server/activities"
 import { listInvoices } from "@/server/billing"
 import { listCompanies } from "@/server/companies"
-import { archiveContact, getContact, setContactStatus } from "@/server/contacts"
+import { archiveContact, getContact, setContactAgentDisabled, setContactStatus } from "@/server/contacts"
 import { listContactCampaigns, listContactDocuments } from "@/server/clients"
 import { listContactAliases } from "@/server/inbox-attach"
 import { listMembers } from "@/server/team"
@@ -136,6 +138,7 @@ function ContactPage() {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-semibold">{name}</h1>
               <Pill tone={CONTACT_STATUS_TONE[c.status] ?? "neutral"}>{tv("status", c.status)}</Pill>
+              {c.agentDisabled && <Pill tone="amber">{lang === "en" ? "Agent off (manual)" : "Agent désactivé (manuel)"}</Pill>}
               {c.sector && (
                 <Pill tone="neutral">{c.sector}</Pill>
               )}
@@ -166,6 +169,31 @@ function ContactPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             {agentSummary.button}
+            <Button
+              variant={c.agentDisabled ? "secondary" : "outline"}
+              disabled={busy}
+              onClick={() =>
+                run(
+                  () => setContactAgentDisabled({ data: { id: c.id, disabled: !c.agentDisabled } }),
+                  c.agentDisabled
+                    ? lang === "en"
+                      ? `Agent re-enabled for ${name}`
+                      : `Agent réactivé pour ${name}`
+                    : lang === "en"
+                      ? `Agent disabled for ${name} (manual replies only, auto-summary kept)`
+                      : `Agent désactivé pour ${name} (réponses manuelles uniquement, résumé CRM conservé)`,
+                )
+              }
+            >
+              {c.agentDisabled ? <BotOffIcon /> : <BotIcon />}
+              {c.agentDisabled
+                ? lang === "en"
+                  ? "Re-enable Agent"
+                  : "Réactiver l'Agent"
+                : lang === "en"
+                  ? "Disable Agent"
+                  : "Désactiver l'Agent"}
+            </Button>
             {c.status === "prospect" && (
               <Button
                 variant="outline"

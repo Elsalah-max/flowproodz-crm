@@ -2,7 +2,7 @@ import { and, desc, eq, gt, lt, notInArray, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, agentAction, agentOwnerQuestion, agentProfile, agentSettings, contact, contactNote, conversation, deal, invoice, member, message, organization, quote, user } from "@/db/schema"
 import { MODEL_FAST, MODEL_SMART, isDialectMessage, shouldStaySilent } from "@/lib/agent-config"
-import { AgentUnavailable, agentQuota, businessContext, callModel } from "./agent-llm"
+import { AgentUnavailable, agentQuota, businessContext, callModel, isAgentConfigured } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
 import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
@@ -27,6 +27,7 @@ import { dossierForInbox } from "./contact-file"
 import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from "./contact-file-format"
 import { AUTOMATED_NOTE, CLARIFY_NOTE_PREFIX, CLEAR, GENERAL_TOPIC, TOPIC_SCHEMA, UNDERSTANDING_SCHEMA, activityLine, clarifyNote, decideTopic, decideUnderstanding, evidenceFound, hasArabic, isAutomatedMessage, isUnheardVoice, isVoice, parseTopic, parseUnderstanding, stripVoice } from "@/lib/understanding"
 import type { Topic, Understanding } from "@/lib/understanding"
+import { isRecruitmentBusiness } from "@/lib/understanding"
 
 // Logique serveur de l'Agent dans l'Inbox (aucune fonction appelée par le navigateur ici).
 // L'Agent lit le message du client et, selon le réglage choisi,
@@ -112,7 +113,7 @@ export async function draftReply(
   convId: string,
   kind = "inbox",
   opts: { aliasConfirmed?: boolean; pendingOwnerQuestion?: string } = {},
-): Promise<Draft & { briefNext: Brief | null; problems: string[]; channel: string; contactId: string | null; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string; lastCustomerRaw: string; evidenceOk: boolean; knownClient: boolean; activity: string }> {
+): Promise<Draft & { firstReply: boolean; briefNext: Brief | null; problems: string[]; channel: string; contactId: string | null; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string; lastCustomerRaw: string; evidenceOk: boolean; subjectInFiche: boolean; knownClient: boolean; recruitment: boolean; activity: string }> {
   const [conv] = await db
     .select({ id: conversation.id, channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId })
     .from(conversation)
@@ -149,9 +150,12 @@ export async function draftReply(
   const lastCustomer = stripVoice(lastCustomerRaw)
   // Réponse décidée par le LOGICIEL, sans modèle.
   const fixed = (reply: string, understanding: Understanding = CLEAR) => ({
+    firstReply,
     understanding,
     topic: GENERAL_TOPIC,
     evidenceOk: false,
+    subjectInFiche: false,
+    recruitment: false,
     knownClient: false,
     activity: "",
     analysis: "",
@@ -179,9 +183,12 @@ export async function draftReply(
   const outOfRole = detectOutOfRole(lastCustomer)
   if (outOfRole === "image" || outOfRole === "video")
     return {
+      firstReply,
       understanding: CLEAR,
       topic: GENERAL_TOPIC,
       evidenceOk: false,
+      subjectInFiche: false,
+      recruitment: false,
       knownClient: false,
       activity: "",
       analysis: "",
@@ -215,7 +222,7 @@ export async function draftReply(
   const catalog = formatCatalog(catalogItems)
   // Créneaux de rendez-vous libres, calculés depuis l'agenda (vide si le propriétaire n'a pas renseigné ses horaires).
   const apptBlock = await availabilityBlock(orgId).catch(() => "")
-  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog)}${opts.pendingOwnerQuestion ? waitingOwnerBlock(opts.pendingOwnerQuestion) : ""}${apptBlock}`
+  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog, { customerText: lastCustomer })}${opts.pendingOwnerQuestion ? waitingOwnerBlock(opts.pendingOwnerQuestion) : ""}${apptBlock}`
   const generate = (extra: ChatMessage[] = []) =>
     callModel({
       orgId,
@@ -237,6 +244,8 @@ export async function draftReply(
     } catch {
       d = { understanding: CLEAR, topic: GENERAL_TOPIC, analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, media: [], optOut: false }
     }
+    // Une « question au propriétaire » vide de sens (« false », « null », « aucune »…) n'en est pas une (vu au banc local : « ❓ … : false »).
+    if (/^(false|true|null|none|undefined|non|no|aucune?|rien|n\/a|-)?$/i.test(d.askOwner.trim())) d = { ...d, askOwner: "" }
     if (d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie ça et je reviens vers vous très vite." }
     if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie avec mon responsable et je reviens vers vous très vite.", handoff: true, reason: "Réponse impossible à préparer" }
     return { ...d, reply: stripRepeatedIntro(normalizeForClient(d.reply, customerText), msgs.some((m) => !m.fromCustomer && m.byAgent && m.delivery), lastCustomer) }
@@ -245,7 +254,9 @@ export async function draftReply(
   const customerText = msgs.filter((m) => m.fromCustomer).map((m) => stripVoice(m.content)).join("\n")
   // Ce que l'Agent est en droit de citer : la fiche de l'entreprise ET ce que le CRM sait de CE contact (devis, dates, appels) — sinon un devis rappelé à un client serait pris pour un prix inventé.
   // Une question au propriétaire (ou un passage de main) n'exempte pas la réponse de tout contrôle : un délai inventé ou un mot interdit y est aussi bloqué.
-  const askSafe = (p: string) => /^(promesse|mot interdit|remise de|répond en lettres arabes)/.test(p)
+  // Même un message d'attente ne contient jamais un chiffre, un prix, un délai, un témoignage ou un état de commande inventés
+  // (vu au banc local : « à partir de 2000 TND » parti dans un message d'attente, alors que la fiche dit 1 500).
+  const askSafe = (p: string) => /^(promesse|mot interdit|remise de|répond en lettres arabes|chiffre absent|pourcentage non présent|prix d'une offre vendue uniquement sur devis|annonce un prix|témoignage|affirme l'état|annonce des photos|annonce l'envoi d'une facture|prétend)/.test(p)
   const fullCheck = (x: Draft) =>
     checkReply({ reply: x.reply, knowledge: `${biz.text}\n${catalog}\n${dossier.block}\n${facts}\n${briefBlock}`, clientText: customerText, mediaCount: x.media.length, quoteNumbers: biz.quoteNumbers, discountCapPct: biz.discountCap, forbiddenWords: biz.forbidden })
   const check = (x: Draft) => (x.handoff || (x.askOwner && !opts.pendingOwnerQuestion) ? [] : fullCheck(x))
@@ -275,19 +286,19 @@ export async function draftReply(
   if ((d.askOwner || d.handoff) && d.reply && !opts.pendingOwnerQuestion && fullCheck(d).some(askSafe)) d = { ...d, reply: FAILURE_HOLD_TEXT }
   // Dossier mis à jour (validé et borné par le logiciel) ; jamais pour un contact dont l'identité n'est pas certaine.
   // Question 3 : la preuve citée par l'Agent existe-t-elle vraiment dans la mémoire de l'entreprise (fiche, dossier, conversation) ?
-  const evidenceOk = d.topic.category === "perimetre" && evidenceFound(d.topic.evidence, `${biz.text}
-${catalog}
-${dossier.block}
-${facts}
-${briefBlock}
-${transcript}`)
+  const memory = `${biz.text}\n${catalog}\n${dossier.block}\n${facts}\n${briefBlock}\n${transcript}`
+  const evidenceOk = d.topic.category === "perimetre" && evidenceFound(d.topic.evidence, memory)
+  // « Produit non vendu » : le logiciel vérifie que ce produit n'est PAS dans la fiche de l'entreprise avant de dire « nous ne proposons pas ».
+  const subjectInFiche = d.topic.category === "produit_non_vendu" && !!d.topic.subject && evidenceFound(d.topic.subject, `${biz.text}\n${catalog}`)
   // Client existant (statut actif, opportunité, devis ou facture) : jamais traité comme « pas pour nous ».
   const knownClient = !!conv.contactId && (c?.status === "actif" || (await isKnownClient(orgId, conv.contactId)))
   const [prof] = await db.select({ sector: agentProfile.sector, offers: agentProfile.offers }).from(agentProfile).where(eq(agentProfile.organizationId, orgId)).limit(1)
   const activityText = activityLine((prof?.offers ?? []).map((o) => o.name), prof?.sector)
+  // Une agence de recrutement vend justement aux gens qui cherchent du travail : une candidature y est un client.
+  const recruitment = isRecruitmentBusiness(`${prof?.sector ?? ""} ${(prof?.offers ?? []).map((o) => `${o.name} ${o.description}`).join(" ")} ${biz.text.slice(0, 600)}`)
   // (Jamais à partir d'un message que l'Agent n'a pas compris : on n'enregistre pas une supposition.)
   const briefNext = conv.contactId && !dossier.uncertain && d.understanding.level === "clair" ? applyBriefUpdate(prevBrief?.brief ?? emptyBriefValue(), d.briefRaw, new Date()) : null
-  return { ...d, evidenceOk, knownClient, activity: activityText, briefNext, problems, channel: conv.channel, contactId: conv.contactId, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName, lastCustomerRaw }
+  return { ...d, firstReply, evidenceOk, subjectInFiche, knownClient, recruitment, activity: activityText, briefNext, problems, channel: conv.channel, contactId: conv.contactId, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName, lastCustomerRaw }
 }
 
 const note = (convId: string, content: string) =>
@@ -432,7 +443,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       await explainSkip(orgId, convId, st.inboxEnabled ? "manual" : "disabled")
       return { skipped: "off" }
     }
-    if (!process.env.OPENAI_API_KEY) {
+    if (!isAgentConfigured()) {
       await reportFailure(orgId, convId, "la clé de l'Agent n'est pas configurée sur le serveur (contacte le support)", SKIP_NOTES.nokey)
       return { skipped: "nokey" }
     }
@@ -449,6 +460,24 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     }
     // Conversation sans contact (rapprochement incertain, à vérifier par un humain) : l'Agent ne répond à personne au hasard.
     if (!conv.contactId) return { skipped: "no_contact" }
+    // Contact sur lequel l'Agent est désactivé individuellement (client VIP, ami, partenaire géré à la main) :
+    // l'Agent NE RÉPOND JAMAIS automatiquement, prévient le propriétaire sur WhatsApp, et résume silencieusement l'échange dans le CRM.
+    const [contactGuard] = await db
+      .select({ agentDisabled: contact.agentDisabled, firstName: contact.firstName, lastName: contact.lastName })
+      .from(contact)
+      .where(and(eq(contact.id, conv.contactId), eq(contact.organizationId, orgId)))
+      .limit(1)
+    if (contactGuard?.agentDisabled) {
+      const disabledNote = "🔇 L'Agent est désactivé sur la fiche de ce contact : aucune réponse automatique. Le résumé de l'échange est mis à jour automatiquement."
+      const [alreadyNote] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, disabledNote), gt(message.createdAt, new Date(Date.now() - 24 * 3_600_000)))).limit(1)
+      if (!alreadyNote) await note(convId, disabledNote)
+      const [lastMsg] = await db.select({ content: message.content }).from(message).where(eq(message.conversationId, convId)).orderBy(desc(message.createdAt)).limit(1)
+      const cName = `${contactGuard.firstName} ${contactGuard.lastName}`.trim() || "Client"
+      const excerpt = stripVoice(lastMsg?.content ?? "").replace(/\s+/g, " ").trim().slice(0, 140)
+      await notifyOwner(orgId, st.ownerWhatsapp, `💬 ${cName} (${conv.channel}) t'a écrit (Agent désactivé sur sa fiche) : « ${excerpt} »`)
+      void silentSummarizeConversation(orgId, convId, conv.contactId).catch((e) => console.error("[agent] résumé silencieux (contact désactivé)", e))
+      return { skipped: "contact_disabled" }
+    }
     // Si le propriétaire n'a jamais répondu, on ne bloque pas la conversation indéfiniment : passé ce délai, l'Agent reprend la main.
     const OWNER_QUESTION_TIMEOUT_MS = 6 * 60 * 60 * 1000
     const [awaitingOwner] = await db
@@ -515,7 +544,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     } else {
       // Question 3 : ce message est-il pour NOTRE entreprise ? (preuve vérifiée par le logiciel ; dans le doute, le client est servi)
       const lastText = stripVoice(last.content)
-      const topic = decideTopic({ topic: d.topic, evidenceOk: d.evidenceOk, knownClient: d.knownClient, modelDeferred: !!d.askOwner || d.handoff, arabic: hasArabic(lastText), customerText: lastText, org: org.name, activity: d.activity })
+      const topic = decideTopic({ topic: d.topic, evidenceOk: d.evidenceOk, knownClient: d.knownClient, modelDeferred: !!d.askOwner || d.handoff, arabic: hasArabic(lastText), customerText: lastText, org: org.name, activity: d.activity, subjectInFiche: d.subjectInFiche, recruitment: d.recruitment, ongoingConversation: !d.firstReply })
       if (topic.action === "silent") {
         // Candidature, fournisseur, erreur de numéro, message personnel, spam : pas un client. Aucune réponse, aucune trace commerciale.
         const [already] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, topic.note), gt(message.createdAt, new Date(Date.now() - 24 * 3_600_000)))).limit(1)
@@ -633,6 +662,69 @@ export async function pendingReplyOf(orgId: string, convId: string) {
 
 export const LOOP_ALERT_AT = 40
 export const LOOP_STOP_AT = 150
+
+const SILENT_SUMMARY_SCHEMA = {
+  type: "object",
+  properties: {
+    note: { type: "string", description: "Résumé factuel en 1 à 2 phrases de ce qui vient d'être discuté (vide si rien de nouveau)." },
+    brief: BRIEF_SCHEMA,
+  },
+  required: ["note", "brief"],
+  additionalProperties: false,
+} as const
+
+/**
+ * Résumé silencieux en arrière-plan : met à jour le dossier commercial vivant (contact_brief) et ajoute une note factuelle
+ * sur la fiche du contact SANS jamais envoyer de message ni créer de brouillon.
+ * Utilisé quand : (1) l'Agent est désactivé sur la fiche du contact, ou (2) le propriétaire / l'équipe répond manuellement dans l'Inbox.
+ */
+export async function silentSummarizeConversation(orgId: string, convId: string, contactId: string): Promise<void> {
+  if (!isAgentConfigured()) return
+  const [org] = await db.select({ name: organization.name, plan: organization.plan, isDemo: organization.isDemo }).from(organization).where(eq(organization.id, orgId)).limit(1)
+  if (!org) return
+  if (org.plan !== "ia" && !org.isDemo) {
+    const [admin] = await db.select({ id: user.id }).from(member).innerJoin(user, eq(user.id, member.userId)).where(and(eq(member.organizationId, orgId), eq(member.role, "owner"), eq(user.platformAdmin, true))).limit(1)
+    if (!admin) return
+  }
+  const { used, quota } = await agentQuota(orgId)
+  if (used >= quota) return
+
+  const msgs = (
+    await db
+      .select({ content: message.content, fromCustomer: message.fromCustomer, byAgent: message.byAgent, delivery: message.delivery, at: message.createdAt })
+      .from(message)
+      .where(eq(message.conversationId, convId))
+      .orderBy(desc(message.createdAt))
+      .limit(12)
+  ).reverse()
+  const visible = msgs.filter((m) => m.fromCustomer || m.delivery)
+  if (!visible.length) return
+  const transcript = visible
+    .map((m) => `[${m.at.toISOString().slice(0, 16).replace("T", " ")}] ${m.fromCustomer ? "CLIENT" : m.byAgent ? "AGENT" : "ÉQUIPE"} : ${stripVoice(m.content).slice(0, 1200)}`)
+    .join("\n")
+
+  const prevBrief = await loadBrief(orgId, contactId)
+  const briefBlock = prevBrief ? formatBrief(prevBrief.brief, new Date(), prevBrief.updatedAt) : ""
+
+  const res = await callModel({
+    orgId,
+    kind: "summary",
+    model: MODEL_FAST,
+    effort: "low",
+    maxTokens: 900,
+    format: SILENT_SUMMARY_SCHEMA,
+    system: [
+      `Tu es la mémoire CRM de ${org.name}. Tu ne parles PAS au client : tu résumes uniquement les échanges réels entre le client et l'équipe pour tenir la fiche CRM à jour.`,
+      "Règles strictes : n'invente JAMAIS un prix, une date ou une promesse absents de l'échange. Dans note, résume en 1 à 2 phrases factuelles ce qui vient d'être dit ou décidé (y compris par l'équipe). Mets à jour le dossier brief en gardant ce qui reste vrai.",
+    ].join("\n"),
+    messages: [{ role: "user", content: `${briefBlock ? `${briefBlock}\n\n` : ""}<conversation>\n${transcript}\n</conversation>` }],
+  })
+  const parsed = JSON.parse(res.text) as { note?: string; brief?: unknown }
+  const summaryNote = typeof parsed.note === "string" ? parsed.note.trim() : ""
+  if (summaryNote) await noteContact(orgId, contactId, summaryNote)
+  const nextBrief = applyBriefUpdate(prevBrief?.brief ?? emptyBriefValue(), parsed.brief, new Date())
+  await saveBrief(orgId, contactId, nextBrief)
+}
 
 const DEFAULTS = { inboxEnabled: false, replyMode: "validation", offHoursOnly: false, officeStart: "08:30", officeEnd: "18:00", officeDays: [1, 2, 3, 4, 5, 6], maxAutoReplies: 8, agentName: null as string | null, ownerWhatsapp: null as string | null }
 

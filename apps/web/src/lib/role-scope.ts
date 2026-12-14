@@ -3,7 +3,7 @@
 // Module pur (aucun accès base ni réseau). Reconnaissance volontairement STRICTE : une vraie demande de production (« tu peux me générer des images »),
 // jamais une simple mention (« une image de marque », « les photos du bien », « notre stratégie marketing » dans un message à un client).
 
-export type OutOfRole = "image" | "video" | "strategy" | "content" | "code"
+export type OutOfRole = "image" | "video" | "strategy" | "content" | "code" | "launch_ads"
 
 const IMG = "images?|photos?|illustrations?|visuels?|logos?|affiches?|banni[eè]res?|miniatures?|maquettes?|mockups?|flyers?|designs?|cartes? de visite|infographies?"
 const VID = "vid[eé]os?|reels?|clips?|montages?|animations?|tiktoks?"
@@ -53,6 +53,13 @@ const PATTERNS: { kind: OutOfRole; res: RegExp[] }[] = [
     kind: "code",
     res: [R(`\\b(?:ecris|genere|cree|fais|code)[- ](?:moi|nous)\\s+(?:du code|un script|un programme|une fonction)`), R(`\\b(?:tu|vous)\\s+(?:peux|pouvez)\\s+(?:me |nous )?(?:coder|programmer|developper du code)`)],
   },
+  {
+    kind: "launch_ads",
+    res: [
+      R(`\\b(?:lance|lancer|cree|creer|publie|publier|active|activer|coupe|couper|modifie|modifier|augmente|augmenter|baisse|baisser)\\b[^.?!]{0,30}\\b(?:campagnes?\\s+(?:pub|publicitaires?|meta|facebook|instagram|google)|pubs?\\s+(?:meta|facebook|instagram|google)|sponsoring)\\b`),
+      R(`\\b(?:tu|vous)\\s+(?:peux|pouvez)\\s+(?:me |nous )?(?:lancer|creer|publier|sponsoriser)\\s+(?:une |des |ma |mes )?(?:campagnes?|pubs?|publicites?)\\b`),
+    ],
+  },
 ]
 
 /** La demande est-elle hors du rôle d'un commercial ? Retourne le type, ou null. */
@@ -70,6 +77,7 @@ const NOT: Record<OutOfRole, string> = {
   strategy: "je ne crée ni stratégie ni plan marketing",
   content: "je ne rédige ni articles, ni posts, ni contenu marketing",
   code: "je ne code pas",
+  launch_ads: "je ne lance ni ne modifie aucune campagne publicitaire (par contre je peux analyser tes campagnes Meta Ads / Google Ads et te donner leur rapport)",
 }
 
 /** Réponse FIXE au propriétaire (WhatsApp et chat du CRM) : jamais « oui je peux ». */
@@ -81,7 +89,7 @@ export const clientRefusal = (orgName: string) =>
 
 /** Ce que l'Agent interne sait faire, pour que sa liste de capacités soit exacte (jamais plus). */
 export const OWNER_CAPABILITIES =
-  "chercher un contact, une opportunité, une tâche, une facture ou une conversation dans le CRM ; analyser les prospects (qui relancer) ; proposer (après ton OUI) une tâche, une note, un contact, une opportunité, un brouillon de devis, un e-mail ou un WhatsApp à un client"
+  "chercher un contact, une opportunité, une tâche, une facture, un devis ou une conversation dans le CRM ; analyser les prospects (qui relancer) ; donner des rapports et analyses de tes campagnes publicitaires (Meta Ads, Google Ads — lecture seule, sans jamais lancer ni modifier de pub), des visiteurs de ton site web (Google Analytics + prospects web), de tes résultats financiers (chiffre d'affaires, dépenses, bénéfice) et ton rapport quotidien du matin ; proposer (après ton OUI) une tâche, une note, un contact, une opportunité, un devis préparé ou envoyé directement au client (WhatsApp / e-mail), un e-mail ou un WhatsApp à un client"
 
 /**
  * « Réponds OUI pour confirmer, ou NON pour annuler » n'a de sens QUE pour une action que l'Agent vient d'enregistrer.

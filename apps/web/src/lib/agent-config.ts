@@ -12,9 +12,10 @@ const PRICES: Record<string, { input: number; output: number; cacheRead: number;
 
 export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number }
 
-/** Coût estimé d'un appel, en dollars. */
+/** Coût estimé d'un appel, en dollars (0 pour les modèles locaux comme Qwen). */
 export function costUsd(model: string, u: Usage) {
-  const p = PRICES[model] ?? PRICES[MODEL_SMART]!
+  const p = PRICES[model]
+  if (!p) return 0
   return (u.input * p.input + u.output * p.output + u.cacheRead * p.cacheRead + u.cacheWrite * p.cacheWrite) / 1_000_000
 }
 

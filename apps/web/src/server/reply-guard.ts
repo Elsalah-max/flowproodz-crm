@@ -29,6 +29,15 @@ const ARABIC = /[؀-ۿ]/g
 const joinThousands = (s: string) => s.replace(/(\d)[\s  ](?=\d{3}\b)/g, "$1")
 const numbersOf = (s: string) => (joinThousands(s).match(/\d+/g) ?? []).map(Number)
 
+/** Les nombres accompagnés d'une monnaie, juste avant ou juste après (« 2000 TND », « TND 2000 », « 1 950 dinars »). */
+const amountsOf = (s: string) => {
+  const t = joinThousands(s)
+  const cur = "(?:dinars?|\\bdt\\b|\\btnd\\b|€|\\beur\\b|euros?|\\busd\\b|\\$|dollars?|دينار|د\\.ت)"
+  const after = [...t.matchAll(new RegExp(`(\\d+)(?:[.,]\\d+)?\\s?${cur}`, "gi"))].map((m) => Number(m[1]))
+  const before = [...t.matchAll(new RegExp(`${cur}\\s?(\\d+)`, "gi"))].map((m) => Number(m[1]))
+  return [...after, ...before]
+}
+
 /** Faux positifs évités : années, numéros de téléphone (7 chiffres ou plus), petits nombres (durées, étapes). */
 const significant = (n: number, raw: string) => n >= 50 && !(n >= 1900 && n <= 2100) && raw.length < 7
 
@@ -88,7 +97,10 @@ export function checkReply(i: GuardInput): string[] {
 
   // 1. Chiffres (prix, montants) absents de la fiche et du message du client.
   const known = new Set(numbersOf(base))
-  const invented = [...new Set(numbersOf(reply).filter((n) => significant(n, String(n)) && !known.has(n)))]
+  // Un nombre collé à une monnaie (« 2000 TND », « 1 950 dinars ») est un MONTANT, jamais une année : il est toujours contrôlé
+  // (trouvé au banc local : « à partir de 2000 TND » passait, car 1900–2100 était pris pour une année).
+  const amounts = new Set(amountsOf(reply))
+  const invented = [...new Set(numbersOf(reply).filter((n) => (significant(n, String(n)) || (amounts.has(n) && n >= 50)) && !known.has(n)))]
   if (invented.length) problems.push(`chiffre absent de la fiche : ${invented.slice(0, 3).join(", ")}`)
 
   // 2. Pourcentages (remise) que ni la fiche ni le client n'ont évoqués.
