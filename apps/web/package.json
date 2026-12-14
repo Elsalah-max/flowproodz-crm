@@ -10,11 +10,12 @@
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
-    "start": "node node-server.mjs",
+    "start": "node --import ./instrument.mjs node-server.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "admin:reset-password": "node scripts/reset-password.mjs"
   },
   "dependencies": {
+    "@sentry/node": "^11.27.0",
     "@tailwindcss/vite": "^4",
     "@tanstack/react-devtools": "^0.10.14",
     "@tanstack/react-form": "^1.33.5",

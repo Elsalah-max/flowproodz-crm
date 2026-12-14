@@ -1,4 +1,6 @@
 // Serveur de production : fichiers statiques + rendu serveur + fonctions serveur.
+import "./instrument.mjs"
+import * as Sentry from "@sentry/node"
 import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -65,7 +67,24 @@ async function handle(request) {
       headers: { "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept, Accept-Encoding", Link: HOME_LINKS, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
     })
   }
-  const response = await app.fetch(request)
+  const response = await app.fetch(request).catch((err) => {
+    if (process.env.SENTRY_DSN) {
+      Sentry.withScope((scope) => {
+        scope.setTag("http.method", request.method)
+        scope.setTag("http.path", path)
+        Sentry.captureException(err)
+      })
+    }
+    throw err
+  })
+  if (response.status >= 500 && process.env.SENTRY_DSN) {
+    Sentry.withScope((scope) => {
+      scope.setTag("http.method", request.method)
+      scope.setTag("http.path", path)
+      scope.setTag("http.status", String(response.status))
+      Sentry.captureMessage(`HTTP ${response.status} sur ${request.method} ${path}`, "error")
+    })
+  }
   const headers = new Headers(response.headers)
   for (const [key, value] of Object.entries(SECURITY_HEADERS)) headers.set(key, value)
   if (new URL(request.url).protocol === "https:" || request.headers.get("x-forwarded-proto") === "https") {
@@ -114,6 +133,7 @@ async function checkDailyCron() {
     }
   } catch (e) {
     console.error("[cron-08h00] Erreur lors de la tournée quotidienne :", e)
+    if (process.env.SENTRY_DSN) Sentry.captureException(e)
   } finally {
     cronRunning = false
   }
