@@ -4,6 +4,7 @@ import {
   activity,
   agentAction,
   billingSettings,
+  company,
   contact,
   contactCampaign,
   contactDocument,
@@ -48,6 +49,12 @@ const s = (props: Record<string, unknown>, required: string[] = []) => ({ type: 
 const str = (description: string) => ({ type: "string", description })
 
 export const CHAT_TOOLS: ToolDef[] = [
+  {
+    name: "crm_overview",
+    description:
+      "Chiffres EXACTS et en temps réel de tout le CRM : nombre total de prospects, de clients actifs, de contacts inactifs, d'entreprises, d'opportunités (ouvertes, gagnées, perdues), de devis (brouillons, envoyés, acceptés, refusés), de tâches (à faire, en retard), de conversations ouvertes, et nouveaux prospects (7 derniers jours et ce mois-ci). À utiliser TOUJOURS quand on demande « combien j'ai de prospects / clients / deals / devis / acheteurs / refusés ».",
+    inputSchema: s({}),
+  },
   { name: "search_contacts", description: "Cherche des contacts (nom, e-mail, téléphone, entreprise). Sans texte : les plus récents.", inputSchema: s({ query: str("Texte à chercher"), status: { type: "string", enum: ["prospect", "actif", "inactif"] } }) },
   { name: "get_contact", description: "Fiche complète d'un contact : coordonnées, notes, opportunités, tâches, factures, devis, derniers messages.", inputSchema: s({ contact_id: str("Identifiant du contact") }, ["contact_id"]) },
   { name: "search_deals", description: "Opportunités de vente (pipeline), filtrables par étape ou texte.", inputSchema: s({ query: str("Texte à chercher"), stage: { type: "string", enum: [...DEAL_STAGES] } }) },
@@ -172,6 +179,69 @@ async function contactOf(orgId: string, id: string) {
 export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Promise<{ text: string; actionId?: string }> {
   const { orgId } = ctx
   switch (toolName) {
+    case "crm_overview": {
+      const cnt = sql<number>`count(*)::int`
+      const today = todayTunis()
+      const monthStart = new Date(`${today.slice(0, 8)}01T00:00:00+01:00`)
+      const weekAgo = new Date(Date.now() - 7 * 86_400_000)
+      const [
+        contactStats,
+        [{ n: new7d } = { n: 0 }],
+        [{ n: newMonth } = { n: 0 }],
+        [{ n: companies } = { n: 0 }],
+        dealStats,
+        quoteStats,
+        [{ n: openTasks } = { n: 0 }],
+        [{ n: overdueTasks } = { n: 0 }],
+        [{ n: openConvs } = { n: 0 }],
+      ] = await Promise.all([
+        db.select({ status: contact.status, n: cnt }).from(contact).where(and(eq(contact.organizationId, orgId), eq(contact.archived, false))).groupBy(contact.status),
+        db.select({ n: cnt }).from(contact).where(and(eq(contact.organizationId, orgId), eq(contact.archived, false), eq(contact.status, "prospect"), sql`${contact.createdAt} >= ${weekAgo}`)),
+        db.select({ n: cnt }).from(contact).where(and(eq(contact.organizationId, orgId), eq(contact.archived, false), eq(contact.status, "prospect"), sql`${contact.createdAt} >= ${monthStart}`)),
+        db.select({ n: cnt }).from(company).where(and(eq(company.organizationId, orgId), eq(company.archived, false))),
+        db.select({ stage: deal.stage, n: cnt, total: sql<string>`coalesce(sum(${deal.amount}), 0)` }).from(deal).where(and(eq(deal.organizationId, orgId), eq(deal.archived, false))).groupBy(deal.stage),
+        db.select({ status: quote.status, n: cnt, total: sql<string>`coalesce(sum(${quote.total}), 0)` }).from(quote).where(eq(quote.organizationId, orgId)).groupBy(quote.status),
+        db.select({ n: cnt }).from(activity).where(and(eq(activity.organizationId, orgId), eq(activity.done, false))),
+        db.select({ n: cnt }).from(activity).where(and(eq(activity.organizationId, orgId), eq(activity.done, false), lt(activity.dueDate, new Date()))),
+        db.select({ n: cnt }).from(conversation).where(and(eq(conversation.organizationId, orgId), eq(conversation.status, "open"))),
+      ])
+      const cBy = Object.fromEntries(contactStats.map((r) => [r.status, r.n]))
+      const qBy = Object.fromEntries(quoteStats.map((r) => [r.status, { nombre: r.n, montant: Number(r.total) }]))
+      const dealsWon = dealStats.find((d) => d.stage === "Gagnée")
+      const dealsLost = dealStats.find((d) => d.stage === "Perdue")
+      const dealsOpen = dealStats.filter((d) => d.stage !== "Gagnée" && d.stage !== "Perdue")
+      return {
+        text: json({
+          monnaie: ctx.currency,
+          contacts: {
+            total: contactStats.reduce((s, r) => s + r.n, 0),
+            prospects: cBy.prospect ?? 0,
+            clients_actifs: cBy.actif ?? 0,
+            inactifs: cBy.inactif ?? 0,
+            nouveaux_prospects_7_jours: new7d,
+            nouveaux_prospects_ce_mois: newMonth,
+          },
+          entreprises: companies,
+          opportunites: {
+            en_cours: dealsOpen.reduce((s, d) => s + d.n, 0),
+            montant_en_cours: dealsOpen.reduce((s, d) => s + Number(d.total), 0),
+            gagnees_acheteurs: dealsWon?.n ?? 0,
+            montant_gagne: Number(dealsWon?.total ?? 0),
+            perdues_refusees: dealsLost?.n ?? 0,
+            detail_par_etape: dealStats.map((d) => ({ etape: d.stage, nombre: d.n, montant: Number(d.total) })),
+          },
+          devis: {
+            brouillons: qBy.draft?.nombre ?? 0,
+            envoyes_en_attente: qBy.sent?.nombre ?? 0,
+            acceptes: qBy.accepted?.nombre ?? 0,
+            montant_accepte: qBy.accepted?.montant ?? 0,
+            refuses: qBy.declined?.nombre ?? 0,
+          },
+          taches: { a_faire: openTasks, en_retard: overdueTasks },
+          conversations_ouvertes: openConvs,
+        }),
+      }
+    }
     case "search_contacts": {
       const q = txt(input.query, 100)
       const where = [eq(contact.organizationId, orgId), eq(contact.archived, false)]
