@@ -3,6 +3,20 @@
 
 export type DigestPart = { count: number; items: string[] }
 
+export type AgentDigestBusiness = {
+  currency: string
+  newLeads24h: number
+  quotesSent24h: number
+  quotesAccepted24h: number
+  dealsWon24h: number
+  cashedMonth: number
+  overdueInvoicesCount: number
+  overdueInvoicesTotal: number
+  hotProspects: string[]
+  siteUsers7d?: number | null
+  adsSummary7d?: string | null
+}
+
 export type AgentDigestInput = {
   orgName: string
   /** AAAA-MM-JJ, jour de Tunis. */
@@ -20,6 +34,7 @@ export type AgentDigestInput = {
   unmatched: number
   tasksToday: number
   overdue: number
+  business?: AgentDigestBusiness
 }
 
 const MAX_ITEMS = 4
@@ -76,9 +91,28 @@ export function formatAgentDigest(d: AgentDigestInput): string {
     if (d.overdue > 0) parts.push(`${d.overdue} en retard`)
     todo.push(`• ${parts.join(", ")}`)
   }
+  if (d.business?.hotProspects.length) {
+    todo.push(`• 🔥 ${plural(d.business.hotProspects.length, "Prospect prioritaire", "Prospects prioritaires")} à relancer : ${d.business.hotProspects.slice(0, 3).map((s) => cut(s, 60)).join(" ; ")}`)
+  }
+
+  const bizLines: string[] = []
+  if (d.business) {
+    const b = d.business
+    const fmt = (n: number) => `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(n).replace(/[\u00a0\u202f]/g, " ")} ${b.currency}`
+    bizLines.push(
+      "",
+      "💰 Business & Cash",
+      `• Nouveaux prospects (24 h) : ${b.newLeads24h}`,
+      `• Devis (24 h) : ${b.quotesSent24h} ${plural(b.quotesSent24h, "envoyé", "envoyés")}, ${b.quotesAccepted24h} ${plural(b.quotesAccepted24h, "accepté", "acceptés")} · Deals gagnés : ${b.dealsWon24h}`,
+      `• Encaissé ce mois : ${fmt(b.cashedMonth)}${b.overdueInvoicesCount > 0 ? ` · ⚠️ ${b.overdueInvoicesCount} ${plural(b.overdueInvoicesCount, "facture", "factures")} en retard (${fmt(b.overdueInvoicesTotal)})` : ""}`,
+    )
+    if (typeof b.siteUsers7d === "number") bizLines.push(`• 🌐 Site web (7 j) : ${b.siteUsers7d} ${plural(b.siteUsers7d, "visiteur actif", "visiteurs actifs")}`)
+    if (b.adsSummary7d) bizLines.push(`• 📣 Publicité (7 j) : ${cut(b.adsSummary7d, 120)}`)
+  }
 
   const lines = [
     `📋 Rapport du ${dayFr(d.today)} — ${cut(d.orgName, 60)}`,
+    ...bizLines,
     "",
     "✅ Fait par l'Agent (dernières 24 h)",
     ...done,
@@ -88,6 +122,7 @@ export function formatAgentDigest(d: AgentDigestInput): string {
     "",
     "🤖 État de l'Agent",
     `• ${modeLine(d.inboxEnabled, d.replyMode)}`,
+    ...(d.business ? ["", "💡 Réponds ici « qui relancer », « rapport pub », « visiteurs site » ou « devis [nom] » pour agir tout de suite."] : []),
   ]
   const text = lines.join("\n")
   return text.length > MAX_TOTAL ? `${text.slice(0, MAX_TOTAL - 1).trimEnd()}…` : text

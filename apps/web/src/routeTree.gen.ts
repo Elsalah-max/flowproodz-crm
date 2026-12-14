@@ -60,6 +60,7 @@ import { Route as ApiCronMailRouteImport } from './routes/api.cron.mail'
 import { Route as ApiExportKindRouteImport } from './routes/api.export.$kind'
 import { Route as ApiGoogleAdsStatsTokenRouteImport } from './routes/api.google-ads-stats.$token'
 import { Route as ApiGoogleAdsTokenRouteImport } from './routes/api.google-ads.$token'
+import { Route as ApiKapsoWebhookRouteImport } from './routes/api.kapso.webhook'
 import { Route as ApiKonnectWebhookRouteImport } from './routes/api.konnect.webhook'
 import { Route as ApiLeadTokenRouteImport } from './routes/api.lead.$token'
 import { Route as ApiMetaWebhookRouteImport } from './routes/api.meta.webhook'
@@ -75,10 +76,12 @@ import { Route as AppBillingRecurringNewRouteImport } from './routes/_app.billin
 import { Route as ApiAgentDocumentIdRouteImport } from './routes/api.agent.document.$id'
 import { Route as ApiContactDocumentIdRouteImport } from './routes/api.contact.document.$id'
 import { Route as ApiConversionsGoogleTokenRouteImport } from './routes/api.conversions.google.$token'
+import { Route as ApiIntegrationsComposioCallbackRouteImport } from './routes/api.integrations.composio.callback'
 import { Route as ApiIntegrationsGanalyticsStartRouteImport } from './routes/api.integrations.ganalytics.start'
 import { Route as ApiIntegrationsGcalStartRouteImport } from './routes/api.integrations.gcal.start'
 import { Route as ApiIntegrationsGmailCallbackRouteImport } from './routes/api.integrations.gmail.callback'
 import { Route as ApiIntegrationsGmailStartRouteImport } from './routes/api.integrations.gmail.start'
+import { Route as ApiIntegrationsKapsoCallbackRouteImport } from './routes/api.integrations.kapso.callback'
 import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api.integrations.meta.callback'
 import { Route as ApiIntegrationsMetaStartRouteImport } from './routes/api.integrations.meta.start'
 import { Route as ApiMediaFileIdRouteImport } from './routes/api.media.file.$id'
@@ -339,6 +342,11 @@ const ApiGoogleAdsTokenRoute = ApiGoogleAdsTokenRouteImport.update({
   path: '/api/google-ads/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiKapsoWebhookRoute = ApiKapsoWebhookRouteImport.update({
+  id: '/api/kapso/webhook',
+  path: '/api/kapso/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiKonnectWebhookRoute = ApiKonnectWebhookRouteImport.update({
   id: '/api/konnect/webhook',
   path: '/api/konnect/webhook',
@@ -417,6 +425,12 @@ const ApiConversionsGoogleTokenRoute =
     path: '/api/conversions/google/$token',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiIntegrationsComposioCallbackRoute =
+  ApiIntegrationsComposioCallbackRouteImport.update({
+    id: '/api/integrations/composio/callback',
+    path: '/api/integrations/composio/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiIntegrationsGanalyticsStartRoute =
   ApiIntegrationsGanalyticsStartRouteImport.update({
     id: '/api/integrations/ganalytics/start',
@@ -439,6 +453,12 @@ const ApiIntegrationsGmailStartRoute =
   ApiIntegrationsGmailStartRouteImport.update({
     id: '/api/integrations/gmail/start',
     path: '/api/integrations/gmail/start',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiIntegrationsKapsoCallbackRoute =
+  ApiIntegrationsKapsoCallbackRouteImport.update({
+    id: '/api/integrations/kapso/callback',
+    path: '/api/integrations/kapso/callback',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiIntegrationsMetaCallbackRoute =
@@ -516,6 +536,7 @@ export interface FileRoutesByFullPath {
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads-stats/$token': typeof ApiGoogleAdsStatsTokenRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
+  '/api/kapso/webhook': typeof ApiKapsoWebhookRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
@@ -535,10 +556,12 @@ export interface FileRoutesByFullPath {
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/conversions/google/$token': typeof ApiConversionsGoogleTokenRoute
+  '/api/integrations/composio/callback': typeof ApiIntegrationsComposioCallbackRoute
   '/api/integrations/ganalytics/start': typeof ApiIntegrationsGanalyticsStartRoute
   '/api/integrations/gcal/start': typeof ApiIntegrationsGcalStartRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
+  '/api/integrations/kapso/callback': typeof ApiIntegrationsKapsoCallbackRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/api/media/file/$id': typeof ApiMediaFileIdRoute
@@ -592,6 +615,7 @@ export interface FileRoutesByTo {
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads-stats/$token': typeof ApiGoogleAdsStatsTokenRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
+  '/api/kapso/webhook': typeof ApiKapsoWebhookRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
@@ -611,10 +635,12 @@ export interface FileRoutesByTo {
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/conversions/google/$token': typeof ApiConversionsGoogleTokenRoute
+  '/api/integrations/composio/callback': typeof ApiIntegrationsComposioCallbackRoute
   '/api/integrations/ganalytics/start': typeof ApiIntegrationsGanalyticsStartRoute
   '/api/integrations/gcal/start': typeof ApiIntegrationsGcalStartRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
+  '/api/integrations/kapso/callback': typeof ApiIntegrationsKapsoCallbackRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/api/media/file/$id': typeof ApiMediaFileIdRoute
@@ -670,6 +696,7 @@ export interface FileRoutesById {
   '/api/export/$kind': typeof ApiExportKindRoute
   '/api/google-ads-stats/$token': typeof ApiGoogleAdsStatsTokenRoute
   '/api/google-ads/$token': typeof ApiGoogleAdsTokenRoute
+  '/api/kapso/webhook': typeof ApiKapsoWebhookRoute
   '/api/konnect/webhook': typeof ApiKonnectWebhookRoute
   '/api/lead/$token': typeof ApiLeadTokenRoute
   '/api/meta/webhook': typeof ApiMetaWebhookRoute
@@ -689,10 +716,12 @@ export interface FileRoutesById {
   '/api/agent/document/$id': typeof ApiAgentDocumentIdRoute
   '/api/contact/document/$id': typeof ApiContactDocumentIdRoute
   '/api/conversions/google/$token': typeof ApiConversionsGoogleTokenRoute
+  '/api/integrations/composio/callback': typeof ApiIntegrationsComposioCallbackRoute
   '/api/integrations/ganalytics/start': typeof ApiIntegrationsGanalyticsStartRoute
   '/api/integrations/gcal/start': typeof ApiIntegrationsGcalStartRoute
   '/api/integrations/gmail/callback': typeof ApiIntegrationsGmailCallbackRoute
   '/api/integrations/gmail/start': typeof ApiIntegrationsGmailStartRoute
+  '/api/integrations/kapso/callback': typeof ApiIntegrationsKapsoCallbackRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/api/media/file/$id': typeof ApiMediaFileIdRoute
@@ -748,6 +777,7 @@ export interface FileRouteTypes {
     | '/api/export/$kind'
     | '/api/google-ads-stats/$token'
     | '/api/google-ads/$token'
+    | '/api/kapso/webhook'
     | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
@@ -767,10 +797,12 @@ export interface FileRouteTypes {
     | '/api/agent/document/$id'
     | '/api/contact/document/$id'
     | '/api/conversions/google/$token'
+    | '/api/integrations/composio/callback'
     | '/api/integrations/ganalytics/start'
     | '/api/integrations/gcal/start'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
+    | '/api/integrations/kapso/callback'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/api/media/file/$id'
@@ -824,6 +856,7 @@ export interface FileRouteTypes {
     | '/api/export/$kind'
     | '/api/google-ads-stats/$token'
     | '/api/google-ads/$token'
+    | '/api/kapso/webhook'
     | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
@@ -843,10 +876,12 @@ export interface FileRouteTypes {
     | '/api/agent/document/$id'
     | '/api/contact/document/$id'
     | '/api/conversions/google/$token'
+    | '/api/integrations/composio/callback'
     | '/api/integrations/ganalytics/start'
     | '/api/integrations/gcal/start'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
+    | '/api/integrations/kapso/callback'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/api/media/file/$id'
@@ -901,6 +936,7 @@ export interface FileRouteTypes {
     | '/api/export/$kind'
     | '/api/google-ads-stats/$token'
     | '/api/google-ads/$token'
+    | '/api/kapso/webhook'
     | '/api/konnect/webhook'
     | '/api/lead/$token'
     | '/api/meta/webhook'
@@ -920,10 +956,12 @@ export interface FileRouteTypes {
     | '/api/agent/document/$id'
     | '/api/contact/document/$id'
     | '/api/conversions/google/$token'
+    | '/api/integrations/composio/callback'
     | '/api/integrations/ganalytics/start'
     | '/api/integrations/gcal/start'
     | '/api/integrations/gmail/callback'
     | '/api/integrations/gmail/start'
+    | '/api/integrations/kapso/callback'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/api/media/file/$id'
@@ -958,6 +996,7 @@ export interface RootRouteChildren {
   ApiExportKindRoute: typeof ApiExportKindRoute
   ApiGoogleAdsStatsTokenRoute: typeof ApiGoogleAdsStatsTokenRoute
   ApiGoogleAdsTokenRoute: typeof ApiGoogleAdsTokenRoute
+  ApiKapsoWebhookRoute: typeof ApiKapsoWebhookRoute
   ApiKonnectWebhookRoute: typeof ApiKonnectWebhookRoute
   ApiLeadTokenRoute: typeof ApiLeadTokenRoute
   ApiMetaWebhookRoute: typeof ApiMetaWebhookRoute
@@ -966,10 +1005,12 @@ export interface RootRouteChildren {
   ApiAgentDocumentIdRoute: typeof ApiAgentDocumentIdRoute
   ApiContactDocumentIdRoute: typeof ApiContactDocumentIdRoute
   ApiConversionsGoogleTokenRoute: typeof ApiConversionsGoogleTokenRoute
+  ApiIntegrationsComposioCallbackRoute: typeof ApiIntegrationsComposioCallbackRoute
   ApiIntegrationsGanalyticsStartRoute: typeof ApiIntegrationsGanalyticsStartRoute
   ApiIntegrationsGcalStartRoute: typeof ApiIntegrationsGcalStartRoute
   ApiIntegrationsGmailCallbackRoute: typeof ApiIntegrationsGmailCallbackRoute
   ApiIntegrationsGmailStartRoute: typeof ApiIntegrationsGmailStartRoute
+  ApiIntegrationsKapsoCallbackRoute: typeof ApiIntegrationsKapsoCallbackRoute
   ApiIntegrationsMetaCallbackRoute: typeof ApiIntegrationsMetaCallbackRoute
   ApiIntegrationsMetaStartRoute: typeof ApiIntegrationsMetaStartRoute
   ApiMediaFileIdRoute: typeof ApiMediaFileIdRoute
@@ -1334,6 +1375,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGoogleAdsTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/kapso/webhook': {
+      id: '/api/kapso/webhook'
+      path: '/api/kapso/webhook'
+      fullPath: '/api/kapso/webhook'
+      preLoaderRoute: typeof ApiKapsoWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/konnect/webhook': {
       id: '/api/konnect/webhook'
       path: '/api/konnect/webhook'
@@ -1439,6 +1487,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiConversionsGoogleTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/integrations/composio/callback': {
+      id: '/api/integrations/composio/callback'
+      path: '/api/integrations/composio/callback'
+      fullPath: '/api/integrations/composio/callback'
+      preLoaderRoute: typeof ApiIntegrationsComposioCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/integrations/ganalytics/start': {
       id: '/api/integrations/ganalytics/start'
       path: '/api/integrations/ganalytics/start'
@@ -1465,6 +1520,13 @@ declare module '@tanstack/react-router' {
       path: '/api/integrations/gmail/start'
       fullPath: '/api/integrations/gmail/start'
       preLoaderRoute: typeof ApiIntegrationsGmailStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/integrations/kapso/callback': {
+      id: '/api/integrations/kapso/callback'
+      path: '/api/integrations/kapso/callback'
+      fullPath: '/api/integrations/kapso/callback'
+      preLoaderRoute: typeof ApiIntegrationsKapsoCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/integrations/meta/callback': {
@@ -1611,6 +1673,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiExportKindRoute: ApiExportKindRoute,
   ApiGoogleAdsStatsTokenRoute: ApiGoogleAdsStatsTokenRoute,
   ApiGoogleAdsTokenRoute: ApiGoogleAdsTokenRoute,
+  ApiKapsoWebhookRoute: ApiKapsoWebhookRoute,
   ApiKonnectWebhookRoute: ApiKonnectWebhookRoute,
   ApiLeadTokenRoute: ApiLeadTokenRoute,
   ApiMetaWebhookRoute: ApiMetaWebhookRoute,
@@ -1619,10 +1682,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentDocumentIdRoute: ApiAgentDocumentIdRoute,
   ApiContactDocumentIdRoute: ApiContactDocumentIdRoute,
   ApiConversionsGoogleTokenRoute: ApiConversionsGoogleTokenRoute,
+  ApiIntegrationsComposioCallbackRoute: ApiIntegrationsComposioCallbackRoute,
   ApiIntegrationsGanalyticsStartRoute: ApiIntegrationsGanalyticsStartRoute,
   ApiIntegrationsGcalStartRoute: ApiIntegrationsGcalStartRoute,
   ApiIntegrationsGmailCallbackRoute: ApiIntegrationsGmailCallbackRoute,
   ApiIntegrationsGmailStartRoute: ApiIntegrationsGmailStartRoute,
+  ApiIntegrationsKapsoCallbackRoute: ApiIntegrationsKapsoCallbackRoute,
   ApiIntegrationsMetaCallbackRoute: ApiIntegrationsMetaCallbackRoute,
   ApiIntegrationsMetaStartRoute: ApiIntegrationsMetaStartRoute,
   ApiMediaFileIdRoute: ApiMediaFileIdRoute,

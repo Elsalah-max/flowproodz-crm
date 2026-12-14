@@ -232,6 +232,13 @@ export function evidenceFound(evidence: string, knowledge: string) {
   return words.filter((w) => known.has(w)).length / words.length >= 0.8
 }
 
+/** « Je cherche du travail », « vous recrutez ? », « mon CV », en français, en tunisien ou en arabe. */
+export const isJobSeeking = (text: string) =>
+  /\b(?:je\s+)?(?:cherche|recherche)\s+(?:du\s+|un\s+|une\s+)?(?:travail|emploi|boulot|job)\b|\b(?:vous\s+)?recrutez(?:-vous)?\s*\?|\brecrutement\s+en\s+cours\b|\b(?:mon|ma)\s+(?:cv|c\.v|candidature)\b|\bcandidature\s+spontan|\bpostuler\b|\boffre\s+d['’]emploi\b|\b(?:nlawej|nlawwej|n9alleb|nfarrej)\s+3?a?la?\s+(?:5edma|khedma|kheddma)\b|نلوّج\s+على\s+خدمة|نحب\s+نخدم\s+عندكم|تطلبو\s+في\s+(?:خدامة|عمال)/i.test(text)
+
+/** Le secteur de l'entreprise est-il le recrutement (là, quelqu'un qui cherche du travail est un client) ? */
+export const isRecruitmentBusiness = (text: string) => /recrut|int[ée]rim|placement de personnel|ressources humaines|cabinet rh|chasseur de t[êe]tes/i.test(text)
+
 /** Message d'attente quand le sujet est lié au métier mais absent de la mémoire (une question part au propriétaire). */
 export const CHECK_TEXTS = {
   fr: "Je vérifie ce point et je reviens vers vous très vite.",
@@ -265,15 +272,77 @@ export type TopicDecision =
   | { action: "not_sold"; reply: string }
   | { action: "silent"; note: string }
 
+/** Sujet méta/technique inventé par un modèle local (« prochain_msg », « commande client », « Demande initiale : … ») : jamais un vrai produit. */
+export const isMetaNotSoldSubject = (subject: string) => {
+  const s = subject.trim()
+  if (!s) return false
+  if (/[_:]/.test(s)) return true
+  if (s.split(/\s+/).length > 5) return true
+  return /\b(demande|client|commande|livraison|colis|message|msg|prochain|initiale?|info|informations?|prix|tarifs?|devis|offres?|catalogue|catalog|besoin|validation|associ[eé]|conjoint|femme|mari|patron|refus[eé]?e?|crm|interne|question|sujet|statut|budget|reclamation)\b/i.test(
+    normalize(s),
+  )
+}
+
+/** Message après-vente / suivi (commande, livraison, retour, paiement, devis) : jamais « produit non vendu ». */
+export const isAfterSalesMessage = (customerText: string) =>
+  /\b(commande|command[eé]|livraison|livr[eé]|colis|suivi|remboursement|rembourser|retour|[eé]change|retard|facture|devis|paiement|re[cç]u)\b/i.test(normalize(customerText))
+
+/** Question liée au métier du voyage/tourisme mais souvent hors fiche (visa, passeport, assurance voyage) → vérifier auprès du propriétaire plutôt que refuser. */
+const isTravelAdjacentQuestion = (customerText: string, activity: string) =>
+  /\b(voyage|sejour|circuit|hotel|billet|tourisme|omra)\b/i.test(normalize(activity)) && /\b(visas?|passeports?| formalites?|invitation|consulat|ambassade)\b/i.test(normalize(customerText))
+
+/** Le message du client parle manifestement d'une offre ou d'un synonyme direct de l'activité de l'entreprise. */
+export function customerMatchesActivity(customerText: string, activity: string): boolean {
+  const c = normalize(customerText)
+  const a = normalize(activity)
+  if (!c || !a) return false
+  // Synonymes réseaux sociaux ↔ Facebook / Instagram / TikTok / LinkedIn / Community management
+  if (/\b(reseaux sociaux|social media|meta ads|community)\b/.test(a) && /\b(facebook|instagram|tiktok|linkedin|reseaux|page fb|pubs?|publicite|sponsoring)\b/.test(c)) return true
+  const stop = new Set(["avec", "pour", "dans", "sans", "plus", "moins", "chez", "votre", "notre", "vous", "nous", "jours", "mois", "annee", "individuelle", "mesure"])
+  const actWords = new Set(a.split(" ").filter((w) => w.length >= 4 && !stop.has(w)))
+  for (const w of c.split(" ")) {
+    if (w.length >= 4 && !stop.has(w) && actWords.has(w)) return true
+  }
+  return false
+}
+
 /**
  * Décision du LOGICIEL sur le lien entre le message et l'entreprise.
  * knownClient : client existant (statut actif, opportunité, devis ou facture) → jamais de silence, jamais « pas pour nous ».
  * modelDeferred : l'Agent a déjà choisi de demander au propriétaire ou de passer la main → on respecte son choix.
  */
-export function decideTopic(i: { topic: Topic; evidenceOk: boolean; knownClient: boolean; modelDeferred: boolean; arabic: boolean; customerText: string; org: string; activity: string }): TopicDecision {
+export function decideTopic(i: {
+  topic: Topic
+  evidenceOk: boolean
+  knownClient: boolean
+  modelDeferred: boolean
+  arabic: boolean
+  customerText: string
+  org: string
+  activity: string
+  subjectInFiche?: boolean
+  recruitment?: boolean
+  ongoingConversation?: boolean
+}): TopicDecision {
   const lang = i.arabic ? "ar" : "fr"
   const t = i.topic
   if (i.knownClient && (t.category === "non_commercial" || t.category === "produit_non_vendu")) return { action: "answer" }
+  // Une candidature se reconnaît aussi par le CODE, quel que soit le classement du modèle (vu au banc local : « nous ne proposons pas
+  // « Recherche de travail » »). Jamais pour une agence de recrutement (ce sont ses clients) ni pour un client existant.
+  if (!i.knownClient && !i.recruitment && isJobSeeking(i.customerText)) return { action: "silent", note: nonCommercialNote("candidature") }
+  // Le modèle dit « produit non vendu » alors que ce produit figure dans la fiche, ou que la conversation est déjà engagée,
+  // ou qu'il s'agit de SAV / d'un sujet méta inventé par un modèle local (« prochain_msg », « commande client »…) : l'Agent répond en commercial.
+  if (t.category === "produit_non_vendu") {
+    if (i.subjectInFiche || i.ongoingConversation || isAfterSalesMessage(i.customerText) || isMetaNotSoldSubject(t.subject)) return { action: "answer" }
+    if (!i.modelDeferred && isTravelAdjacentQuestion(i.customerText, i.activity)) {
+      return {
+        action: "check_owner",
+        reply: CHECK_TEXTS[lang],
+        question: `Un client demande : « ${i.customerText.replace(/\s+/g, " ").slice(0, 240)} ». Ce point n'est pas précisé dans la fiche : que dois-je lui répondre ?`,
+      }
+    }
+    if (customerMatchesActivity(i.customerText, i.activity)) return { action: "answer" }
+  }
   if (t.category === "non_commercial" && t.kind) return { action: "silent", note: nonCommercialNote(t.kind) }
   if (t.category === "produit_non_vendu") return { action: "not_sold", reply: NOT_SOLD_TEXTS[lang](t.subject, i.org, i.activity) }
   const unproven = t.category === "lie_au_metier" || (t.category === "perimetre" && !i.evidenceOk)

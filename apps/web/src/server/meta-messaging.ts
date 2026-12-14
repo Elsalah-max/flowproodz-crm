@@ -5,6 +5,7 @@ import { orgHasAgent, transcribeAudio } from "./agent-llm"
 import { decryptSecret, hmacHex, safeEqual } from "./crypto"
 import { receiveMessage } from "./inbound"
 import { handleOwnerWhatsAppMessage, matchesOwnerNumber } from "./agent-owner-chat"
+import { kapsoConnection, kapsoWhatsappProxyBase } from "./kapso-messaging"
 import { markVoice } from "@/lib/understanding"
 
 // Messagerie Meta côté serveur : réception (webhook) et envoi des messages WhatsApp (Cloud API),
@@ -20,15 +21,26 @@ export function validSignature(raw: string, header: string | null) {
   return safeEqual(header.slice(7), hmacHex(secret, raw))
 }
 
-/** Connexion WhatsApp d'un espace : identifiant du numéro et jeton. */
-export async function whatsappConnection(orgId: string) {
+/**
+ * Connexion WhatsApp d'un espace :
+ * 1. Priorité à la connexion Meta directe (compte propriétaire de la plateforme / Proodz).
+ * 2. Sinon, connexion Kapso de l'espace client (multi-clients SaaS).
+ */
+export async function whatsappConnection(orgId: string): Promise<{ mode: "meta" | "kapso"; base: string; authHeaders: Record<string, string>; phoneNumberId: string; number: string; token: string } | null> {
   const [row] = await db.select().from(integrationMeta).where(and(eq(integrationMeta.organizationId, orgId), eq(integrationMeta.kind, "whatsapp"))).limit(1)
-  if (!row) return null
-  try {
-    return { phoneNumberId: row.accountId, number: row.accountName, token: decryptSecret(row.tokenEnc) }
-  } catch {
-    return null
+  if (row) {
+    try {
+      const token = decryptSecret(row.tokenEnc)
+      return { mode: "meta", base: graphBase(), authHeaders: { authorization: `Bearer ${token}` }, phoneNumberId: row.accountId, number: row.accountName, token }
+    } catch {
+      // jeton illisible
+    }
   }
+  const kapso = await kapsoConnection(orgId)
+  if (kapso) {
+    return { mode: "kapso", base: kapsoWhatsappProxyBase(), authHeaders: { "X-API-Key": kapso.apiKey }, phoneNumberId: kapso.phoneNumberId, number: kapso.number, token: kapso.apiKey }
+  }
+  return null
 }
 
 /** Numéro au format attendu par WhatsApp : chiffres seulement, avec l'indicatif (216 par défaut pour un numéro tunisien à 8 chiffres). */
@@ -45,9 +57,9 @@ export class WhatsAppError extends Error {}
 export async function sendWhatsAppText(orgId: string, toPhone: string, text: string) {
   const conn = await whatsappConnection(orgId)
   if (!conn) throw new WhatsAppError("WhatsApp n'est pas connecté : ouvrez Intégrations > WhatsApp.")
-  const res = await fetch(`${graphBase()}/${conn.phoneNumberId}/messages`, {
+  const res = await fetch(`${conn.base}/${conn.phoneNumberId}/messages`, {
     method: "POST",
-    headers: { authorization: `Bearer ${conn.token}`, "content-type": "application/json" },
+    headers: { ...conn.authHeaders, "content-type": "application/json" },
     body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: waNumber(toPhone), type: "text", text: { preview_url: true, body: text.slice(0, 4096) } }),
     signal: AbortSignal.timeout(15_000),
   })
@@ -83,14 +95,14 @@ export async function sendWhatsAppMedia(orgId: string, toPhone: string, file: { 
   form.append("messaging_product", "whatsapp")
   form.append("type", file.mime)
   form.append("file", new Blob([new Uint8Array(file.data)], { type: file.mime }), file.filename)
-  const up = await fetch(`${graphBase()}/${conn.phoneNumberId}/media`, { method: "POST", headers: { authorization: `Bearer ${conn.token}` }, body: form, signal: AbortSignal.timeout(30_000) })
+  const up = await fetch(`${conn.base}/${conn.phoneNumberId}/media`, { method: "POST", headers: { ...conn.authHeaders }, body: form, signal: AbortSignal.timeout(30_000) })
   const upJson = (await up.json().catch(() => ({}))) as { id?: string; error?: { code?: number; message?: string } }
   if (!up.ok || !upJson.id) throw whatsappFailure(upJson, "le fichier")
   const caption = file.caption ? file.caption.slice(0, 1024) : undefined
   const media = file.kind === "document" ? { id: upJson.id, filename: file.filename, ...(caption ? { caption } : {}) } : { id: upJson.id, ...(caption ? { caption } : {}) }
-  const res = await fetch(`${graphBase()}/${conn.phoneNumberId}/messages`, {
+  const res = await fetch(`${conn.base}/${conn.phoneNumberId}/messages`, {
     method: "POST",
-    headers: { authorization: `Bearer ${conn.token}`, "content-type": "application/json" },
+    headers: { ...conn.authHeaders, "content-type": "application/json" },
     body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: waNumber(toPhone), type: file.kind, [file.kind]: media }),
     signal: AbortSignal.timeout(15_000),
   })

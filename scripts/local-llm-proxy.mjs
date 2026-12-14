@@ -57,6 +57,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
+    const t0 = Date.now()
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     const body = chunks.length ? Buffer.concat(chunks) : undefined
@@ -71,6 +72,8 @@ const server = http.createServer(async (req, res) => {
     })
 
     const text = await upstream.text()
+    const ms = Date.now() - t0
+    console.log(`[local-llm-proxy] ${new Date().toLocaleTimeString("fr-FR")} ${method} ${path} → HTTP ${upstream.status} (${(ms / 1000).toFixed(1)}s)`)
     res.writeHead(upstream.status, {
       "content-type": upstream.headers.get("content-type") || "application/json",
     })

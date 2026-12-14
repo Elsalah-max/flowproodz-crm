@@ -273,6 +273,13 @@ export const postMessage = createServerFn({ method: "POST" })
           .set({ status: "cancelled", decidedAt: new Date() })
           .where(and(eq(agentAction.conversationId, conv.id), eq(agentAction.status, "pending"), eq(agentAction.kind, "reply")))
     })
+    // Même quand le propriétaire ou l'équipe répond à la main, l'Agent résume automatiquement l'échange dans la fiche CRM (en arrière-plan, sans jamais rien envoyer au client).
+    if (delivery && conv.contactId) {
+      const cid = conv.contactId
+      void import("./agent-inbox-core")
+        .then((m) => m.silentSummarizeConversation(organizationId, conv.id, cid))
+        .catch((e) => console.error("[inbox] résumé silencieux réponse manuelle", e))
+    }
     return { ok: true, delivery, viaApi: !!externalId }
   })
 

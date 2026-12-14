@@ -163,6 +163,8 @@ export const contact = pgTable("contact", {
   /** Responsable chez nous (membre de l'équipe) et date de début de la relation, pour les clients actifs. */
   ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
   clientSince: date("client_since", { mode: "string" }),
+  /** Si true, l'Agent ne répond jamais automatiquement à ce contact (géré à la main), mais continue de résumer les échanges dans le CRM. */
+  agentDisabled: boolean("agent_disabled").notNull().default(false),
   archived: boolean("archived").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -1096,3 +1098,39 @@ export const agentAudit = pgTable("agent_audit", {
   createdAt: createdAt(),
   finishedAt: timestamp("finished_at"),
 })
+
+/** WhatsApp multi-clients via Kapso (migration 057) : coexiste avec integration_meta (connexion Meta directe du compte éditeur). */
+export const integrationKapso = pgTable("integration_kapso", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  customerId: text("customer_id").notNull(),
+  phoneNumberId: text("phone_number_id").unique(),
+  phoneNumber: text("phone_number"),
+  webhookId: text("webhook_id"),
+  webhookSecretEnc: text("webhook_secret_enc"),
+  /** pending | connected | disconnected */
+  status: text("status").notNull().default("pending"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+/** Intégrations OAuth clients via Composio (migration 057) : limitées strictement aux plateformes de la liste blanche Flowproodz. */
+export const integrationComposio = pgTable(
+  "integration_composio",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** gmail | googlecalendar | googleanalytics | googlesheets | facebook | instagram */
+    toolkit: text("toolkit").notNull(),
+    authConfigId: text("auth_config_id").notNull(),
+    connectedAccountId: text("connected_account_id").notNull(),
+    accountLabel: text("account_label"),
+    /** pending | active | disconnected */
+    status: text("status").notNull().default("pending"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.toolkit] })],
+)

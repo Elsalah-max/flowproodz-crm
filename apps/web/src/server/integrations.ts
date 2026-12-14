@@ -13,6 +13,8 @@ import { authed, notDemo, ownerNotDemo } from "./session"
 import { META_KINDS, WEBHOOK_EVENTS, idInput, newId } from "./util"
 import type { MetaKind } from "./util"
 import { auditS } from "./audit"
+import { composioStatusOf } from "./composio-run"
+import { kapsoStatusOf } from "./kapso-messaging"
 import { assertPublicUrl, deliverToWebhook, emitEvent } from "./webhooks"
 import { phone8Of } from "./contact-match-core"
 
@@ -43,11 +45,16 @@ export const getIntegrations = createServerFn({ method: "GET" })
       .orderBy(desc(apiRequestLog.createdAt))
       .limit(20)
     const owner = context.session.role === "owner"
+    const platformAdmin = !!context.session.platformAdmin
+    const [kapso, composio] = await Promise.all([kapsoStatusOf(orgId), composioStatusOf(orgId)])
     const metaRows = await db.select({ kind: integrationMeta.kind, accountName: integrationMeta.accountName, detail: integrationMeta.detail }).from(integrationMeta).where(eq(integrationMeta.organizationId, orgId))
     const connections: Partial<Record<MetaKind, { name: string; detail: string | null }>> = {}
     for (const r of metaRows) if ((META_KINDS as readonly string[]).includes(r.kind)) connections[r.kind as MetaKind] = { name: r.accountName, detail: r.detail }
     return {
       meta: { enabled: metaEnabled(), connections },
+      kapso,
+      composio,
+      platformAdmin,
       owner,
       plan: context.session.plan,
       mcpUrl: `${publicBaseUrl()}/api/mcp`,

@@ -96,3 +96,11 @@ test("« Tu sais qui je suis ? » : reconnu, réponse FIXE avec son nom et son e
   assert.match(r, /Youssef, ton commercial chez Proodz/)
   assert.doesNotMatch(r, /CRM \?|numéro \?|quel est ton num/i)
 })
+
+test("Campagnes publicitaires : LANCER ou MODIFIER une pub est refusé, mais DEMANDER un rapport ou une analyse passe toujours", () => {
+  for (const t of ["Lance-moi une campagne pub Facebook", "tu peux lancer une campagne publicitaire ?", "Crée une campagne Google Ads", "Augmente le budget de ma campagne Meta"])
+    assert.equal(detectOutOfRole(t), "launch_ads", t)
+  for (const t of ["Donne-moi un rapport de ma campagne publicitaire", "Quel est le rapport de mes campagnes Meta Ads ?", "Analyse mes pubs Google Ads", "Qui a visité mon site cette semaine ?"])
+    assert.equal(detectOutOfRole(t), null, t)
+  assert.match(ownerRefusal("launch_ads"), /je ne lance ni ne modifie aucune campagne publicitaire/)
+})
