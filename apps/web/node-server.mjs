@@ -56,8 +56,62 @@ const wantsMarkdown = (request) => {
   return accept.includes("text/markdown") && !accept.includes("text/html")
 }
 
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"])
+const CSRF_EXEMPT_PREFIXES = [
+  "/api/meta/webhook",
+  "/api/kapso/webhook",
+  "/api/konnect/webhook",
+  "/api/pay/flouci",
+  "/api/v1/",
+  "/api/mcp",
+  "/api/cron/",
+  "/api/lead/",
+  "/api/google-ads/",
+  "/api/google-ads-stats/",
+  "/api/conversions/",
+]
+
+function isAllowedOrigin(originHeader, request) {
+  if (!originHeader) return true
+  let originUrl
+  try {
+    originUrl = new URL(originHeader)
+  } catch {
+    return false
+  }
+  const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").split(",")[0].trim().toLowerCase()
+  if (host && originUrl.host.toLowerCase() === host) return true
+  const configured = process.env.BETTER_AUTH_URL || process.env.APP_URL
+  if (configured) {
+    try {
+      if (new URL(configured).origin === originUrl.origin) return true
+    } catch {}
+  }
+  return false
+}
+
 async function handle(request) {
-  const path = new URL(request.url).pathname
+  const url = new URL(request.url)
+  const path = url.pathname
+
+  // 1. Forcer HTTPS en production derrière un reverse-proxy (sauf /healthz pour Docker).
+  const forwardedProto = (request.headers.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase()
+  if (process.env.NODE_ENV === "production" && forwardedProto === "http" && path !== "/healthz") {
+    const httpsUrl = new URL(request.url)
+    httpsUrl.protocol = "https:"
+    const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || "").split(",")[0].trim()
+    if (host) httpsUrl.host = host
+    return Response.redirect(httpsUrl.toString(), 301)
+  }
+
+  // 2. Protection CSRF (vérification Origin) sur les requêtes mutantes authentifiées par cookie.
+  if (MUTATING_METHODS.has(request.method) && !CSRF_EXEMPT_PREFIXES.some((p) => path.startsWith(p))) {
+    const origin = request.headers.get("origin")
+    if (origin && !isAllowedOrigin(origin, request)) {
+      return Response.json({ error: "Requête cross-site refusée (protection CSRF)." }, { status: 403, headers: SECURITY_HEADERS })
+    }
+  }
+
   if (path === "/.well-known/mcp/server-card.json" && (request.method === "GET" || request.method === "HEAD")) {
     return Response.json(MCP_SERVER_CARD, { headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff" } })
   }

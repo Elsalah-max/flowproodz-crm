@@ -5,6 +5,7 @@ import { db } from "@/db"
 import { company, contact, contactCampaign, contactDocument, invoice, invoicePayment, user } from "@/db/schema"
 import { DOCUMENT_TYPES } from "@/lib/agent-profile"
 import { authed } from "./session"
+import { detectMime } from "./media-library-core"
 import { idInput, likePattern, newId, optText } from "./util"
 import { withCountry } from "./contacts"
 
@@ -175,6 +176,12 @@ export const uploadContactDocument = createServerFn({ method: "POST" })
     const buf = Buffer.from(data.base64, "base64")
     if (buf.length === 0) throw new Error("Le fichier est vide")
     if (buf.length > MAX_CLIENT_DOCUMENT_BYTES) throw new Error(`Fichier trop lourd : ${Math.round(MAX_CLIENT_DOCUMENT_BYTES / (1024 * 1024))} Mo au plus.`)
+    if (mime.startsWith("text/")) {
+      if (buf.includes(0)) throw new Error("Fichier texte invalide.")
+    } else {
+      const detected = detectMime(buf)
+      if (!detected || detected !== mime) throw new Error("Le contenu du fichier ne correspond pas au format annoncé (PDF, PNG, JPEG ou WebP requis).")
+    }
     const existing = await db.select({ id: contactDocument.id }).from(contactDocument).where(eq(contactDocument.contactId, data.contactId))
     if (existing.length >= MAX_CLIENT_DOCUMENTS) throw new Error(`${MAX_CLIENT_DOCUMENTS} documents au plus pour ce client : supprimez-en un d'abord.`)
     const textContent = mime.startsWith("text/") ? buf.toString("utf8").slice(0, 200_000) : null
