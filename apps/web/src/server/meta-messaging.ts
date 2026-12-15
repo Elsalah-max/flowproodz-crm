@@ -6,7 +6,7 @@ import { decryptSecret, hmacHex, safeEqual } from "./crypto"
 import { receiveMessage } from "./inbound"
 import { handleOwnerWhatsAppMessage, matchesOwnerNumber } from "./agent-owner-chat"
 import { kapsoConnection, kapsoWhatsappProxyBase } from "./kapso-messaging"
-import { markVoice } from "@/lib/understanding"
+import { UNHEARD_VOICE_PREFIX, markVoice } from "@/lib/understanding"
 
 // Messagerie Meta côté serveur : réception (webhook) et envoi des messages WhatsApp (Cloud API),
 // Messenger (Page Facebook) et Instagram (messages privés du compte professionnel relié à la Page).
@@ -329,7 +329,11 @@ export async function handleMetaWebhook(payload: Payload) {
           if (dup) continue
           const transcribed = m.type === "audio" && m.audio?.id ? await transcribeIncomingAudio(conn.orgId, m.audio.id) : null
           // Une note vocale transcrite est marquée comme telle : l'Agent sait que des mots peuvent être faux (protocole de compréhension).
-          const text = transcribed ? markVoice(transcribed) : waText(m).trim() || "[Message vide]"
+          const text = transcribed
+            ? markVoice(transcribed)
+            : m.type === "audio"
+              ? `${UNHEARD_VOICE_PREFIX} — transcription indisponible]`
+              : waText(m).trim() || "[Message vide]"
           // Message venant du numéro WhatsApp du propriétaire : discussion avec l'Agent (CRM), jamais traité comme un prospect.
           const [st] = await db.select({ ownerWhatsapp: agentSettings.ownerWhatsapp }).from(agentSettings).where(eq(agentSettings.organizationId, conn.orgId)).limit(1)
           if (matchesOwnerNumber(st?.ownerWhatsapp, m.from)) {
