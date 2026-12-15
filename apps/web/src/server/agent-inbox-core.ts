@@ -368,6 +368,13 @@ export async function explainSkip(orgId: string, convId: string, reason: keyof t
 /** Message d'attente envoyé au client (mode automatique) quand l'Agent ne peut pas répondre : honnête, sans promesse, dans le canal de la conversation. */
 export const FAILURE_HOLD_TEXT = "Merci pour votre message, nous revenons vers vous très vite."
 
+// Plusieurs livraisons du même webhook peuvent entrer en même temps (WhatsApp/Kapso
+// réessaie tant qu'il n'a pas reçu son accusé). La vérification en base ci-dessous
+// ne suffit pas contre cette course : deux requêtes peuvent toutes les deux voir
+// « aucune note » avant que la première ne l'insère. Ce verrou court empêche donc
+// les alertes identiques envoyées en parallèle par un même processus web.
+const failureInFlight = new Set<string>()
+
 /**
  * L'Agent n'a PAS pu répondre (panne du modèle, limite atteinte, clé absente…) : jamais en silence.
  * - une note interne dit pourquoi (une seule fois toutes les 6 h par conversation) ;
@@ -376,10 +383,13 @@ export const FAILURE_HOLD_TEXT = "Merci pour votre message, nous revenons vers v
  * Seulement pour un espace dont l'Agent a été réglé. Ne lève jamais d'erreur.
  */
 export async function reportFailure(orgId: string, convId: string, reason: string, noteText?: string) {
+  const text = noteText ?? `L'Agent n'a pas pu répondre : ${reason}.`
+  const lockKey = `${orgId}:${convId}:${text}`
+  if (failureInFlight.has(lockKey)) return
+  failureInFlight.add(lockKey)
   try {
     const [cfg] = await db.select({ id: agentSettings.organizationId }).from(agentSettings).where(eq(agentSettings.organizationId, orgId)).limit(1)
     if (!cfg) return
-    const text = noteText ?? `L'Agent n'a pas pu répondre : ${reason}.`
     const since = new Date(Date.now() - 6 * 3_600_000)
     const [already] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, text), gt(message.createdAt, since))).limit(1)
     if (already) return
@@ -398,6 +408,8 @@ export async function reportFailure(orgId: string, convId: string, reason: strin
     }
   } catch (e) {
     console.error("[agent] signalement d'un échec", e)
+  } finally {
+    failureInFlight.delete(lockKey)
   }
 }
 
