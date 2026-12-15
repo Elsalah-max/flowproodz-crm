@@ -20,6 +20,10 @@ export type LlmRoute = {
 
 const clean = (v: string | undefined) => (v ?? "").trim()
 
+// Production Flowproodz uses one approved local model. Keep the lock tied to
+// the named tunnel so local/unit-test routes can still exercise other models.
+const LOCKED_PRODUCTION_MODEL = "qwen3:14b-32k"
+
 const normalizeBaseUrl = (url: string) => {
   const u = url.replace(/\/+$/, "")
   return u.endsWith("/v1") ? u : `${u}/v1`
@@ -54,8 +58,9 @@ export function isAnyLlmConfigured(env: LlmEnv = process.env): boolean {
 export function resolveLlmRoute(requestedModel: string, env: LlmEnv = process.env): LlmRoute | null {
   const openaiKey = clean(env.OPENAI_API_KEY)
   const localUrlRaw = clean(env.LOCAL_LLM_BASE_URL)
-  const localFast = clean(env.LOCAL_LLM_MODEL)
-  const localSmart = clean(env.LOCAL_LLM_SMART_MODEL)
+  const lockedProduction = localUrlRaw.includes("llm.flowproodz.com/v1")
+  const localFast = lockedProduction ? LOCKED_PRODUCTION_MODEL : clean(env.LOCAL_LLM_MODEL)
+  const localSmart = lockedProduction ? LOCKED_PRODUCTION_MODEL : clean(env.LOCAL_LLM_SMART_MODEL)
   const hasLocal = Boolean(localUrlRaw && localFast)
 
   const localRoute = (localModel: string): LlmRoute => ({
@@ -65,7 +70,7 @@ export function resolveLlmRoute(requestedModel: string, env: LlmEnv = process.en
     apiKey: clean(env.LOCAL_LLM_API_KEY) || "ollama",
     timeoutMs: parseTimeout(env.LOCAL_LLM_TIMEOUT_MS, 90_000),
     think: parseBool(env.LOCAL_LLM_THINK, false),
-    fallbackOpenAi: openaiKey && parseBool(env.LOCAL_LLM_FALLBACK_OPENAI, true) ? { model: requestedModel, apiKey: openaiKey } : null,
+    fallbackOpenAi: lockedProduction ? null : openaiKey && parseBool(env.LOCAL_LLM_FALLBACK_OPENAI, true) ? { model: requestedModel, apiKey: openaiKey } : null,
   })
 
   const openaiRoute = (): LlmRoute => ({
