@@ -120,5 +120,8 @@ test("Briefing PDG complet (business, pub, visiteurs site, prospects chauds)", (
   assert.match(t, /340 visiteurs actifs/)
   assert.match(t, /Meta 120 USD → 14 prospects CRM/)
   assert.match(t, /Karim Ben Ali \(chaud\)/)
+  assert.match(t, /🎯 Ordres du jour \(priorités commerciales\)/)
+  assert.match(t, /1\. Closer en priorité : appelle ou envoie un devis aujourd'hui à Karim Ben Ali/)
+  assert.match(t, /2\. Sécuriser le cash : relance les 2 factures en retard \(1 500 TND\)/)
   assert.match(t, /Réponds ici « qui relancer »/)
 })

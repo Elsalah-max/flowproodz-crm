@@ -5,10 +5,11 @@ import { db } from "@/db"
 import { agentAction, agentChat, agentChatMessage, agentSettings } from "@/db/schema"
 import { MODEL_FAST, MODEL_SMART, REPLY_MODES } from "@/lib/agent-config"
 import { AgentUnavailable, agentQuota, businessContext, callModel, isAgentConfigured } from "./agent-llm"
-import { detectOutOfRole, ownerRefusal } from "@/lib/role-scope"
+import { detectOutOfRole, ownerRefusal, stripUnneededConfirm } from "@/lib/role-scope"
 import { auditAllowsAutoFor } from "./agent-audit"
 import type { ChatMessage } from "./agent-llm"
 import { settingsOf } from "./agent-inbox-core"
+import { stripOwnerSelfIntro } from "./reply-guard"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
 import { authed } from "./session"
 import { auditS } from "./audit"
@@ -114,6 +115,7 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     // Demande hors du rôle d'un commercial : réponse FIXE, sans modèle.
     const outOfRole = detectOutOfRole(data.text)
     let answer = outOfRole ? ownerRefusal(outOfRole) : ""
+    let actionProposed = false
     try {
       for (let step = 0; step < MAX_STEPS && !answer; step++) {
         const res = await callModel({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 4096, effort: "low" })
@@ -125,6 +127,7 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
         for (const tc of res.toolCalls) {
           try {
             const r = await runChatTool(ctx, tc.name, tc.input)
+            if (r.actionId) actionProposed = true
             messages.push({ role: "tool", toolCallId: tc.id, content: r.text })
           } catch (e) {
             messages.push({ role: "tool", toolCallId: tc.id, content: `Erreur : ${e instanceof Error ? e.message : "inconnue"}` })
@@ -135,7 +138,8 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     } catch (e) {
       answer = e instanceof AgentUnavailable ? e.message : "L'Agent n'a pas pu répondre. Réessayez dans un instant."
     }
-    await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: answer || "…" })
+    const cleaned = stripOwnerSelfIntro(actionProposed ? answer : stripUnneededConfirm(answer), data.text)
+    await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: cleaned || "…" })
     await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
     return { chatId }
   })

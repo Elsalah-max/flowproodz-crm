@@ -96,6 +96,7 @@ export function formatAgentDigest(d: AgentDigestInput): string {
   }
 
   const bizLines: string[] = []
+  const orders: string[] = []
   if (d.business) {
     const b = d.business
     const fmt = (n: number) => `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(n).replace(/[\u00a0\u202f]/g, " ")} ${b.currency}`
@@ -108,11 +109,42 @@ export function formatAgentDigest(d: AgentDigestInput): string {
     )
     if (typeof b.siteUsers7d === "number") bizLines.push(`• 🌐 Site web (7 j) : ${b.siteUsers7d} ${plural(b.siteUsers7d, "visiteur actif", "visiteurs actifs")}`)
     if (b.adsSummary7d) bizLines.push(`• 📣 Publicité (7 j) : ${cut(b.adsSummary7d, 120)}`)
+
+    // Ordres d'action priorisés du directeur commercial (100 % basés sur les vrais chiffres du CRM)
+    if (d.questions.count > 0 || d.handoffs.count > 0) {
+      const parts: string[] = []
+      if (d.questions.count > 0) parts.push(`réponds aux ${d.questions.count} ${plural(d.questions.count, "question", "questions")} (REPONSE <ref>)`)
+      if (d.handoffs.count > 0) parts.push(`reprends ${d.handoffs.count} ${plural(d.handoffs.count, "conversation transmise", "conversations transmises")}`)
+      orders.push(`Débloquer en urgence : ${parts.join(" et ")}.`)
+    }
+    if (b.hotProspects.length > 0) {
+      orders.push(`Closer en priorité : appelle ou envoie un devis aujourd'hui à ${b.hotProspects.slice(0, 2).map((s) => cut(s, 55)).join(" et ")}.`)
+    }
+    if (b.overdueInvoicesCount > 0) {
+      orders.push(`Sécuriser le cash : relance les ${b.overdueInvoicesCount} ${plural(b.overdueInvoicesCount, "facture", "factures")} en retard (${fmt(b.overdueInvoicesTotal)}).`)
+    }
+    if (b.quotesSent24h > 0 && b.quotesAccepted24h === 0) {
+      orders.push(`Suivi devis : relance les ${b.quotesSent24h} devis ${plural(b.quotesSent24h, "envoyé", "envoyés")} pour obtenir une décision.`)
+    }
+    if (d.pendingReplies.count > 0) {
+      orders.push(`Valider les ${d.pendingReplies.count} ${plural(d.pendingReplies.count, "réponse", "réponses")} en attente dans l'Inbox avant que les prospects refroidissent.`)
+    }
+    if (d.overdue > 0) {
+      orders.push(`Solder les ${d.overdue} ${plural(d.overdue, "tâche", "tâches")} en retard avant midi.`)
+    }
+    if (orders.length === 0) {
+      orders.push("Journée calme : écris-moi « qui relancer » pour réactiver 3 prospects et alimenter le pipeline.")
+    }
   }
+
+  const orderLines = orders.length
+    ? ["", "🎯 Ordres du jour (priorités commerciales)", ...orders.slice(0, 4).map((o, i) => `${i + 1}. ${o}`)]
+    : []
 
   const lines = [
     `📋 Rapport du ${dayFr(d.today)} — ${cut(d.orgName, 60)}`,
     ...bizLines,
+    ...orderLines,
     "",
     "✅ Fait par l'Agent (dernières 24 h)",
     ...done,
