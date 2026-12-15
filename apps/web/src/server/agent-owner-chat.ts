@@ -11,7 +11,7 @@ import { sendToChannel, settingsOf } from "./agent-inbox-core"
 import { stripOwnerSelfIntro } from "./reply-guard"
 import { sendWhatsAppText } from "./meta-messaging"
 import { newId } from "./util"
-import { answerHowTo, relayAnswer, routeOwnerMessage } from "./owner-answer"
+import { relayAnswer, routeOwnerMessage } from "./owner-answer"
 import type { PendingQuestion } from "./owner-answer"
 import { OWNER_CLARIFY_MARK, UNDERSTANDING_RULES, decideUnderstanding, hasArabic, isUnheardVoice, isVoice, stripVoice } from "@/lib/understanding"
 import { checkOwnerUnderstanding } from "./owner-understanding"
@@ -189,7 +189,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       : await checkOwnerUnderstanding(orgId, { orgName: org.name, company: biz.text, recent: messages.slice(0, -1).map((m) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.content ?? "" })), text: clean, voice, pendingClientQuestions: pendingQs.map((q) => q.question) })
     const decision = decideUnderstanding({ u: understanding, previousWasClarification: !!prevAssistant?.content.startsWith(OWNER_CLARIFY_MARK), voice, arabic: hasArabic(clean), audience: "owner" })
     if (decision.action !== "answer") {
-      const reply = decision.reply + answerHowTo(pendingQs)
+      const reply = decision.reply
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
       await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
       await sendWhatsAppText(orgId, fromPhone, reply)
@@ -247,7 +247,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     }
     // Des questions clients attendent : rappeler comment y répondre explicitement (rien n'est transmis sinon).
     const cleaned = stripOwnerSelfIntro(actionProposed ? answer : stripUnneededConfirm(answer), clean)
-    const finalAnswer = (cleaned || "…") + answerHowTo(pendingQs)
+    const finalAnswer = cleaned || "…"
     await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: finalAnswer })
     await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
     await sendWhatsAppText(orgId, fromPhone, finalAnswer)
