@@ -29,6 +29,7 @@ export const Route = createFileRoute("/api/contact/document/$id")({
             "Cache-Control": "private, no-store",
             // Types limités à PDF, images et texte brut à l'envoi ; jamais interprétés comme une page.
             "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
           },
         })
       },

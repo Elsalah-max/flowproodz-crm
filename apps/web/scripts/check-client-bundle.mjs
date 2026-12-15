@@ -18,6 +18,12 @@ const MARKERS = [
   ["system_generated", "conversions Meta (serveur)"],
   ["Parameters:TimeZone", "fichier Google Ads (serveur)"],
   ["OPENAI_API_KEY", "clé OpenAI"],
+  ["LOCAL_LLM_API_KEY", "clé LLM local"],
+  ["KAPSO_API_KEY", "clé Kapso"],
+  ["COMPOSIO_API_KEY", "clé Composio"],
+  ["SENTRY_DSN", "DSN Sentry"],
+  ["CRON_SECRET", "secret cron"],
+  ["KONNECT_API_KEY", "clé Konnect"],
 ]
 const files = (await readdir(dir)).filter((f) => f.endsWith(".js"))
 const bad = []

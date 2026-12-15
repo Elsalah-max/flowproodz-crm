@@ -11,6 +11,7 @@ import { MODEL_SMART } from "@/lib/agent-config"
 import { fetchPublicPage, UnsafeUrl } from "./safe-fetch"
 import { sanitizeRules } from "@/lib/offer-rules"
 import { authed } from "./session"
+import { detectMime } from "./media-library-core"
 import { idInput, newId } from "./util"
 
 // Agent : fiche entreprise remplie par le client (« Former votre Agent ») et documents fournis.
@@ -233,6 +234,12 @@ export const uploadAgentDocument = createServerFn({ method: "POST" })
     const buf = Buffer.from(data.base64, "base64")
     if (buf.length === 0) throw new Error("Le fichier est vide")
     if (buf.length > MAX_DOCUMENT_BYTES) throw new Error("Fichier trop lourd : 3 Mo au plus.")
+    if (mime.startsWith("text/")) {
+      if (buf.includes(0)) throw new Error("Fichier texte invalide.")
+    } else {
+      const detected = detectMime(buf)
+      if (!detected || detected !== mime) throw new Error("Le contenu du fichier ne correspond pas au format annoncé (PDF, PNG, JPEG ou WebP requis).")
+    }
     const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(agentDocument).where(eq(agentDocument.organizationId, s.organizationId))
     if (n >= MAX_DOCUMENTS) throw new Error(`${MAX_DOCUMENTS} documents au plus : supprimez-en un d'abord.`)
     const textContent = mime.startsWith("text/") ? buf.toString("utf8").slice(0, 200_000) : null

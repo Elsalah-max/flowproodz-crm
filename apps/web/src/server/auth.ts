@@ -74,10 +74,22 @@ export const googleEnabled = () => !!(process.env.GOOGLE_CLIENT_ID && process.en
 // Un compte créé via Google (et non via le formulaire d'inscription) n'a pas encore d'espace de travail.
 const isSocialSignup = (ctx: { path?: string } | null | undefined) => !!ctx?.path?.startsWith("/callback")
 
+const isHttpsBase = (process.env.BETTER_AUTH_URL ?? "").startsWith("https://") || process.env.NODE_ENV === "production"
+const trustedOrigins = [process.env.BETTER_AUTH_URL, process.env.APP_URL].filter((u): u is string => !!u && /^https?:\/\//.test(u))
+
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,
+  trustedOrigins,
   secret,
   database: drizzleAdapter(db, { provider: "pg", schema }),
+  advanced: {
+    useSecureCookies: isHttpsBase,
+    defaultCookieAttributes: {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isHttpsBase,
+    },
+  },
   // L'inscription passe uniquement par register() (contrôle ALLOW_PUBLIC_SIGNUP) : l'adresse HTTP brute est coupée.
   disabledPaths: ["/sign-up/email"],
   emailAndPassword: {
