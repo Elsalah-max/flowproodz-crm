@@ -191,11 +191,18 @@ test("TÉMOIGNAGE INVENTÉ (« d'autres clients ont trouvé… ») : retenu sauf
 })
 
 test("PRÉSENTATION UNIQUE : retirée si l'Agent a déjà écrit, gardée au premier message ou quand le client demande qui il est", async () => {
-  const { stripRepeatedIntro } = await import("./reply-guard.ts")
+  const { stripRepeatedIntro, stripOwnerSelfIntro } = await import("./reply-guard.ts")
   assert.equal(stripRepeatedIntro("Bonjour, je suis Salma, le commercial de Voyages Soleil. Avec plaisir — pour quelle période ?", true), "Avec plaisir — pour quelle période ?")
   assert.equal(stripRepeatedIntro("Bonjour, je suis Salma, le commercial de Voyages Soleil. Avec plaisir — pour quelle période ?", false), "Bonjour, je suis Salma, le commercial de Voyages Soleil. Avec plaisir — pour quelle période ?")
   assert.match(stripRepeatedIntro("Je suis Salma, le commercial de Voyages Soleil. Je m'occupe de votre voyage.", true, "Vous êtes qui ?"), /^Je suis Salma/)
   assert.equal(stripRepeatedIntro("Très bien, quelle destination ?", true), "Très bien, quelle destination ?")
+
+  // Discussions internes (fondateur / équipe) : ne jamais répéter « Je suis Youssef... »
+  assert.equal(stripOwnerSelfIntro("Bonjour Mohamed, je suis Youssef, le commercial de Proodz. Tu as 14 prospects dans le CRM.", "combien de prospects ?"), "Tu as 14 prospects dans le CRM.")
+  assert.equal(stripOwnerSelfIntro("Je suis Youssef. Voici les 3 prospects chauds à appeler.", "qui relancer ?"), "Voici les 3 prospects chauds à appeler.")
+  assert.equal(stripOwnerSelfIntro("Salut Mohamed ! Je suis Youssef, ton commercial. Comment puis-je t'aider aujourd'hui ? Tu as 2 devis en attente.", "point du matin"), "Tu as 2 devis en attente.")
+  assert.match(stripOwnerSelfIntro("Je suis Youssef, le commercial de Proodz.", "tu t'appelles comment ?"), /^Je suis Youssef/)
+  assert.equal(stripOwnerSelfIntro("Je suis Youssef.", "salut"), "Je suis Youssef.")
 })
 
 test("APRÈS-VENTE : l'Agent n'affirme jamais l'état d'une commande, d'un paiement ou d'un remboursement (il n'y a pas accès) ; transmettre reste permis", () => {

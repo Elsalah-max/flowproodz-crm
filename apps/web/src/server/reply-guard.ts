@@ -190,9 +190,35 @@ export function checkReply(i: GuardInput): string[] {
  * L'Agent ne se présente qu'UNE fois par conversation : si un message de l'Agent est déjà parti, « Bonjour, je suis Salma, le commercial de X. » est retiré
  * (sauf si le client vient de demander qui il est). Ne touche à rien d'autre ; s'il ne reste rien, la réponse est gardée telle quelle.
  */
+const WHO_IS_IT = /\bqui\s+(?:es|êtes|etes)[- ]?(?:tu|vous)\b|\bvous êtes qui\b|\btu es qui\b|\bcomment\s+(?:tu\s+t'appelles|vous\s+vous\s+appelez)\b|\btu\s+t'appelles\s+comment\b|\bquel\s+est\s+ton\s+nom\b|\bqui\s+parle\b|\bqui\s+est\s+(?:là|la)\b|\bchkoun\b|\bchismek\b|شكون|اسمك/i
+
 export function stripRepeatedIntro(reply: string, alreadyIntroduced: boolean, lastCustomerText = ""): string {
-  if (!alreadyIntroduced || /\bqui\s+(?:es|êtes|etes)[- ]?(?:tu|vous)\b|\bvous êtes qui\b|\btu es qui\b|\bqui parle\b|\bqui est (?:là|la)\b/i.test(lastCustomerText)) return reply
+  if (!alreadyIntroduced || WHO_IS_IT.test(lastCustomerText)) return reply
   const re = /^\s*(?:(?:bonjour|bonsoir|salut|marhba|ahla)[\s,!.👋😊]*)?(?:je suis|moi c'est|ana)\s+[^.,\n]{1,40}?,?\s+(?:le|la|l')\s*(?:commercial(?:e)?|agent(?:e)?(?: commercial(?:e)?)?)\s+(?:de|d'|du)\s*[^.!?\n]{1,60}[.!]?\s*/iu
   const out = reply.replace(re, "").trim()
   return out && out.length >= 8 ? out.charAt(0).toUpperCase() + out.slice(1) : reply
+}
+
+/**
+ * Pour les discussions internes (fondateur / équipe dans le CRM ou sur WhatsApp) :
+ * le propriétaire connaît déjà son Agent — on supprime automatiquement toute phrase d'auto-présentation
+ * (« Bonjour Mohamed, je suis Youssef, le commercial de Proodz. », « Je suis Youssef. », « C'est Youssef, … »)
+ * sauf si l'utilisateur vient explicitement de demander qui il est.
+ */
+export function stripOwnerSelfIntro(reply: string, userText = ""): string {
+  if (!reply.trim() || WHO_IS_IT.test(userText)) return reply
+  let out = reply
+  // 1. Salutation + « je suis X, le/la/ton commercial(e) de Y. » (ou « je suis l'Agent commercial de Y. »)
+  const fullIntro =
+    /^\s*(?:(?:bonjour|bonsoir|salut|coucou|marhba|ahla)(?:\s+[\p{L}-]{2,25})?[\s,!.:👋😊-]*)?(?:je suis|moi c'est|c'est|ici|ana)\s+(?:l['’]?\s*agent(?:e)?\s+commercial(?:e)?|[\p{L}-]{2,30})(?:,?\s+(?:le|la|l['’]|ton|votre)\s*(?:commercial(?:e)?|agent(?:e)?(?:\s+commercial(?:e)?)?|assistant(?:e)?)(?:\s+(?:de|d['’]|du|chez)\s+[^.!?\n]{1,60})?)[\s.!?,—:-]*/iu
+  // 2. Forme courte en début de message : « Bonjour Mohamed, je suis Youssef. » / « Je suis Youssef ! »
+  const shortIntro =
+    /^\s*(?:(?:bonjour|bonsoir|salut|coucou|marhba|ahla)(?:\s+[\p{L}-]{2,25})?[\s,!.:👋😊-]*)?(?:je suis|moi c'est|ici)\s+[\p{L}-]{2,25}\s*[.!?,—:-]+\s*/iu
+  out = out.replace(fullIntro, "").trim()
+  out = out.replace(shortIntro, "").trim()
+  // Retire aussi une formule creuse de réceptionniste laissée seule juste après (« Comment puis-je vous aider aujourd'hui ? ») si du vrai contenu suit.
+  const filler = /^(?:comment\s+puis-je\s+(?:t'|vous\s+)aider(?:\s+aujourd'hui)?\s*\?\s*)/iu
+  const withoutFiller = out.replace(filler, "").trim()
+  if (withoutFiller.length >= 12) out = withoutFiller
+  return out.length >= 6 ? out.charAt(0).toUpperCase() + out.slice(1) : reply
 }

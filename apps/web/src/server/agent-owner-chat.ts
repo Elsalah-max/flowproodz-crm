@@ -5,9 +5,10 @@ import { agentAction, agentChat, agentChatMessage, agentOwnerQuestion, contact, 
 import { AgentUnavailable, businessContext, callModel, isAgentConfigured } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { detectIdentityQuestion, detectOutOfRole, ownerIdentityReply, ownerRefusal, stripUnneededConfirm } from "@/lib/role-scope"
-import { MAX_STEPS, chatInstructions, ownerGreeting, pickModel, selfIntro } from "./agent-chat"
+import { MAX_STEPS, chatInstructions, ownerGreeting, pickModel } from "./agent-chat"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
 import { sendToChannel, settingsOf } from "./agent-inbox-core"
+import { stripOwnerSelfIntro } from "./reply-guard"
 import { sendWhatsAppText } from "./meta-messaging"
 import { newId } from "./util"
 import { answerHowTo, relayAnswer, routeOwnerMessage } from "./owner-answer"
@@ -177,7 +178,6 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     const history = (await db.select({ role: agentChatMessage.role, content: agentChatMessage.content }).from(agentChatMessage).where(eq(agentChatMessage.chatId, chatId)).orderBy(desc(agentChatMessage.createdAt)).limit(12)).reverse()
     const messages: ChatMessage[] = history.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))
     while (messages.length && messages[0]!.role !== "user") messages.shift()
-    const isFirstMessage = history.length <= 1
 
     const biz = await businessContext(orgId, org.name, "team")
 
@@ -205,9 +205,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       "- Tu réponds par WhatsApp : reste très court (3-4 lignes au plus), sans mise en forme markdown. Exception : quand tu présentes des prospects après analyze_prospects, donne pour chacun 3 lignes au plus (niveau, pourquoi maintenant, comment le contacter), sans markdown ; un accusé « je vérifie » est déjà parti, donne directement le résultat sans le répéter.",
       "- Termine par « Réponds OUI pour confirmer, ou NON pour annuler. » UNIQUEMENT quand tu viens d'enregistrer une action avec un outil propose_… ; jamais après une simple question (pour une question, pose-la normalement, sans OUI/NON).",
       "- Ici tu parles au propriétaire de l'entreprise, ton collègue, jamais à un client : ne lui présente pas les offres ou les prix de l'entreprise comme si tu essayais de les lui vendre. Les informations « entreprise » ci-dessus te servent à répondre à SES questions et à préparer le travail commercial (prospects à relancer, messages à envoyer aux clients).",
-      isFirstMessage
-        ? `- C'est le tout premier message de cette discussion : avant de répondre à sa demande (s'il y en a une), présente-toi en une phrase : « ${selfIntro((await settingsOf(orgId)).agentName, org.name)} » (jamais comme l'assistant de ${owner.name}), avec 1-2 exemples concrets de ce qu'il peut te demander (ex. « donne-moi 3 prospects à relancer », « où en est [contact] ? »).`
-        : "",
+      "- NE TE PRÉSENTE JAMAIS (« Je suis …, le commercial de… ») : le propriétaire te connaît déjà, réponds directement à sa demande.",
     ].join("\n")
     const model = pickModel(clean)
     const ctx = { orgId, userId: owner.userId, userName: owner.name, currency: org.currency, chatId }
@@ -248,7 +246,8 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       answer = e instanceof AgentUnavailable ? e.message : "L'Agent n'a pas pu répondre, réessaie dans un instant."
     }
     // Des questions clients attendent : rappeler comment y répondre explicitement (rien n'est transmis sinon).
-    const finalAnswer = ((actionProposed ? answer : stripUnneededConfirm(answer)) || "…") + answerHowTo(pendingQs)
+    const cleaned = stripOwnerSelfIntro(actionProposed ? answer : stripUnneededConfirm(answer), clean)
+    const finalAnswer = (cleaned || "…") + answerHowTo(pendingQs)
     await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: finalAnswer })
     await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
     await sendWhatsAppText(orgId, fromPhone, finalAnswer)
