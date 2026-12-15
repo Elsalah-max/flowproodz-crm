@@ -114,7 +114,9 @@ export async function startAudit(orgId: string, userId: string): Promise<{ id: s
   for (const r of rows) if (r.status === "running" && r.createdAt < stale) await db.update(agentAudit).set({ status: "failed", error: "Audit interrompu (redémarrage du serveur).", finishedAt: new Date() }).where(eq(agentAudit.id, r.id))
   const running = rows.find((r) => r.status === "running" && r.createdAt >= stale)
   if (running) return { id: running.id, alreadyRunning: true }
-  if (rows.length >= AUDIT_LIMIT_PER_DAY) throw new Error(`${AUDIT_LIMIT_PER_DAY} audits par jour au plus : réessayez demain.`)
+  // Les essais échoués (réseau ou modèle indisponible) ne consomment pas la limite.
+  const completedOrRunning = rows.filter((r) => r.status !== "failed")
+  if (completedOrRunning.length >= AUDIT_LIMIT_PER_DAY) throw new Error(`${AUDIT_LIMIT_PER_DAY} audits par jour au plus : réessayez demain.`)
 
   const [p] = await db.select({ updatedAt: agentProfile.updatedAt, summary: agentProfile.summary, offers: agentProfile.offers }).from(agentProfile).where(eq(agentProfile.organizationId, orgId)).limit(1)
   if (!p || (!p.summary && !(p.offers ?? []).length)) throw new Error("Remplissez d'abord la fiche de l'Agent (Agent → Former) : l'audit teste l'Agent sur VOTRE fiche.")
