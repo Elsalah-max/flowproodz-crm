@@ -5,7 +5,7 @@ import { agentAction, agentChat, agentChatMessage, agentOwnerQuestion, contact, 
 import { AgentUnavailable, businessContext, callModel, isAgentConfigured } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { detectIdentityQuestion, detectOutOfRole, ownerIdentityReply, ownerRefusal, stripUnneededConfirm } from "@/lib/role-scope"
-import { MAX_STEPS, chatInstructions, ownerGreeting, pickModel } from "./agent-chat"
+import { MAX_STEPS, chatInstructions, deterministicCrmAnswer, ownerGreeting, pickModel } from "./agent-chat"
 import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
 import { sendToChannel, settingsOf } from "./agent-inbox-core"
 import { stripOwnerSelfIntro } from "./reply-guard"
@@ -211,6 +211,13 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     ].join("\n")
     const model = pickModel(clean)
     const ctx = { orgId, userId: owner.userId, userName: owner.name, currency: org.currency, chatId }
+    const deterministic = await deterministicCrmAnswer(clean, ctx)
+    if (deterministic) {
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: deterministic })
+      await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
+      await sendWhatsAppText(orgId, fromPhone, deterministic)
+      return
+    }
     let answer = ""
     // Analyse de prospects : première réponse immédiate (« je vérifie »), le résultat arrive ensuite dans un second message.
     let ackSent = false
