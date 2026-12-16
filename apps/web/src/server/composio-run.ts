@@ -84,7 +84,7 @@ async function enabledComposioToolkits(): Promise<EnabledToolkit[]> {
       // but its legacy slug is not available in the current Composio project API.
       // Do not auto-create it on every boot; otherwise it produces a noisy error and
       // can make the integrations page look unhealthy even when Google connectors work.
-      const desired = (filter.length ? filter : ["gmail", "googlecalendar", "googlesheets"]) as ComposioToolkit[]
+      const desired = (filter.length ? filter : ["gmail", "googlecalendar", "googlesheets", "facebook", "instagram"]) as ComposioToolkit[]
       const query = new URLSearchParams({ is_composio_managed: "true", toolkit_slug: desired.join(","), show_disabled: "false", limit: "200" })
       const response = await composioFetch<{ items?: unknown[] }>(`/auth_configs?${query.toString()}`)
       const found = new Map<ComposioToolkit, string>()
