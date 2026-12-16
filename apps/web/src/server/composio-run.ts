@@ -5,7 +5,7 @@
 import { and, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { integrationComposio } from "@/db/schema"
-import { COMPOSIO_CATALOG, isAllowedComposioToolkit, resolveEnabledComposioToolkits } from "@/lib/composio-allowlist"
+import { COMPOSIO_CATALOG, COMPOSIO_TOOLKIT_IDS, isAllowedComposioToolkit, resolveEnabledComposioToolkits } from "@/lib/composio-allowlist"
 import type { ComposioToolkit } from "@/lib/composio-allowlist"
 import { hmacHex, safeEqual } from "./crypto"
 
@@ -62,8 +62,40 @@ async function composioFetch<T = Record<string, unknown>>(path: string, init: Re
   return json as T
 }
 
+type EnabledToolkit = { id: ComposioToolkit; authConfigId: string; label: string }
+
+/**
+ * Utilise d'abord les auth-configs explicitement renseignées par Flowproodz.
+ * Sinon, récupère les auth-configs Composio gérées par le projet : cela évite
+ * de demander à l'administrateur de recopier manuellement six identifiants ac_.
+ */
+async function enabledComposioToolkits(): Promise<EnabledToolkit[]> {
+  const explicit = resolveEnabledComposioToolkits(process.env)
+  if (explicit.length) return explicit
+  if (!(process.env.COMPOSIO_API_KEY ?? "").trim()) return []
+  const query = new URLSearchParams({ is_composio_managed: "true", toolkit_slug: COMPOSIO_TOOLKIT_IDS.join(","), show_disabled: "false", limit: "200" })
+  const response = await composioFetch<{ items?: unknown[] }>(`/auth_configs?${query.toString()}`)
+  const found = new Map<ComposioToolkit, string>()
+  for (const raw of response.items ?? []) {
+    if (!raw || typeof raw !== "object") continue
+    const item = raw as { id?: unknown; status?: unknown; toolkit?: { slug?: unknown } }
+    const id = typeof item.id === "string" ? item.id.trim() : ""
+    const slug = typeof item.toolkit?.slug === "string" ? item.toolkit.slug.toLowerCase() : ""
+    if (id && isAllowedComposioToolkit(slug) && String(item.status ?? "ENABLED").toUpperCase() !== "DISABLED" && !found.has(slug)) found.set(slug, id)
+  }
+  return COMPOSIO_TOOLKIT_IDS.flatMap((id) => {
+    const authConfigId = found.get(id)
+    return authConfigId ? [{ id, authConfigId, label: COMPOSIO_CATALOG[id].label }] : []
+  })
+}
+
 export async function composioStatusOf(orgId: string) {
-  const enabled = resolveEnabledComposioToolkits(process.env)
+  const enabled = await enabledComposioToolkits()
+  // With no Composio credentials/toolkits enabled, the integrations page must
+  // remain usable even when an older database has not received migration 057.
+  // Once a toolkit is enabled, a missing table is surfaced by the page's
+  // resilient status wrapper so it can be fixed through the migration runner.
+  if (!enabled.length) return { enabled: false, toolkits: [] as { id: ComposioToolkit; label: string; descriptionFr: string; descriptionEn: string; connected: boolean; status: string | null; accountLabel: string | null }[] }
   const allowedIds = new Set(enabled.map((x) => x.id))
   const rows = await db.select().from(integrationComposio).where(eq(integrationComposio.organizationId, orgId))
   const connections: Partial<Record<ComposioToolkit, { status: string; accountLabel: string | null; updatedAt: Date }>> = {}
@@ -91,7 +123,7 @@ export async function createComposioConnectLink(orgId: string, toolkitRaw: strin
   if (!isAllowedComposioToolkit(toolkitRaw)) {
     throw new ComposioError("Cette plateforme n'est pas autorisée dans Flowproodz.")
   }
-  const enabled = resolveEnabledComposioToolkits(process.env)
+  const enabled = await enabledComposioToolkits()
   const found = enabled.find((t) => t.id === toolkitRaw)
   if (!found) {
     throw new ComposioError(`La connexion ${COMPOSIO_CATALOG[toolkitRaw].label} via Composio n'est pas activée sur ce serveur.`)
