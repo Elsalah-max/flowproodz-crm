@@ -15,6 +15,7 @@ import { relayAnswer, routeOwnerMessage } from "./owner-answer"
 import type { PendingQuestion } from "./owner-answer"
 import { OWNER_CLARIFY_MARK, UNDERSTANDING_RULES, decideUnderstanding, hasArabic, isUnheardVoice, isVoice, stripVoice } from "@/lib/understanding"
 import { checkOwnerUnderstanding } from "./owner-understanding"
+import { claimOwnerInbound } from "./owner-inbound-idempotency"
 
 // Discussion WhatsApp du propriétaire avec l'Agent : même cerveau que la discussion « Agent » de la CRM
 // (lecture du CRM, actions proposées confirmées par OUI/NON), mais côté canal WhatsApp.
@@ -81,9 +82,10 @@ async function relayOwnerAnswer(orgId: string, q: PendingQuestion, answer: strin
 }
 
 /** Message WhatsApp reçu du numéro du propriétaire : jamais traité comme un prospect. Ne lève jamais d'erreur. */
-export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: string, text: string) {
+export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: string, text: string, externalId?: string) {
   try {
     if (!isAgentConfigured()) return
+    if (externalId && !(await claimOwnerInbound(orgId, "WhatsApp", externalId))) return
     const [org] = await db.select({ name: organization.name, currency: organization.currency }).from(organization).where(eq(organization.id, orgId)).limit(1)
     if (!org) return
     const [owner] = await db

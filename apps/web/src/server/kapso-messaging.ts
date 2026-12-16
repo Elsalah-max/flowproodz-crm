@@ -299,7 +299,7 @@ export async function verifyAndHandleKapsoWebhook(raw: string, signatureHeader: 
 
   const [st] = await db.select({ ownerWhatsapp: agentSettings.ownerWhatsapp }).from(agentSettings).where(eq(agentSettings.organizationId, row.organizationId)).limit(1)
   if (st?.ownerWhatsapp && matchesOwnerNumber(phone, st.ownerWhatsapp)) {
-    await handleOwnerWhatsAppMessage(row.organizationId, phone, text)
+    await handleOwnerWhatsAppMessage(row.organizationId, phone, text, m.id)
     return { ok: true, status: 200, body: { ok: true, owner: true } }
   }
 

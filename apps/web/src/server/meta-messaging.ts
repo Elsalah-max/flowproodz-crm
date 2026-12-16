@@ -337,7 +337,7 @@ export async function handleMetaWebhook(payload: Payload) {
           // Message venant du numéro WhatsApp du propriétaire : discussion avec l'Agent (CRM), jamais traité comme un prospect.
           const [st] = await db.select({ ownerWhatsapp: agentSettings.ownerWhatsapp }).from(agentSettings).where(eq(agentSettings.organizationId, conn.orgId)).limit(1)
           if (matchesOwnerNumber(st?.ownerWhatsapp, m.from)) {
-            await handleOwnerWhatsAppMessage(conn.orgId, `+${m.from}`, text)
+            await handleOwnerWhatsAppMessage(conn.orgId, `+${m.from}`, text, m.id)
             received++
             continue
           }
