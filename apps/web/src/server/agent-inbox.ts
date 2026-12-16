@@ -24,11 +24,11 @@ export const suggestAgentReply = createServerFn({ method: "POST" })
     try {
       const d = await draftReply(s.organizationId, data.conversationId, "suggest")
       // Protocole de compréhension : message pas compris → la proposition est une question de précision, jamais une réponse devinée.
-      const decision = decideUnderstanding({ u: d.understanding, previousWasClarification: false, voice: isVoice(d.lastCustomerRaw) || isUnheardVoice(d.lastCustomerRaw), arabic: hasArabic(stripVoice(d.lastCustomerRaw)), audience: "client" })
+      const decision = decideUnderstanding({ u: d.understanding, previousWasClarification: false, voice: isVoice(d.lastCustomerRaw) || isUnheardVoice(d.lastCustomerRaw), arabic: hasArabic(stripVoice(d.lastCustomerRaw)), audience: "client", language: d.language })
       if (decision.action !== "answer") return { reply: decision.reply, handoff: false, reason: "" }
       // Même tri que pour une réponse automatique : ce message est-il pour notre entreprise ?
       const lastText = stripVoice(d.lastCustomerRaw)
-      const topic = decideTopic({ topic: d.topic, evidenceOk: d.evidenceOk, knownClient: d.knownClient, modelDeferred: !!d.askOwner || d.handoff, arabic: hasArabic(lastText), customerText: lastText, org: "", activity: d.activity, subjectInFiche: d.subjectInFiche, recruitment: d.recruitment })
+      const topic = decideTopic({ topic: d.topic, evidenceOk: d.evidenceOk, knownClient: d.knownClient, modelDeferred: !!d.askOwner || d.handoff, arabic: hasArabic(lastText), language: d.language, customerText: lastText, org: "", activity: d.activity, subjectInFiche: d.subjectInFiche, recruitment: d.recruitment })
       if (topic.action === "silent") return { reply: "", handoff: true, reason: topic.note }
       if (topic.action === "not_sold" || topic.action === "check_owner") return { reply: topic.reply, handoff: false, reason: "" }
       return { reply: d.reply, handoff: d.handoff, reason: d.reason }

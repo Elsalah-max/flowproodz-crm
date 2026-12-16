@@ -2,7 +2,7 @@
 // Dossier commercial vivant : validation des mises à jour du modèle, promesses jamais oubliées, dates posées par le logiciel, mise en forme.
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { applyBriefUpdate, applyOwnerEdit, briefFromRow, emptyBrief, formatBrief, isEmptyBrief, leadTemperature, sameText } from "./contact-brief-core.ts"
+import { applyBriefUpdate, applyOwnerEdit, briefFromRow, conversationContextBlock, emptyBrief, extractAmountFacts, formatBrief, isEmptyBrief, isRepeatQuestion, leadTemperature, mergeCodeFacts, sameText } from "./contact-brief-core.ts"
 
 const NOW = new Date("2026-11-24T10:00:00Z")
 const LATER = new Date("2026-11-26T10:00:00Z")
@@ -166,4 +166,33 @@ test("Température du prospect : calculée par le logiciel (signaux BANT + étap
   assert.equal(leadTemperature({ budget: "500 TND", timeline: "juillet", decisionMaker: "oui", dealStage: "Proposition", daysSinceLastContact: 40 }), "tiede", "silence > 30 jours : refroidit d'un cran")
   assert.equal(leadTemperature({ budget: "500 TND", timeline: "", decisionMaker: "", dealStage: null, daysSinceLastContact: 45 }), "froid", "déjà tiède + silence : froid")
   assert.equal(leadTemperature({ budget: "500 TND", timeline: "juillet", decisionMaker: "non", dealStage: "Négociation", daysSinceLastContact: 1 }), "chaud", "decision_maker=non n'empêche pas le chaud si 2 autres signaux")
+})
+
+test("Mémoire calculée par le logiciel : question répétée détectée (identique ou à une faute près), pas une nouvelle demande", () => {
+  assert.equal(isRepeatQuestion("salam, 9addech el prix mta3 site web ?", ["bonjour", "salam, 9addech el prix mta3 site web ?"]), true)
+  assert.equal(isRepeatQuestion("9adech el prix mta3 site web ?", ["salam, 9addech el prix mta3 site web ?"]), true)
+  assert.equal(isRepeatQuestion("Bonjour, je voudrais un devis", ["merci", "hello"]), false)
+  assert.equal(isRepeatQuestion("ok", ["ok"]), false, "message trop court : jamais assimilé à une répétition")
+  assert.equal(isRepeatQuestion("9addech el prix ?", []), false)
+})
+
+test("Faits de conversation : répétition + retour le lendemain signalés au modèle ; rien à signaler = bloc vide", () => {
+  const hier = new Date("2026-11-23T10:00:00Z")
+  const bloc = conversationContextBlock({ lastCustomerText: "salam, 9addech el prix mta3 site web ?", previousCustomerTexts: ["salam, 9addech el prix mta3 site web ?"], lastExchangeAt: hier, now: NOW })
+  assert.match(bloc, /<faits_conversation>/)
+  assert.match(bloc, /repose la même question/)
+  assert.match(bloc, /Ne lui redemande pas ce qu'il a déjà dit/)
+  assert.match(bloc, /Retour après silence/)
+  assert.equal(conversationContextBlock({ lastCustomerText: "bonjour, je cherche un site", previousCustomerTexts: [], lastExchangeAt: null, now: NOW }), "")
+  assert.equal(conversationContextBlock({ lastCustomerText: "merci", previousCustomerTexts: ["bonjour"], lastExchangeAt: new Date("2026-11-24T09:00:00Z"), now: NOW }), "")
+})
+
+test("Montants cités par le client : extraits par le code (sans modèle) et ajoutés au dossier en source « client »", () => {
+  assert.deepEqual(extractAmountFacts("mon budget est 1800 TND par mois"), ["Montant cité par le client : 1800 TND"])
+  assert.deepEqual(extractAmountFacts("budget 1 800 dt, et 500 € pour les pubs"), ["Montant cité par le client : 1800 TND", "Montant cité par le client : 500 €"])
+  assert.deepEqual(extractAmountFacts("je cherche un S+2 à La Soukra"), [])
+  const b = mergeCodeFacts(emptyBrief(), extractAmountFacts("budget 1800 TND"))
+  assert.deepEqual(b.known, [{ text: "Montant cité par le client : 1800 TND", source: "client" }])
+  const b2 = mergeCodeFacts(b, extractAmountFacts("budget 1800 TND"))
+  assert.equal(b2.known.length, 1, "dédoublonné : le même montant n'est pas ajouté deux fois")
 })

@@ -15,6 +15,7 @@ import {
   parseUnderstanding,
   stripVoice,
   CHECK_TEXTS,
+  NOT_SOLD_TEXTS,
   GENERAL_TOPIC,
   NON_COMMERCIAL_NOTE_PREFIX,
   activityLine,
@@ -157,6 +158,29 @@ test("DÉCISION : produit non vendu → réponse polie qui cite les vraies offre
   const b = decideTopic({ ...topicBase, topic: { category: "non_commercial", kind: "candidature", evidence: "", subject: "" } })
   assert.equal(b.action, "silent")
   assert.ok(b.action === "silent" && b.note.startsWith(NON_COMMERCIAL_NOTE_PREFIX) && /candidature/.test(b.note))
+})
+
+test("LANGUE DU CLIENT : les messages FIXES suivent la langue résolue (anglais, arabizi, tunisien en arabe, arabe clair)", () => {
+  const u = { level: "incomprehensible" as const, doubt: "", question: "" }
+  const replyOf = (d: ReturnType<typeof decideUnderstanding>) => (d as { reply: string }).reply
+  assert.equal(replyOf(decideUnderstanding({ ...base, u, language: "en" })), CLIENT_TEXTS.repeatText.en)
+  assert.equal(replyOf(decideUnderstanding({ ...base, u, voice: true, language: "en" })), CLIENT_TEXTS.repeatVoice.en)
+  assert.equal(replyOf(decideUnderstanding({ ...base, u, language: "tn-latn" })), CLIENT_TEXTS.repeatText.tnlatn)
+  assert.equal(replyOf(decideUnderstanding({ ...base, u, language: "tn-arab" })), CLIENT_TEXTS.repeatText.ar)
+  assert.equal(replyOf(decideUnderstanding({ ...base, u, language: "ar" })), CLIENT_TEXTS.repeatText.arstd)
+  assert.equal(replyOf(decideUnderstanding({ ...base, u, language: "fr" })), CLIENT_TEXTS.repeatText.fr)
+  assert.equal(replyOf(decideUnderstanding({ ...base, u, previousWasClarification: true, language: "en" })), CLIENT_TEXTS.handoff.en)
+  assert.equal(
+    replyOf(decideUnderstanding({ ...base, u: { level: "mot_douteux", doubt: "2V", question: "" }, language: "tn-latn" })),
+    CLIENT_TEXTS.doubt.tnlatn("2V"),
+  )
+  // Sujet : « je vérifie » et « nous ne proposons pas » dans la langue du client aussi.
+  const check = decideTopic({ ...topicBase, customerText: "Do you do visas?", topic: { category: "lie_au_metier", kind: "", evidence: "", subject: "" }, language: "en" })
+  assert.equal(check.action === "check_owner" && check.reply, CHECK_TEXTS.en)
+  const notSold = decideTopic({ ...topicBase, topic: { category: "produit_non_vendu", kind: "", evidence: "", subject: "tapis" }, language: "tn-latn" })
+  assert.equal(notSold.action === "not_sold" && notSold.reply, NOT_SOLD_TEXTS.tnlatn("tapis", "Soleil Parfums", topicBase.activity))
+  const notSoldAr = decideTopic({ ...topicBase, topic: { category: "produit_non_vendu", kind: "", evidence: "", subject: "tapis" }, language: "ar" })
+  assert.equal(notSoldAr.action === "not_sold" && notSoldAr.reply, NOT_SOLD_TEXTS.arstd("tapis", "Soleil Parfums", topicBase.activity))
 })
 
 test("DÉCISION : un client EXISTANT n'est jamais ignoré ni renvoyé, même s'il parle d'autre chose", () => {

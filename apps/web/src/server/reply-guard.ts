@@ -4,6 +4,8 @@
 // Mieux vaut retenir une bonne réponse que laisser partir une mauvaise.
 
 import { findForbidden } from "../lib/brand-charter.ts"
+import { DETECTED_LANGUAGE_LABELS, detectLanguage } from "../lib/agent-config.ts"
+import type { DetectedLanguage } from "../lib/agent-config.ts"
 import { announcesFiles } from "./media-library-core.ts"
 
 export type GuardInput = {
@@ -21,7 +23,14 @@ export type GuardInput = {
   discountCapPct?: number | null
   /** Mots et expressions interdits par la charte de marque de l'entreprise. */
   forbiddenWords?: string[]
+  /**
+   * Langue résolue de la conversation (dernier message clair du client, sinon historique).
+   * Absent ou « und » : détectée depuis `clientText`. C'est CETTE langue que la réponse doit suivre.
+   */
+  language?: DetectedLanguage
 }
+
+const languageLabel = (l: DetectedLanguage) => (l === "und" ? "" : DETECTED_LANGUAGE_LABELS[l])
 
 const ARABIC = /[؀-ۿ]/g
 
@@ -183,6 +192,38 @@ export function checkReply(i: GuardInput): string[] {
   // Une seule lettre arabe glissée dans un mot latin (« nحضrou ») est déjà un défaut : le client lit « n?rou ».
   if (clientArabic === 0 && clientLatin > 0 && replyArabic >= 1) problems.push("répond en lettres arabes à un client qui écrit en lettres latines")
 
+  // 6 bis. Langue : la réponse doit suivre la langue résolue du client (dernier message
+  // clair, sinon historique) — un client anglais ne reçoit pas de français « par défaut »,
+  // un client en arabizi ne reçoit pas de réponse française, un client en lettres arabes
+  // ne reçoit pas de réponse entièrement latine. Volontairement réservé aux cas CLAIRES :
+  // une réponse courte ou ambiguë (nom propre, « OK », prix seul) n'est jamais retenue pour
+  // sa langue, et à l'intérieur des lettres arabes l'arabe clair face au tunisien (et
+  // inversement) n'est pas bloqué — même alphabet, détection trop fragile pour retenir.
+  const expectedLanguage = i.language && i.language !== "und" ? i.language : detectLanguage(i.clientText).language
+  if (expectedLanguage !== "und") {
+    const replyDetection = detectLanguage(reply)
+    const replyLatin = (reply.match(/[A-Za-zÀ-ÿ]/g) ?? []).length
+    if (expectedLanguage === "ar" || expectedLanguage === "tn-arab") {
+      if (
+        replyArabic < 3 &&
+        replyLatin >= 3 &&
+        replyDetection.confident &&
+        replyDetection.language !== "und" &&
+        replyDetection.language !== "ar" &&
+        replyDetection.language !== "tn-arab"
+      )
+        problems.push(`répond en ${languageLabel(replyDetection.language)} à un client qui écrit en lettres arabes`)
+    } else if (
+      replyDetection.confident &&
+      replyDetection.language !== "und" &&
+      replyDetection.language !== expectedLanguage &&
+      replyDetection.language !== "ar" &&
+      replyDetection.language !== "tn-arab"
+    ) {
+      problems.push(`répond en ${languageLabel(replyDetection.language)} à un client qui écrit en ${languageLabel(expectedLanguage)}`)
+    }
+  }
+
   return problems
 }
 
@@ -190,7 +231,10 @@ export function checkReply(i: GuardInput): string[] {
  * L'Agent ne se présente qu'UNE fois par conversation : si un message de l'Agent est déjà parti, « Bonjour, je suis Salma, le commercial de X. » est retiré
  * (sauf si le client vient de demander qui il est). Ne touche à rien d'autre ; s'il ne reste rien, la réponse est gardée telle quelle.
  */
-const WHO_IS_IT = /\bqui\s+(?:es|êtes|etes)[- ]?(?:tu|vous)\b|\bvous êtes qui\b|\btu es qui\b|\bcomment\s+(?:tu\s+t'appelles|vous\s+vous\s+appelez)\b|\btu\s+t'appelles\s+comment\b|\bquel\s+est\s+ton\s+nom\b|\bqui\s+parle\b|\bqui\s+est\s+(?:là|la)\b|\bchkoun\b|\bchismek\b|شكون|اسمك/i
+// « Qui es-tu ? » et ses orthographes réelles en conversation : « qui est tu », « tu est qui »,
+// « ton nom » seul, « comment tu t'appelle »… (vu en production : sans ces formes, la présentation
+// était retirée et il ne restait que « En quoi puis-je vous aider ? » à un client qui demandait le nom).
+const WHO_IS_IT = /\bqui\s+(?:es|est|êtes|etes)[- ]?(?:tu|vous|toi)\b|\bvous\s+(?:êtes|etes|est)\s+qui\b|\btu\s+(?:es|est)\s+qui\b|\bcomment\s+(?:tu\s+)?t['’]app\w+\b|\bcomment\s+vous\s+vous\s+appelez\b|\bt['’]app\w+\s+comment\b|\bton\s+(?:nom|pr[ée]nom)\b|\bc['’]est\s+qui\b|\bqui\s+parle\b|\bqui\s+est\s+(?:là|la)\b|\bchkoun\b|\bchismek\b|شكون|اسمك/i
 
 export function stripRepeatedIntro(reply: string, alreadyIntroduced: boolean, lastCustomerText = ""): string {
   if (!alreadyIntroduced || WHO_IS_IT.test(lastCustomerText)) return reply

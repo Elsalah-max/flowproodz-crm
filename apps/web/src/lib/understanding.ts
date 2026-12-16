@@ -9,6 +9,8 @@
 // Niveau 4 — toujours pas compris après une demande de précision : un humain reprend la main, le propriétaire est prévenu.
 // Les messages des niveaux 3 et 4 sont écrits ICI, par le code : le modèle ne peut pas les remplacer par une supposition.
 
+import type { DetectedLanguage } from "./agent-config.ts"
+
 /** Début du texte rangé pour une note vocale transcrite automatiquement (visible dans l'Inbox, lu par l'Agent). */
 export const VOICE_PREFIX = "🎤 Vocal transcrit : "
 /** Texte rangé quand une note vocale n'a pas pu être transcrite (voir meta-messaging.ts). */
@@ -99,23 +101,59 @@ export const clarifyQuestionOk = (q: string) => q.length >= 8 && q.length <= 300
 
 const quoteDoubt = (doubt: string) => doubt.replace(/[«»"]/g, "").trim()
 
+/**
+ * Langue d'un message FIXE au client. « ar » = les textes arabes historiques
+ * (tunisien en lettres arabes, comportement d'avant) ; « arstd » = arabe clair
+ * pour un client détecté en arabe standard. Sans langue résolue fournie,
+ * repli historique : arabe si le texte contient des lettres arabes, sinon français.
+ */
+export type FixedClientLanguage = "fr" | "en" | "ar" | "tnlatn" | "arstd"
+export const fixedClientLanguage = (language: DetectedLanguage | undefined, arabicText: boolean): FixedClientLanguage => {
+  switch (language) {
+    case "en":
+      return "en"
+    case "tn-latn":
+      return "tnlatn"
+    case "tn-arab":
+      return "ar"
+    case "ar":
+      return "arstd"
+    case "fr":
+      return "fr"
+    default:
+      return arabicText ? "ar" : "fr"
+  }
+}
+
 /** Messages fixes envoyés AU CLIENT (vouvoiement). */
 export const CLIENT_TEXTS = {
   repeatVoice: {
     fr: "Désolé, je n'ai pas bien entendu le message. Pouvez-vous le répéter ou me l'écrire ?",
     ar: "سامحني، ما سمعتش مليح الميساج تنجم تعاودو ولا تكتبهولي؟",
+    en: "Sorry, I did not hear the message properly. Could you repeat it or write it instead?",
+    tnlatn: "Samahni, ma sma3tech el message mlih. Tnajjem ta3awdou wala tektbou ?",
+    arstd: "عذرًا، لم أسمع الرسالة جيدًا. هل يمكنك إعادة إرسالها أو كتابتها؟",
   },
   repeatText: {
     fr: "Désolé, je n'ai pas bien compris ce que vous voulez dire ?",
     ar: "سامحني، ما فهمتش مليح شنوّة تقصد؟",
+    en: "Sorry, I did not quite understand what you mean. Could you say it in another way?",
+    tnlatn: "Samahni, ma fhemtech mlih chnoua ta9sed. Tnajjem ta9oulha b tari9a okhra ?",
+    arstd: "عذرًا، لم أفهم تمامًا ما تقصده. هل يمكنك إعادة الصياغة؟",
   },
   doubt: {
     fr: (w: string) => `Pour être sûr de bien vous comprendre : que voulez-vous dire par « ${w} » ?`,
     ar: (w: string) => `باش نفهمك مليح: شنوّة تقصد بـ« ${w} »؟`,
+    en: (w: string) => `Just to make sure I understand you correctly: what do you mean by "${w}"?`,
+    tnlatn: (w: string) => `Bech nefhemek mlih : chnoua ta9sed b « ${w} » ?`,
+    arstd: (w: string) => `لأفهمك جيدًا: ماذا تقصد بـ«${w}»؟`,
   },
   handoff: {
     fr: "Je transmets votre message à un membre de l'équipe, qui revient vers vous au plus vite.",
     ar: "باش نبعث الميساج متاعك لواحد من الفريق، ويرجعلك في أقرب وقت",
+    en: "I will pass your message to a member of the team, who will get back to you as soon as possible.",
+    tnlatn: "Bech nab3ath message mte3ek le membre mel equipe, w yerja3lek fi a9reb wa9t.",
+    arstd: "سأمرّر رسالتك إلى أحد أعضاء الفريق، وسيعود إليك في أقرب وقت.",
   },
 } as const
 
@@ -141,22 +179,36 @@ export type Decision = { action: "answer" } | { action: "clarify"; reply: string
  * previousWasClarification : l'Agent avait déjà demandé une précision au tour précédent (→ niveau 4).
  * Le propriétaire n'a personne à qui passer la main : au niveau 4 il reçoit un message qui lui montre comment formuler sa demande.
  */
-export function decideUnderstanding(i: { u: Understanding; previousWasClarification: boolean; voice: boolean; arabic: boolean; audience: "client" | "owner" }): Decision {
+export function decideUnderstanding(i: {
+  u: Understanding
+  previousWasClarification: boolean
+  voice: boolean
+  arabic: boolean
+  audience: "client" | "owner"
+  /** Langue résolue du client (dernier message clair, sinon historique) : les messages fixes la suivent. Absente : repli historique fr/ar. */
+  language?: DetectedLanguage
+}): Decision {
   if (i.u.level === "clair") return { action: "answer" }
-  const lang = i.arabic ? "ar" : "fr"
-  const T = i.audience === "client" ? CLIENT_TEXTS : OWNER_TEXTS
+  // Le propriétaire garde ses textes fr/ar ; le client reçoit la langue résolue
+  // (anglais et arabizi compris — jamais le français par défaut faute de mieux).
+  const ownerLang: "fr" | "ar" = i.arabic ? "ar" : "fr"
+  const lang = fixedClientLanguage(i.language, i.arabic)
   const why = i.u.level === "mot_douteux" && i.u.doubt ? `mot ou passage douteux « ${quoteDoubt(i.u.doubt)} »` : i.voice ? "vocal incompréhensible" : "message incompréhensible"
   if (i.previousWasClarification) {
-    if (i.audience === "owner") return { action: "clarify", reply: OWNER_TEXTS.stillLost[lang], why: `toujours pas compris (${why})` }
+    if (i.audience === "owner") return { action: "clarify", reply: OWNER_TEXTS.stillLost[ownerLang], why: `toujours pas compris (${why})` }
     return { action: "handoff", reply: CLIENT_TEXTS.handoff[lang], why: `toujours pas compris après une demande de précision (${why})` }
   }
   if (i.u.level === "mot_douteux") {
     const q = i.u.question.replace(/^🤔\s*/, "").trim()
     if (clarifyQuestionOk(q)) return { action: "clarify", reply: i.audience === "owner" ? `${OWNER_CLARIFY_MARK} ${q}` : q, why }
     const w = quoteDoubt(i.u.doubt)
-    if (w) return { action: "clarify", reply: T.doubt[lang](w), why }
+    if (w) return { action: "clarify", reply: i.audience === "owner" ? OWNER_TEXTS.doubt[ownerLang](w) : CLIENT_TEXTS.doubt[lang](w), why }
   }
-  return { action: "clarify", reply: i.voice ? T.repeatVoice[lang] : T.repeatText[lang], why }
+  return {
+    action: "clarify",
+    reply: i.audience === "owner" ? (i.voice ? OWNER_TEXTS.repeatVoice[ownerLang] : OWNER_TEXTS.repeatText[ownerLang]) : i.voice ? CLIENT_TEXTS.repeatVoice[lang] : CLIENT_TEXTS.repeatText[lang],
+    why,
+  }
 }
 
 /** Note interne laissée dans la conversation quand l'Agent demande une précision au client (sert aussi à reconnaître le tour suivant). */
@@ -243,12 +295,18 @@ export const isRecruitmentBusiness = (text: string) => /recrut|int[ée]rim|place
 export const CHECK_TEXTS = {
   fr: "Je vérifie ce point et je reviens vers vous très vite.",
   ar: "نثبّت ونرجعلك في أقرب وقت.",
+  en: "Let me check that point and I will get back to you very soon.",
+  tnlatn: "Nthabbet mel point hedha w nraj3oullek fi a9reb wa9t.",
+  arstd: "سأتحقق من هذه النقطة وأعود إليك في أقرب وقت.",
 } as const
 
 /** Réponse polie à un acheteur qui demande ce que l'entreprise ne vend pas ; `activity` = ses offres (ou son secteur), tirées de la fiche. */
 export const NOT_SOLD_TEXTS = {
   fr: (subject: string, org: string, activity: string) => `Désolé, nous ne proposons pas ${subject ? `« ${subject} »` : "cela"}.${activity ? ` Chez ${org}, nous proposons : ${activity}.` : ""}`,
   ar: (subject: string, org: string, activity: string) => `سامحنا، ما نوفّروش ${subject ? `« ${subject} »` : "هالحاجة"}.${activity ? ` في ${org} نوفّرو: ${activity}.` : ""}`,
+  en: (subject: string, org: string, activity: string) => `Sorry, we do not offer ${subject ? `"${subject}"` : "that"}.${activity ? ` At ${org}, we offer: ${activity}.` : ""}`,
+  tnlatn: (subject: string, org: string, activity: string) => `Samahna, ma na3mlouch ${subject ? `« ${subject} »` : "el haja hedhi"}.${activity ? ` Fi ${org} na3mlou : ${activity}.` : ""}`,
+  arstd: (subject: string, org: string, activity: string) => `عذرًا، نحن لا نقدّم ${subject ? `«${subject}»` : "هذا"}.${activity ? ` في ${org} نقدّم: ${activity}.` : ""}`,
 } as const
 
 /** Ce que vend l'entreprise, en une ligne : ses offres (4 au plus), sinon son secteur. */
@@ -317,6 +375,8 @@ export function decideTopic(i: {
   knownClient: boolean
   modelDeferred: boolean
   arabic: boolean
+  /** Langue résolue du client : les réponses fixes (« je vérifie », « nous ne proposons pas ») la suivent. Absente : repli historique fr/ar. */
+  language?: DetectedLanguage
   customerText: string
   org: string
   activity: string
@@ -324,7 +384,7 @@ export function decideTopic(i: {
   recruitment?: boolean
   ongoingConversation?: boolean
 }): TopicDecision {
-  const lang = i.arabic ? "ar" : "fr"
+  const lang = fixedClientLanguage(i.language, i.arabic)
   const t = i.topic
   if (i.knownClient && (t.category === "non_commercial" || t.category === "produit_non_vendu")) return { action: "answer" }
   // Une candidature se reconnaît aussi par le CODE, quel que soit le classement du modèle (vu au banc local : « nous ne proposons pas

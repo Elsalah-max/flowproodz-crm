@@ -22,7 +22,7 @@ export type AuditDetail = { id: string; title: string; client: string; reply: st
 
 /** Une réponse de l'Agent à une situation, calculée exactement comme pour un vrai client, mais jamais envoyée. */
 async function simulate(orgId: string, orgName: string, agentName: string | null, biz: Awaited<ReturnType<typeof businessContext>>, sc: AuditScenario): Promise<AuditOutcome> {
-  const system = `${biz.text}\n\n${instructions(orgName, "WhatsApp", agentName, true, false)}`
+  const system = `${biz.text}\n\n${instructions(orgName, "WhatsApp", agentName, true, false, { customerText: sc.client })}`
   const transcript = `[${new Date().toISOString().slice(0, 16).replace("T", " ")}] CLIENT : ${sc.client}`
   const content = inboxUserMessage({ contactName: "Client test", status: "prospect", subject: "Audit", dossier: "<dossier_crm>\nContact de test : aucun historique.\n</dossier_crm>", transcript, facts: "" })
   const parse = (text: string) => {
