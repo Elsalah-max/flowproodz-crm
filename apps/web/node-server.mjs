@@ -1,5 +1,9 @@
 // Serveur de production : fichiers statiques + rendu serveur + fonctions serveur.
 import "./instrument.mjs"
+// Hostinger peut lancer node-server.mjs directement sans passer par le script
+// npm "start". Les migrations doivent donc être exécutées ici, avant le
+// chargement de l'application et de ses requêtes SQL.
+await import("./scripts/migrate.mjs")
 import * as Sentry from "@sentry/node"
 import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
