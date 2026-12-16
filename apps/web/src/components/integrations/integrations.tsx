@@ -464,11 +464,11 @@ export function Integrations({
   return (
     <div className="grid gap-6 p-4 lg:p-6">
       <PageHeader title={t("int.title")} description={t("int.subtitle")} />
-      {data.integrationErrors.length > 0 && (
+      {(data.integrationErrors ?? []).length > 0 && (
         <section className="grid gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4" role="alert" data-testid="integration-status-error">
           <p className="font-medium">{t("int.status.error.title")}</p>
           <ul className="grid gap-1 text-sm text-muted-foreground">
-            {data.integrationErrors.map((error) => <li key={error}>{error}</li>)}
+            {(data.integrationErrors ?? []).map((error) => <li key={error}>{error}</li>)}
           </ul>
           <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => window.location.reload()}>
             {t("int.status.error.retry")}
