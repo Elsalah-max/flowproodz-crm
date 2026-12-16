@@ -3,7 +3,8 @@ import { and, asc, count, desc, eq, inArray } from "drizzle-orm"
 import { z } from "zod"
 import { db } from "@/db"
 import { agentAction, agentChat, agentChatMessage, agentSettings } from "@/db/schema"
-import { MODEL_FAST, MODEL_SMART, REPLY_MODES } from "@/lib/agent-config"
+import { detectLanguage, MODEL_FAST, MODEL_SMART, REPLY_MODES } from "@/lib/agent-config"
+import { detectDeterministicIntent, deterministicReply } from "@/lib/agent-intent"
 import { AgentUnavailable, agentQuota, businessContext, callModel, isAgentConfigured } from "./agent-llm"
 import { detectOutOfRole, ownerRefusal, stripUnneededConfirm } from "@/lib/role-scope"
 import { auditAllowsAutoFor } from "./agent-audit"
@@ -14,6 +15,7 @@ import type { ToolCtx } from "./agent-tools"
 import { authed } from "./session"
 import { auditS } from "./audit"
 import { idInput, newId } from "./util"
+import { chatInstructions } from "./agent-chat-instructions"
 
 // Discussion avec l'Agent (membres de l'espace) et réglages de son autonomie.
 
@@ -28,6 +30,9 @@ function assertAccess(s: Session) {
 /** Questions offertes dans la démo. */
 const DEMO_QUESTIONS = 5
 export const MAX_STEPS = 6
+// Le chat CRM ne doit pas enchaîner six générations locales pour une seule question.
+// Deux appels couvrent le cycle outil → réponse finale tout en restant sous le délai HTTP public.
+export const MAX_CHAT_STEPS = 2
 
 /** Travail difficile (devis, analyses) : modèle plus puissant ; le reste : modèle rapide et économique. */
 export const pickModel = (text: string) => (/devis|analy|strat[ée]g|compar|rapport|pr[ée]vision|plan d'action|proposition commerciale|prospect|relanc|froid|chaud|contacter|appeler/i.test(text) ? MODEL_SMART : MODEL_FAST)
@@ -63,7 +68,6 @@ export async function deterministicCrmAnswer(text: string, ctx: ToolCtx): Promis
 }
 
 export { chatInstructions, ownerGreeting, selfIntro } from "./agent-chat-instructions"
-import { chatInstructions } from "./agent-chat-instructions"
 
 export const listAgentChats = createServerFn({ method: "GET" })
   .middleware([authed])
@@ -145,33 +149,41 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     const ctx = { orgId: s.organizationId, userId: s.userId, userName: s.name, currency: s.currency, chatId }
     // Demande hors du rôle d'un commercial : réponse FIXE, sans modèle.
     const outOfRole = detectOutOfRole(data.text)
-    const deterministic = outOfRole ? null : await deterministicCrmAnswer(data.text, ctx)
+    const deterministicIntent = outOfRole ? null : detectDeterministicIntent(data.text)
+    const firstReply = history.every((m) => m.role !== "assistant")
+    const deterministic = deterministicIntent
+      ? deterministicReply(deterministicIntent, detectLanguage(data.text).language, { agentName, orgName: s.organizationName, firstReply, role: "crm" })
+      : outOfRole
+        ? null
+        : await deterministicCrmAnswer(data.text, ctx)
     let answer = outOfRole ? ownerRefusal(outOfRole) : deterministic ?? ""
     let actionProposed = false
-    try {
-      const { CHAT_TOOLS, runChatTool } = await agentTools()
-      for (let step = 0; step < MAX_STEPS && !answer; step++) {
-        // Keep local Qwen responses bounded: long generations on a CPU-only PC
-        // can exceed Cloudflare's request window and leave the discussion stuck.
-        const res = await callModel({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 768, effort: "low" })
-        if (res.stopReason !== "tool_calls" || res.toolCalls.length === 0) {
-          answer = res.text
-          break
-        }
-        messages.push({ role: "assistant", content: res.text || null, toolCalls: res.toolCalls })
-        for (const tc of res.toolCalls) {
-          try {
-            const r = await runChatTool(ctx, tc.name, tc.input)
-            if (r.actionId) actionProposed = true
-            messages.push({ role: "tool", toolCallId: tc.id, content: r.text })
-          } catch (e) {
-            messages.push({ role: "tool", toolCallId: tc.id, content: `Erreur : ${e instanceof Error ? e.message : "inconnue"}` })
+    if (!answer) {
+      try {
+        const { CHAT_TOOLS, runChatTool } = await agentTools()
+        for (let step = 0; step < MAX_CHAT_STEPS && !answer; step++) {
+          // Keep local Qwen responses bounded: long generations on a CPU-only PC
+          // can exceed Cloudflare's request window and leave the discussion stuck.
+          const res = await callModel({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 512, effort: "low" })
+          if (res.stopReason !== "tool_calls" || res.toolCalls.length === 0) {
+            answer = res.text
+            break
           }
+          messages.push({ role: "assistant", content: res.text || null, toolCalls: res.toolCalls })
+          for (const tc of res.toolCalls) {
+            try {
+              const r = await runChatTool(ctx, tc.name, tc.input)
+              if (r.actionId) actionProposed = true
+              messages.push({ role: "tool", toolCallId: tc.id, content: r.text })
+            } catch (e) {
+              messages.push({ role: "tool", toolCallId: tc.id, content: `Erreur : ${e instanceof Error ? e.message : "inconnue"}` })
+            }
+          }
+          if (step === MAX_CHAT_STEPS - 1) answer = "J'ai besoin de plus d'étapes pour répondre : pouvez-vous préciser votre demande ?"
         }
-        if (step === MAX_STEPS - 1) answer = "J'ai besoin de plus d'étapes pour répondre : pouvez-vous préciser votre demande ?"
+      } catch (e) {
+        answer = e instanceof AgentUnavailable ? e.message : "L'Agent n'a pas pu répondre. Réessayez dans un instant."
       }
-    } catch (e) {
-      answer = e instanceof AgentUnavailable ? e.message : "L'Agent n'a pas pu répondre. Réessayez dans un instant."
     }
     const cleaned = stripOwnerSelfIntro(actionProposed ? answer : stripUnneededConfirm(answer), data.text)
     await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: cleaned || "…" })
