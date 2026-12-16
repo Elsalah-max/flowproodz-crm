@@ -74,6 +74,29 @@ test("Alphabet : lettres arabes à un client en lettres latines : retenu ; arabe
   ok("Salam, ana Omar mta3 Energy Car.", "salam chhal el kra")
 })
 
+test("Langue : réponse dans une autre langue que celle du client : retenue ; même langue, message court ou nom propre : permis", () => {
+  const run = (reply: string, clientText: string) => checkReply({ reply, knowledge: KNOWLEDGE, clientText })
+  // Mauvaise langue : retenu (français→anglais, anglais→français, arabizi→français/anglais, arabe→latin).
+  assert.ok(run("Hello, what would you like to know about the SUV?", "Bonjour, je voudrais un devis").some((x) => /répond en anglais à un client qui écrit en français/.test(x)))
+  assert.ok(run("Bonjour, que voudriez-vous savoir pour le SUV ?", "Hello, I would like a quote please").some((x) => /répond en français à un client qui écrit en anglais/.test(x)))
+  assert.ok(run("Bonjour, le SUV est disponible, que voudriez-vous savoir ?", "salam, 9addech el prix mta3 SUV ?").some((x) => /répond en français à un client qui écrit en tunisien/.test(x)))
+  assert.ok(run("Hello, the SUV is available, what would you like to know?", "salam, 9addech el prix mta3 SUV ?").some((x) => /répond en anglais à un client qui écrit en tunisien/.test(x)))
+  assert.ok(run("Bonjour, que voudriez-vous savoir ?", "مرحبا، كم سعر إيجار شقة؟").some((x) => /répond en français à un client qui écrit en lettres arabes/.test(x)))
+  // Même langue : rien n'est retenu.
+  assert.deepEqual(run("Bonjour, que puis-je faire pour vous ?", "Bonjour, je voudrais un devis"), [])
+  assert.deepEqual(run("Hello, how can I help you?", "Hello, I would like a quote please"), [])
+  assert.deepEqual(run("Aslema, kifech najjem n3awnek ?", "salam, 9addech el prix mta3ek ?"), [])
+  assert.deepEqual(run("مرحبا، كيف يمكنني مساعدتك؟", "مرحبا، كم سعر إيجار شقة؟"), [])
+  // Réponse courte, nom propre seul : jamais retenue pour sa langue.
+  assert.deepEqual(run("Energy Car", "Hello, what are your opening hours?"), [])
+  assert.deepEqual(run("OK", "Bonjour, je voudrais un devis"), [])
+  // À l'intérieur des lettres arabes (arabe clair ↔ tunisien), pas de blocage.
+  assert.deepEqual(run("عسلامة، كيفاش نجم نعاونك؟", "مرحبا، كم سعر إيجار شقة؟").filter((x) => /répond/.test(x)), [])
+  // Langue résolue de la conversation fournie explicitement (historique) : elle prime sur le dernier message ambigu.
+  assert.ok(checkReply({ reply: "Bonjour, que puis-je faire pour vous ?", knowledge: KNOWLEDGE, clientText: "ok", language: "en" }).some((x) => /répond en français à un client qui écrit en anglais/.test(x)))
+  assert.deepEqual(checkReply({ reply: "Hello, how can I help you?", knowledge: KNOWLEDGE, clientText: "ok", language: "en" }), [])
+})
+
 test("Une seule lettre arabe glissée dans un mot latin (« nحضrou ») : retenue pour réécriture ; la ponctuation arabe est convertie automatiquement", () => {
   bad("Nnajmou nحضrou el plan éditorial.", /lettres arabes/, "chnoua el far9 bin el gestion w Meta Ads")
   assert.equal(normalizeForClient("Tnajm t9olli 3la anhi service؟ Behi، nchouf؛", "salam 3andi budget sghir"), "Tnajm t9olli 3la anhi service? Behi, nchouf;")
@@ -97,8 +120,8 @@ test("Prix non demandé : un montant (même présent dans la fiche) est retenu t
   assert.deepEqual(p, ["annonce un prix que le client n'a pas demandé"])
   bad("Le SUV est à 150 TND par jour.", /prix que le client n'a pas demandé/, "Je veux louer un SUV")
   ok("Le SUV est à 150 TND par jour.", "Quel est le tarif ?")
-  ok("Le SUV est à 150 TND par jour.", "chhal el SUV ?")
-  ok("Le SUV est à 150 TND par jour.", "SUV قداش")
+  ok("El SUV b 150 TND lel nhar.", "chhal el SUV ?") // réponse en arabizi comme le client (le français serait retenu pour sa langue, voir test dédié)
+  ok("سعر الـ SUV هو 150 TND في النهار.", "SUV قداش") // réponse en lettres arabes comme le client
   ok("Bien sûr ! Vous visez combien de campagnes ?", "Je cherche à faire des ads") // pas de montant : permis
 })
 
@@ -195,6 +218,13 @@ test("PRÉSENTATION UNIQUE : retirée si l'Agent a déjà écrit, gardée au pre
   assert.equal(stripRepeatedIntro("Bonjour, je suis Salma, le commercial de Voyages Soleil. Avec plaisir — pour quelle période ?", true), "Avec plaisir — pour quelle période ?")
   assert.equal(stripRepeatedIntro("Bonjour, je suis Salma, le commercial de Voyages Soleil. Avec plaisir — pour quelle période ?", false), "Bonjour, je suis Salma, le commercial de Voyages Soleil. Avec plaisir — pour quelle période ?")
   assert.match(stripRepeatedIntro("Je suis Salma, le commercial de Voyages Soleil. Je m'occupe de votre voyage.", true, "Vous êtes qui ?"), /^Je suis Salma/)
+  // Orthographes réelles d'une conversation WhatsApp (capture du 01:12-01:15) : la présentation
+  // doit rester, sinon il ne reste au client que « En quoi puis-je vous aider ? » — en boucle.
+  for (const demande of ["qui est tu", "tu est qui", "dit moi tu est qui", "ton nom", "comment tu t'appelle", "tu t'appelle comment", "c'est qui ?"]) {
+    assert.match(stripRepeatedIntro("Je suis Omar, le commercial de Energy Car. En quoi puis-je vous aider ?", true, demande), /^Je suis Omar/, demande)
+  }
+  // Sans demande d'identité, la répétition reste retirée comme avant.
+  assert.equal(stripRepeatedIntro("Je suis Omar, le commercial de Energy Car. En quoi puis-je vous aider ?", true, "C'est combien ?"), "En quoi puis-je vous aider ?")
   assert.equal(stripRepeatedIntro("Très bien, quelle destination ?", true), "Très bien, quelle destination ?")
 
   // Discussions internes (fondateur / équipe) : ne jamais répéter « Je suis Youssef... »

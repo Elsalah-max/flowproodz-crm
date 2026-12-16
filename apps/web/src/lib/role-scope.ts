@@ -3,6 +3,8 @@
 // Module pur (aucun accès base ni réseau). Reconnaissance volontairement STRICTE : une vraie demande de production (« tu peux me générer des images »),
 // jamais une simple mention (« une image de marque », « les photos du bien », « notre stratégie marketing » dans un message à un client).
 
+import type { DetectedLanguage } from "./agent-config.ts"
+
 export type OutOfRole = "image" | "video" | "strategy" | "content" | "code" | "launch_ads"
 
 const IMG = "images?|photos?|illustrations?|visuels?|logos?|affiches?|banni[eè]res?|miniatures?|maquettes?|mockups?|flyers?|designs?|cartes? de visite|infographies?"
@@ -83,9 +85,25 @@ const NOT: Record<OutOfRole, string> = {
 /** Réponse FIXE au propriétaire (WhatsApp et chat du CRM) : jamais « oui je peux ». */
 export const ownerRefusal = (kind: OutOfRole) => `Moi je suis un commercial : ${NOT[kind]}, ce n'est pas mon rôle. ${WHAT_I_DO} Que veux-tu que je fasse ?`
 
-/** Réponse FIXE à un client qui demande à l'Agent de générer des images ou des vidéos : sans fermer la porte à la vente. */
-export const clientRefusal = (orgName: string) =>
-  `Moi je suis le commercial de ${orgName || "l'entreprise"} : je ne génère ni images ni vidéos moi-même. Dites-moi ce dont vous avez besoin et je vous explique ce que notre équipe peut faire pour vous.`
+/**
+ * Réponse FIXE à un client qui demande à l'Agent de générer des images ou des vidéos : sans fermer la porte à la vente.
+ * Suit la langue résolue du client ; sans langue fournie (ou français), texte historique inchangé.
+ */
+export const clientRefusal = (orgName: string, language?: DetectedLanguage) => {
+  const org = orgName.trim()
+  switch (language) {
+    case "en":
+      return `I am the sales rep ${org ? `for ${org}` : "for the company"}: I do not generate images or videos myself. Tell me what you need and I will explain what our team can do for you.`
+    case "ar":
+      return `أنا مسؤول المبيعات ${org ? `لدى ${org}` : "لدى الشركة"}: لا أُنشئ الصور أو مقاطع الفيديو بنفسي. أخبرني بما تحتاجه وسأشرح لك ما يمكن لفريقنا فعله من أجلك.`
+    case "tn-arab":
+      return `أنا الكومرسيال متاع ${org || "الشركة"} : ما نولّدش التصاور والفيديوات بيدي. قولي شنوّة تحتاج ونفسرلك شنوّة ينجم يعاونك الفريق متاعنا.`
+    case "tn-latn":
+      return `Ena el commercial mte3 ${org || "el entreprise"} : ma nwalledch la tsawer la videos b yeddi. 9olli chnoua t7eb w nfasserlek chnoua yanjem ya3mello el equipe mte3na.`
+    default:
+      return `Moi je suis le commercial de ${org || "l'entreprise"} : je ne génère ni images ni vidéos moi-même. Dites-moi ce dont vous avez besoin et je vous explique ce que notre équipe peut faire pour vous.`
+  }
+}
 
 /** Ce que l'Agent interne sait faire, pour que sa liste de capacités soit exacte (jamais plus). */
 export const OWNER_CAPABILITIES =

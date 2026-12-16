@@ -79,6 +79,16 @@ test("Réponses FIXES : « Moi je suis un commercial », liste exacte de ce qu'i
   assert.ok(OWNER_CAPABILITIES.length > 50)
 })
 
+test("Refus client FIXE : suit la langue résolue du client, français inchangé par défaut", () => {
+  assert.match(clientRefusal("Proodz", "en"), /sales rep for Proodz/)
+  assert.doesNotMatch(clientRefusal("Proodz", "en"), /commercial de/)
+  assert.match(clientRefusal("Proodz", "tn-latn"), /el commercial mte3 Proodz/)
+  assert.match(clientRefusal("Proodz", "tn-arab"), /الكومرسيال متاع Proodz/)
+  assert.match(clientRefusal("Proodz", "ar"), /مسؤول المبيعات لدى Proodz/)
+  assert.match(clientRefusal("Proodz", "und"), /commercial de Proodz/)
+  assert.match(clientRefusal("Proodz"), /commercial de Proodz/)
+})
+
 test("OUI/NON : retiré d'une simple question, conservé quand une action vient d'être enregistrée (c'est l'appelant qui décide)", async () => {
   const { stripUnneededConfirm } = await import("./role-scope.ts")
   assert.equal(stripUnneededConfirm("Quel numéro WhatsApp dois-je utiliser ? Réponds OUI pour confirmer que tu vas fournir le numéro, ou NON pour annuler."), "Quel numéro WhatsApp dois-je utiliser ?")

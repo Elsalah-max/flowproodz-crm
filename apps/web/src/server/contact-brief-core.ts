@@ -308,3 +308,85 @@ export function applyOwnerEdit(prev: Brief, edit: OwnerEdit, now: Date): Brief {
     decisionMaker: dm === "oui" || dm === "non" ? dm : "",
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * Mémoire calculée par le LOGICIEL (pas par le modèle) :
+ * - question répétée par le client (même demande hier et aujourd'hui) ;
+ * - retour après silence ;
+ * - montants cités mot pour mot par le client, extraits du texte sans modèle.
+ * Ces faits sont injectés tels quels au modèle : il n'a plus à « se souvenir »
+ * tout seul, le logiciel le lui rappelle — utile surtout avec un modèle local.
+ * ------------------------------------------------------------------ */
+
+const normalizeForCompare = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+
+/** Le client repose la même question qu'un de ses messages précédents (identique, ou même contenu à une faute près). */
+export function isRepeatQuestion(lastCustomerText: string, previousCustomerTexts: string[]): boolean {
+  const a = normalizeForCompare(lastCustomerText)
+  if (a.length < 3) return false
+  const aWords = a.split(" ").filter((w) => w.length > 2)
+  return previousCustomerTexts.some((p) => {
+    const b = normalizeForCompare(p)
+    if (b.length < 3) return false
+    if (a === b) return true
+    const bWords = b.split(" ").filter((w) => w.length > 2)
+    return aWords.length >= 3 && bWords.length >= 3 && sameText(a, b)
+  })
+}
+
+/**
+ * Bloc <faits_conversation> : répétition et retour après silence, calculés par le logiciel.
+ * Chaîne vide si rien à signaler. (Les promesses en cours sont déjà dans <dossier_commercial>.)
+ */
+export function conversationContextBlock(input: { lastCustomerText: string; previousCustomerTexts: string[]; lastExchangeAt: Date | null; now: Date }): string {
+  const L: string[] = []
+  if (isRepeatQuestion(input.lastCustomerText, input.previousCustomerTexts))
+    L.push(
+      `Le client repose la même question/demande qu'un de ses messages précédents (« ${clip(input.lastCustomerText, 120)} »). Il attend une réponse, pas un nouveau départ : dis-lui que tu t'en souviens, reprends le contexte du dossier (ce qu'il cherche, ce qui est en attente, les promesses) et réponds à la suite. Ne lui redemande pas ce qu'il a déjà dit.`,
+    )
+  if (input.lastExchangeAt) {
+    const days = Math.floor((input.now.getTime() - input.lastExchangeAt.getTime()) / 86_400_000)
+    if (days >= 1)
+      L.push(
+        `Retour après silence : le dernier échange date du ${dd(input.lastExchangeAt)} (${ago(input.lastExchangeAt, input.now)}). Le client revient : reprends le fil du dossier sans recommencer la découverte ni te représenter entièrement.`,
+      )
+  }
+  return L.length ? `<faits_conversation>\n${L.join("\n")}\n</faits_conversation>` : ""
+}
+
+/** Montants avec devise cités tels quels par le client (« mon budget est 1800 TND »), sans aucun modèle. */
+export function extractAmountFacts(text: string): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  const re = /(\d{1,3}(?:\s\d{3})+|\d+(?:[.,]\d+)?)\s*(TND|DT|dinars?|euros?|€|USD|\$|د\.?ت\.?|دينار)/gi
+  for (const m of text.matchAll(re)) {
+    const num = m[1]!.replace(/\s/g, "").replace(",", ".")
+    const raw = m[2]!
+    const cur = /^(tnd|dt)$/i.test(raw) ? "TND" : /^(usd|\$)$/i.test(raw) ? "USD" : /^€$|^euros?$/i.test(raw) ? "€" : raw
+    const key = `${num}|${cur.toLowerCase()}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(`Montant cité par le client : ${num} ${cur}`)
+    if (out.length >= 3) break
+  }
+  return out
+}
+
+/** Ajoute au dossier les faits extraits par le code (source « client », dédoublonnés, bornés comme le reste). */
+export function mergeCodeFacts(brief: Brief, facts: string[]): Brief {
+  if (!facts.length) return brief
+  const known = [...brief.known]
+  for (const f of facts) {
+    const text = clip(f, BRIEF_LIMITS.knownChars)
+    if (text && !known.some((k) => k.text.toLowerCase() === text.toLowerCase())) known.push({ text, source: "client" })
+    if (known.length >= BRIEF_LIMITS.known) break
+  }
+  return known.length === brief.known.length ? brief : { ...brief, known }
+}

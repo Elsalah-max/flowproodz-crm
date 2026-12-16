@@ -1,7 +1,10 @@
 import { and, desc, eq, gt, lt, notInArray, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, agentAction, agentOwnerQuestion, agentProfile, agentSettings, contact, contactNote, conversation, deal, invoice, member, message, organization, quote, user } from "@/db/schema"
-import { MODEL_FAST, MODEL_SMART, isDialectMessage, shouldStaySilent } from "@/lib/agent-config"
+import { DETECTED_LANGUAGE_LABELS, MODEL_FAST, MODEL_SMART, isDialectMessage, resolveConversationLanguage, shouldStaySilent } from "@/lib/agent-config"
+import type { DetectedLanguage } from "@/lib/agent-config"
+import { detectDeterministicIntent, deterministicReply } from "@/lib/agent-intent"
+import { selectVerifiedInfo } from "@/lib/verified-info"
 import { AgentUnavailable, agentQuota, businessContext, callModel, isAgentConfigured } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
@@ -16,7 +19,7 @@ import { catalogOf } from "./media-library"
 import { formatCatalog, pickMedia } from "./media-library-core"
 import { sendMediaReply } from "./media-send"
 import { clientRefusal, detectOutOfRole } from "@/lib/role-scope"
-import { BRIEF_SCHEMA, applyBriefUpdate, emptyBrief as emptyBriefValue, formatBrief } from "./contact-brief-core"
+import { BRIEF_SCHEMA, applyBriefUpdate, conversationContextBlock, emptyBrief as emptyBriefValue, extractAmountFacts, formatBrief, mergeCodeFacts } from "./contact-brief-core"
 import type { Brief } from "./contact-brief-core"
 import { loadBrief, saveBrief } from "./contact-brief"
 import { availabilityBlock, prepareAppointment } from "./agent-appointments"
@@ -113,7 +116,7 @@ export async function draftReply(
   convId: string,
   kind = "inbox",
   opts: { aliasConfirmed?: boolean; pendingOwnerQuestion?: string } = {},
-): Promise<Draft & { firstReply: boolean; briefNext: Brief | null; problems: string[]; channel: string; contactId: string | null; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string; lastCustomerRaw: string; evidenceOk: boolean; subjectInFiche: boolean; knownClient: boolean; recruitment: boolean; activity: string }> {
+): Promise<Draft & { firstReply: boolean; briefNext: Brief | null; problems: string[]; channel: string; contactId: string | null; contactEmail: string | null; contactPhone: string | null; contactSocial: { messenger: string | null; instagram: string | null }; contactName: string; lastCustomerRaw: string; evidenceOk: boolean; subjectInFiche: boolean; knownClient: boolean; recruitment: boolean; activity: string; language: DetectedLanguage }> {
   const [conv] = await db
     .select({ id: conversation.id, channel: conversation.channel, subject: conversation.subject, contactId: conversation.contactId })
     .from(conversation)
@@ -148,6 +151,17 @@ export async function draftReply(
   const lastCustomerRaw = [...msgs].reverse().find((m) => m.fromCustomer)?.content ?? ""
   // Texte réellement dit par le client (sans la marque « vocal transcrit ») : sert aux règles par mots-clés et au choix du modèle.
   const lastCustomer = stripVoice(lastCustomerRaw)
+  // Langue du client, résolue par le logiciel : celle du dernier message si elle est
+  // claire (bascule suivie immédiatement), sinon celle des messages précédents
+  // (« ok » après une conversation en anglais reste anglais). « und » seulement si
+  // aucun signal nulle part — jamais de français imposé par défaut. Cette langue
+  // pilote la consigne donnée au modèle et le contrôle avant envoi ci-dessous.
+  const customerHistory = msgs.filter((m) => m.fromCustomer).map((m) => stripVoice(m.content))
+  const lastHistoryIdx = customerHistory.lastIndexOf(lastCustomer)
+  const previousCustomerTexts = lastHistoryIdx >= 0 ? customerHistory.slice(0, lastHistoryIdx) : customerHistory
+  const customerLanguage = resolveConversationLanguage(lastCustomer, previousCustomerTexts).language
+  const customerLanguageLabel = customerLanguage === "und" ? "du client" : DETECTED_LANGUAGE_LABELS[customerLanguage]
+  const holdText = holdTextForLanguage(customerLanguage)
   // Réponse décidée par le LOGICIEL, sans modèle.
   const fixed = (reply: string, understanding: Understanding = CLEAR) => ({
     firstReply,
@@ -176,6 +190,7 @@ export async function draftReply(
     contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null },
     contactName,
     lastCustomerRaw,
+    language: customerLanguage,
   })
   // Note vocale reçue mais jamais transcrite : l'Agent n'a RIEN entendu. Il ne devine pas (protocole de compréhension, niveau 3).
   if (isUnheardVoice(lastCustomerRaw)) return fixed("", { level: "incomprehensible", doubt: "", question: "" })
@@ -192,7 +207,7 @@ export async function draftReply(
       knownClient: false,
       activity: "",
       analysis: "",
-      reply: clientRefusal(org?.name ?? ""),
+      reply: clientRefusal(org?.name ?? "", customerLanguage),
       handoff: false,
       reason: "",
       askOwner: "",
@@ -209,20 +224,31 @@ export async function draftReply(
       contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null },
       contactName,
       lastCustomerRaw,
+      language: customerLanguage,
     }
+  // Identité / salutation seule : réponse FIXE du logiciel, sans modèle. Ces cas prévisibles ne
+  // doivent pas dépendre de l'humeur du modèle local (vu en production : « En quoi puis-je vous
+  // aider ? » en boucle à un client qui demandait le nom de l'agent).
+  const intent = detectDeterministicIntent(lastCustomer)
+  if (intent) return fixed(deterministicReply(intent, customerLanguage, { agentName: st.agentName, orgName: org?.name ?? "", firstReply }))
   const model = process.env.AGENT_INBOX_MODEL || (process.env.AGENT_DIALECT_MODEL !== "off" && isDialectMessage(lastCustomer) ? MODEL_SMART : MODEL_FAST)
   // Faits datés (appels passés, derniers échanges, devis, refus…) : mêmes garde-fous que le dossier — jamais si l'identité du contact n'est pas certaine.
   const facts = conv.contactId && !dossier.uncertain ? await factsBlock(orgId, conv.contactId, "inbox") : ""
   // Dossier commercial vivant (ce qu'il cherche, ce qu'il a dit, ce qui a été promis…) : jamais si l'identité du contact n'est pas certaine.
   const prevBrief = conv.contactId && !dossier.uncertain ? await loadBrief(orgId, conv.contactId) : null
   const briefBlock = prevBrief ? formatBrief(prevBrief.brief, new Date(), prevBrief.updatedAt) : ""
-  const userMessage: ChatMessage = { role: "user", content: inboxUserMessage({ contactName, status: c?.status ?? "inconnu", subject: conv.subject, dossier: dossier.block, transcript, facts: [facts, briefBlock].filter(Boolean).join("\n") }) }
+  // Faits calculés par le logiciel (question répétée, retour après silence) : le modèle n'a pas à « se souvenir » tout seul.
+  const lastExchangeAt = msgs.length >= 2 ? msgs[msgs.length - 2]!.at : null
+  const contextBlock = conversationContextBlock({ lastCustomerText: lastCustomer, previousCustomerTexts, lastExchangeAt, now: new Date() })
+  // Extraits de la fiche qui correspondent à CE message : le modèle répond à partir d'eux (vérification par le logiciel, pas par récitation).
+  const verifiedBlock = selectVerifiedInfo(`${lastCustomer} ${prevBrief?.brief.wants ?? ""}`, biz.text)
+  const userMessage: ChatMessage = { role: "user", content: inboxUserMessage({ contactName, status: c?.status ?? "inconnu", subject: conv.subject, dossier: dossier.block, transcript, facts: [verifiedBlock, facts, briefBlock, contextBlock].filter(Boolean).join("\n") }) }
   // Bibliothèque de l'entreprise (photos, plans, brochures) : seulement sur WhatsApp, où l'envoi de fichiers est géré.
   const catalogItems = conv.channel === "WhatsApp" ? await catalogOf(orgId) : []
   const catalog = formatCatalog(catalogItems)
   // Créneaux de rendez-vous libres, calculés depuis l'agenda (vide si le propriétaire n'a pas renseigné ses horaires).
   const apptBlock = await availabilityBlock(orgId).catch(() => "")
-  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog, { customerText: lastCustomer })}${opts.pendingOwnerQuestion ? waitingOwnerBlock(opts.pendingOwnerQuestion) : ""}${apptBlock}`
+  const system = `${biz.text}\n\n${catalog ? `${catalog}\n\n` : ""}${instructions(org?.name ?? "", conv.channel, st.agentName, firstReply, !!catalog, { customerText: lastCustomer, previousCustomerTexts, language: customerLanguage })}${opts.pendingOwnerQuestion ? waitingOwnerBlock(opts.pendingOwnerQuestion) : ""}${apptBlock}`
   const generate = (extra: ChatMessage[] = []) =>
     callModel({
       orgId,
@@ -246,8 +272,8 @@ export async function draftReply(
     }
     // Une « question au propriétaire » vide de sens (« false », « null », « aucune »…) n'en est pas une (vu au banc local : « ❓ … : false »).
     if (/^(false|true|null|none|undefined|non|no|aucune?|rien|n\/a|-)?$/i.test(d.askOwner.trim())) d = { ...d, askOwner: "" }
-    if (d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie ça et je reviens vers vous très vite." }
-    if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: "Je vérifie avec mon responsable et je reviens vers vous très vite.", handoff: true, reason: "Réponse impossible à préparer" }
+    if (d.askOwner && !d.reply) d = { ...d, reply: holdText }
+    if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: holdText, handoff: true, reason: "Réponse impossible à préparer" }
     return { ...d, reply: stripRepeatedIntro(normalizeForClient(d.reply, customerText), msgs.some((m) => !m.fromCustomer && m.byAgent && m.delivery), lastCustomer) }
   }
   // Contrôle avant envoi : prix, promesses, délais, identité, alphabet. Les messages d'attente (ask_owner) et les passages de main ne sont pas concernés.
@@ -256,9 +282,9 @@ export async function draftReply(
   // Une question au propriétaire (ou un passage de main) n'exempte pas la réponse de tout contrôle : un délai inventé ou un mot interdit y est aussi bloqué.
   // Même un message d'attente ne contient jamais un chiffre, un prix, un délai, un témoignage ou un état de commande inventés
   // (vu au banc local : « à partir de 2000 TND » parti dans un message d'attente, alors que la fiche dit 1 500).
-  const askSafe = (p: string) => /^(promesse|mot interdit|remise de|répond en lettres arabes|chiffre absent|pourcentage non présent|prix d'une offre vendue uniquement sur devis|annonce un prix|témoignage|affirme l'état|annonce des photos|annonce l'envoi d'une facture|prétend)/.test(p)
+  const askSafe = (p: string) => /^(promesse|mot interdit|remise de|répond (?:en|dans)|chiffre absent|pourcentage non présent|prix d'une offre vendue uniquement sur devis|annonce un prix|témoignage|affirme l'état|annonce des photos|annonce l'envoi d'une facture|prétend)/.test(p)
   const fullCheck = (x: Draft) =>
-    checkReply({ reply: x.reply, knowledge: `${biz.text}\n${catalog}\n${dossier.block}\n${facts}\n${briefBlock}`, clientText: customerText, mediaCount: x.media.length, quoteNumbers: biz.quoteNumbers, discountCapPct: biz.discountCap, forbiddenWords: biz.forbidden })
+    checkReply({ reply: x.reply, knowledge: `${biz.text}\n${catalog}\n${dossier.block}\n${facts}\n${briefBlock}`, clientText: customerText, mediaCount: x.media.length, quoteNumbers: biz.quoteNumbers, discountCapPct: biz.discountCap, forbiddenWords: biz.forbidden, language: customerLanguage })
   const check = (x: Draft) => (x.handoff || (x.askOwner && !opts.pendingOwnerQuestion) ? [] : fullCheck(x))
   const res = await generate()
   let d = parseDraft(res.text)
@@ -269,7 +295,7 @@ export async function draftReply(
     try {
       const retry = await generate([
         { role: "assistant", content: res.text },
-        { role: "user", content: `Ta réponse ne peut pas être envoyée telle quelle : ${problems.join(" ; ")}. Réécris-la en corrigeant ces points : ${problems.some((p) => /prix que le client n'a pas demandé|chiffre absent/.test(p)) ? "supprime TOUS les montants et les prix de ta réponse (le client ne les a pas demandés) et pose à la place une question sur son besoin ; " : ""}${problems.some((p) => /délai/.test(p)) ? "n'annonce AUCUN délai chiffré : dis « dès que possible » ; " : ""}${problems.some((p) => /remise/.test(p)) ? "ne parle d'aucune remise tant que le client n'en parle pas ; " : ""}n'utilise que les informations de la fiche de l'entreprise, ne promets rien qui n'y figure pas, et écris dans l'alphabet du client. Même format de réponse.` },
+        { role: "user", content: `Ta réponse ne peut pas être envoyée telle quelle : ${problems.join(" ; ")}. Réécris-la en corrigeant ces points : ${problems.some((p) => /prix que le client n'a pas demandé|chiffre absent/.test(p)) ? "supprime TOUS les montants et les prix de ta réponse (le client ne les a pas demandés) et pose à la place une question sur son besoin ; " : ""}${problems.some((p) => /délai/.test(p)) ? "n'annonce AUCUN délai chiffré : dis « dès que possible » ; " : ""}${problems.some((p) => /remise/.test(p)) ? "ne parle d'aucune remise tant que le client n'en parle pas ; " : ""}${problems.some((p) => /répond (?:en|dans)/.test(p)) ? `réécris ENTIÈREMENT dans la langue du client (${customerLanguageLabel}) et dans son alphabet — jamais dans une autre langue, même si la fiche de l'entreprise est rédigée dans une autre langue ; ` : ""}n'utilise que les informations de la fiche de l'entreprise, ne promets rien qui n'y figure pas, et écris dans l'alphabet du client. Même format de réponse.` },
       ])
       const d2 = parseDraft(retry.text)
       const p2 = d2.understanding.level === "clair" ? check(d2) : []
@@ -283,7 +309,7 @@ export async function draftReply(
   }
   // Réponse « je demande au propriétaire » ou passage de main : seuls les contrôles de sécurité s'appliquent (délai inventé, mot interdit, remise hors plafond, alphabet) ;
   // s'ils échouent, le message d'attente standard remplace la réponse. Jamais de délai promis au client dans un message d'attente.
-  if ((d.askOwner || d.handoff) && d.reply && !opts.pendingOwnerQuestion && fullCheck(d).some(askSafe)) d = { ...d, reply: FAILURE_HOLD_TEXT }
+  if ((d.askOwner || d.handoff) && d.reply && !opts.pendingOwnerQuestion && fullCheck(d).some(askSafe)) d = { ...d, reply: holdText }
   // Dossier mis à jour (validé et borné par le logiciel) ; jamais pour un contact dont l'identité n'est pas certaine.
   // Question 3 : la preuve citée par l'Agent existe-t-elle vraiment dans la mémoire de l'entreprise (fiche, dossier, conversation) ?
   const memory = `${biz.text}\n${catalog}\n${dossier.block}\n${facts}\n${briefBlock}\n${transcript}`
@@ -296,9 +322,13 @@ export async function draftReply(
   const activityText = activityLine((prof?.offers ?? []).map((o) => o.name), prof?.sector)
   // Une agence de recrutement vend justement aux gens qui cherchent du travail : une candidature y est un client.
   const recruitment = isRecruitmentBusiness(`${prof?.sector ?? ""} ${(prof?.offers ?? []).map((o) => `${o.name} ${o.description}`).join(" ")} ${biz.text.slice(0, 600)}`)
-  // (Jamais à partir d'un message que l'Agent n'a pas compris : on n'enregistre pas une supposition.)
-  const briefNext = conv.contactId && !dossier.uncertain && d.understanding.level === "clair" ? applyBriefUpdate(prevBrief?.brief ?? emptyBriefValue(), d.briefRaw, new Date()) : null
-  return { ...d, firstReply, evidenceOk, subjectInFiche, knownClient, recruitment, activity: activityText, briefNext, problems, channel: conv.channel, contactId: conv.contactId, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName, lastCustomerRaw }
+  // Dossier vivant : la mise à jour du modèle (seulement si le message est clair — jamais une supposition),
+  // PLUS les montants cités mot pour mot par le client, extraits par le code même si le modèle a mal compris.
+  const baseBrief = prevBrief?.brief ?? emptyBriefValue()
+  const modelBrief = d.understanding.level === "clair" ? applyBriefUpdate(baseBrief, d.briefRaw, new Date()) : baseBrief
+  const mergedBrief = mergeCodeFacts(modelBrief, extractAmountFacts(lastCustomer))
+  const briefNext = conv.contactId && !dossier.uncertain && (d.understanding.level === "clair" || mergedBrief.known.length !== baseBrief.known.length) ? mergedBrief : null
+  return { ...d, firstReply, evidenceOk, subjectInFiche, knownClient, recruitment, activity: activityText, briefNext, problems, channel: conv.channel, contactId: conv.contactId, contactEmail: c?.email ?? null, contactPhone: c?.phone ?? null, contactSocial: { messenger: c?.messengerId ?? null, instagram: c?.instagramId ?? null }, contactName, lastCustomerRaw, language: customerLanguage }
 }
 
 const note = (convId: string, content: string) =>
@@ -367,6 +397,22 @@ export async function explainSkip(orgId: string, convId: string, reason: keyof t
 
 /** Message d'attente envoyé au client (mode automatique) quand l'Agent ne peut pas répondre : honnête, sans promesse, dans le canal de la conversation. */
 export const FAILURE_HOLD_TEXT = "Merci pour votre message, nous revenons vers vous très vite."
+
+/** Même message d'attente, dans la langue résolue du client — jamais de français forcé à un client anglophone ou arabophone. « und » = aucun signal : français (comportement historique). */
+export const holdTextForLanguage = (language: DetectedLanguage): string => {
+  switch (language) {
+    case "en":
+      return "Thanks for your message, we will get back to you very soon."
+    case "ar":
+      return "شكرًا لرسالتك، سنعود إليك في أقرب وقت."
+    case "tn-arab":
+      return "يعيشك على رسالتك، نرجعولك في أقرب وقت."
+    case "tn-latn":
+      return "Aychek 3la message mte3ek, nraj3oullek fi a9reb wa9t."
+    default:
+      return FAILURE_HOLD_TEXT
+  }
+}
 
 // Plusieurs livraisons du même webhook peuvent entrer en même temps (WhatsApp/Kapso
 // réessaie tant qu'il n'a pas reçu son accusé). La vérification en base ci-dessous
@@ -544,6 +590,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       voice: isVoice(last.content) || isUnheardVoice(last.content),
       arabic: hasArabic(stripVoice(last.content)),
       audience: "client",
+      language: d.language,
     })
     // Réponse écrite par le logiciel : rien d'autre n'est déclenché (pas de fichier, devis, rendez-vous, question, ni contrôle de la réponse du modèle).
     const neutral = { askOwner: "", important: false, media: [], optOut: false, quoteRequest: undefined, appointmentRequest: undefined, problems: [] }
@@ -556,7 +603,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     } else {
       // Question 3 : ce message est-il pour NOTRE entreprise ? (preuve vérifiée par le logiciel ; dans le doute, le client est servi)
       const lastText = stripVoice(last.content)
-      const topic = decideTopic({ topic: d.topic, evidenceOk: d.evidenceOk, knownClient: d.knownClient, modelDeferred: !!d.askOwner || d.handoff, arabic: hasArabic(lastText), customerText: lastText, org: org.name, activity: d.activity, subjectInFiche: d.subjectInFiche, recruitment: d.recruitment, ongoingConversation: !d.firstReply })
+      const topic = decideTopic({ topic: d.topic, evidenceOk: d.evidenceOk, knownClient: d.knownClient, modelDeferred: !!d.askOwner || d.handoff, arabic: hasArabic(lastText), language: d.language, customerText: lastText, org: org.name, activity: d.activity, subjectInFiche: d.subjectInFiche, recruitment: d.recruitment, ongoingConversation: !d.firstReply })
       if (topic.action === "silent") {
         // Candidature, fournisseur, erreur de numéro, message personnel, spam : pas un client. Aucune réponse, aucune trace commerciale.
         const [already] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, topic.note), gt(message.createdAt, new Date(Date.now() - 24 * 3_600_000)))).limit(1)

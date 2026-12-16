@@ -18,6 +18,33 @@ const ALL_NAMES = ["Youssef", "Nour", "Mohamed", "Sara", "Karim", "Amira"]
 const inboxPrompts = (o: Org) => [instructions(o.orgName, "WhatsApp", o.agentName, true), instructions(o.orgName, "WhatsApp", o.agentName, false), instructions(o.orgName, "E-mail", o.agentName, true)]
 const internalPrompt = (o: Org) => chatInstructions({ organizationName: o.orgName, name: o.owner, currency: "TND", agentName: o.agentName })
 
+test("Langue du client : la consigne suit la langue détectée (français, anglais, arabe, arabizi) et l'historique si le dernier message est ambigu", () => {
+  const prompt = (opts: Parameters<typeof instructions>[5]) => instructions("Atelier A", "WhatsApp", "Youssef", true, false, opts)
+  // Anglais : consigne anglais, aucun guide tunisien.
+  const en = prompt({ customerText: "Hello, what are your opening hours?" })
+  assert.match(en, /LANGUE DU CLIENT : ANGLAIS/)
+  assert.match(en, /jamais en français, même si la fiche de l'entreprise est en français/)
+  assert.equal(en.includes("GUIDE TUNISIEN"), false)
+  // Français.
+  assert.match(prompt({ customerText: "Bonjour, je voudrais un devis pour un site vitrine" }), /LANGUE DU CLIENT : FRANÇAIS/)
+  // Arabizi : bannière stricte + guide tunisien.
+  const tnLatn = prompt({ customerText: "salam, 9addech el prix mta3 site web ?" })
+  assert.match(tnLatn, /TUNISIEN EN LETTRES LATINES — ARABIZI/)
+  assert.match(tnLatn, /GUIDE TUNISIEN AUTHENTIQUE/)
+  // Tunisien en lettres arabes : bannière + guide.
+  const tnArab = prompt({ customerText: "عسلامة، قداش السوم متاع الكرهبة ؟" })
+  assert.match(tnArab, /TUNISIEN EN LETTRES ARABES/)
+  assert.match(tnArab, /GUIDE TUNISIEN AUTHENTIQUE/)
+  // Arabe clair (sans marqueur tunisien) : consigne arabe, PAS le guide tunisien.
+  const ar = prompt({ customerText: "مرحبا، كم سعر إيجار شقة؟" })
+  assert.match(ar, /LANGUE DU CLIENT : ARABE/)
+  assert.equal(ar.includes("GUIDE TUNISIEN"), false)
+  // Dernier message ambigu (« ok ») : la langue vient de l'historique, pas du français par défaut.
+  assert.match(prompt({ customerText: "ok", previousCustomerTexts: ["Hello, what are your opening hours?"] }), /LANGUE DU CLIENT : ANGLAIS/)
+  // Aucun texte client (anciens appels) : aucune consigne de langue forcée.
+  assert.equal(prompt(undefined).includes("LANGUE DU CLIENT"), false)
+})
+
 test("Entreprise A : l'Agent Inbox se présente comme Youssef, jamais comme un autre prénom", () => {
   for (const p of inboxPrompts(A)) {
     assert.match(p, /Tu es Youssef, le commercial de Atelier A : un employé de l'entreprise/)

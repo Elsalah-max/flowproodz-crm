@@ -1,7 +1,8 @@
 import { coreInstructions } from "./agent-core-instructions.ts"
 import { UNDERSTANDING_RULES } from "../lib/understanding.ts"
 import { salesManualBlock, selectManualFolders } from "../lib/sales-manual.ts"
-import { isDialectMessage } from "../lib/agent-config.ts"
+import { resolveConversationLanguage } from "../lib/agent-config.ts"
+import type { DetectedLanguage } from "../lib/agent-config.ts"
 
 // Consignes quand l'Agent RÉPOND À UN CLIENT. Ce n'est PAS un second Agent : c'est le même Agent (bloc central dans agent-core-instructions.ts :
 // identité, prénom réglé pour l'entreprise, méthode de vente, règles de base) + une courte note de contexte propre à ce poste :
@@ -11,8 +12,47 @@ import { isDialectMessage } from "../lib/agent-config.ts"
 
 const CHAT_CHANNELS = new Set(["WhatsApp", "Messenger", "Instagram"])
 
+// Consigne de langue selon la détection du logiciel (agent-config.ts) : le dernier
+// message du client s'il est clair, sinon la langue des messages précédents —
+// jamais le français par défaut. « und » = rien de concluant : la règle générale
+// des consignes centrales (« toujours la langue de l'interlocuteur ») s'applique seule.
+const languageBlock = (language: DetectedLanguage): string => {
+  switch (language) {
+    case "fr":
+      return [
+        "=== LANGUE DU CLIENT : FRANÇAIS (détectée par le logiciel) ===",
+        "- Réponds 100 % en français naturel, en lettres latines. N'utilise l'anglais que pour un nom propre, un nom de produit ou le terme exact d'une fiche.",
+        "- Si le dernier message du client est clairement dans une autre langue, suis ce dernier message plutôt que cette détection.",
+      ].join("\n")
+    case "en":
+      return [
+        "=== LANGUE DU CLIENT : ANGLAIS (détectée par le logiciel) ===",
+        "- Réponds 100 % en anglais naturel, simple et clair, en lettres latines — jamais en français, même si la fiche de l'entreprise est en français. N'utilise le français que pour un nom propre, un nom de produit ou le terme exact d'une fiche.",
+        "- Si le dernier message du client est clairement dans une autre langue, suis ce dernier message plutôt que cette détection.",
+      ].join("\n")
+    case "ar":
+      return [
+        "=== LANGUE DU CLIENT : ARABE (détectée par le logiciel) ===",
+        "- Réponds 100 % en lettres arabes, dans un arabe clair et simple, compréhensible partout. Évite le dialecte tunisien (قداش، برشة، شنوة، متاع، كومرسيال…) sauf si le client bascule lui-même en tunisien dans son dernier message ; évite aussi l'arabe scolaire rigide ou administratif.",
+        "- Si le dernier message du client est clairement dans une autre langue ou un autre alphabet, suis ce dernier message plutôt que cette détection.",
+      ].join("\n")
+    case "tn-latn":
+      return [
+        "=== LANGUE DU CLIENT : TUNISIEN EN LETTRES LATINES — ARABIZI (détectée par le logiciel) ===",
+        "- Réponds 100 % en lettres latines (arabizi), jamais un seul mot en lettres arabes — voir le guide tunisien ci-dessous. Le français n'est permis que pour un nom propre, un nom de produit ou le terme exact d'une fiche.",
+      ].join("\n")
+    case "tn-arab":
+      return [
+        "=== LANGUE DU CLIENT : TUNISIEN EN LETTRES ARABES (détectée par le logiciel) ===",
+        "- Réponds 100 % en tunisien naturel en lettres arabes, jamais en lettres latines sauf un nom propre ou un nom de produit — voir le guide tunisien ci-dessous. Évite l'arabe scolaire rigide.",
+      ].join("\n")
+    default:
+      return ""
+  }
+}
+
 const TUNISIAN_COMMERCIAL_GUIDE = [
-  "=== GUIDE TUNISIEN AUTHENTIQUE (validé — quand le client écrit en tunisien ou en arabe) ===",
+  "=== GUIDE TUNISIEN AUTHENTIQUE (validé — quand le client écrit en tunisien) ===",
   "- Respect strict de l'alphabet : si le client écrit en lettres latines (arabizi : aslema, nheb, 9addech, kifech…), réponds 100 % en lettres latines (jamais un seul mot en lettres arabes). S'il écrit en lettres arabes, réponds 100 % en tunisien naturel en lettres arabes (évite l'arabe scolaire rigide).",
   "- Mots INTERDITS (marocain, algérien, trop familier ou arabe scolaire) : chhal, bghit, wach, dyal, bzaf, mzyan, daba, khouya, sahbi, يسعدني مساعدتك, يرجى تزويدي, بكل سرور, كيف يمكنني خدمتك اليوم.",
   "- Vocabulaire tunisien naturel à privilégier : aslema, marhbe bik, chnoua, kifech, 9addech, nheb / t7eb, mte3, barcha, behi, famma, mouch, tawa, 3aychek, ya3tik essa7a, nchallah, bedhabt, chwaya.",
@@ -37,14 +77,20 @@ export const instructions = (
   agentName: string | null,
   firstReply: boolean,
   hasLibrary = false,
-  opts?: { customerText?: string },
+  opts?: { customerText?: string; previousCustomerTexts?: string[]; language?: DetectedLanguage },
 ) => {
   const folders = opts?.customerText ? selectManualFolders(opts.customerText, firstReply) : undefined
-  const showTunisian = opts?.customerText ? isDialectMessage(opts.customerText) : false
+  // Langue résolue par le LOGICIEL (dernier message clair, sinon historique) : elle
+  // décide de la consigne de langue et du guide tunisien — pas une simple présence
+  // de lettres arabes, qui ferait passer un client en arabe clair pour du tunisien.
+  const language: DetectedLanguage = opts?.language ?? (opts?.customerText ? resolveConversationLanguage(opts.customerText, opts?.previousCustomerTexts ?? []).language : "und")
+  const showTunisian = language === "tn-latn" || language === "tn-arab"
+  const langBlock = languageBlock(language)
   return [
     ...coreInstructions({ orgName, agentName }),
     "",
     salesManualBlock(folders),
+    ...(langBlock ? ["", langBlock] : []),
     ...(showTunisian ? ["", TUNISIAN_COMMERCIAL_GUIDE] : []),
     "",
     UNDERSTANDING_RULES,
@@ -71,6 +117,8 @@ export const instructions = (
     "- Dans le champ brief de ta réponse, tu renvoies ce dossier MIS À JOUR : garde ce qui reste vrai, corrige ce qui a changé, ajoute ce que le client vient de dire, et note dans promises toute promesse que TU viens de faire (« je reviens vers vous avec la remise », « je prépare le devis »). Une promesse n'est tenue (done = true) que si ta réponse actuelle la tient réellement. Ce qui attend une validation (accord du responsable, réponse du client) va dans pending ; retire-le quand c'est réglé. Ne mets dans le dossier que des FAITS dits ou décidés, jamais une supposition.",
     "- Un « OK », « d'accord », « oui » ou un pouce n'a pas toujours le même sens : parfois « j'ai compris », parfois « préparez le devis », parfois « j'accepte votre proposition ». Appuie-toi sur ta dernière phrase, sur pending et sur next_action du dossier. Si le sens est clair, avance. Si ça peut vouloir dire deux choses qui engagent différemment (accepter une offre, un prix, une date), NE DEVINE PAS : confirme en une phrase (« Très bien : je prépare le devis pour la Turquie en juillet, c'est bien ça ? ») avant d'avancer.",
     "- Un client qui revient pour accepter ou poursuivre un devis ne repasse pas par les questions de découverte : reprends là où le dossier s'est arrêté.",
+    "- Les <faits_conversation> sont calculés par le logiciel (question répétée, retour après silence) : ce sont des FAITS, pas des paroles du client. Si le client repose la même question, dis-le-lui poliment dans sa langue (« vous me l'aviez déjà demandé ») et réponds à la suite au lieu de recommencer au début.",
+    "- Les <informations_verifiees> sont des extraits mot pour mot de la fiche de l'entreprise choisis par le logiciel pour CE message : appuie-toi dessus en priorité pour les prix, offres et conditions. Si la réponse n'y est pas, demande au responsable (ask_owner) plutôt que d'inventer.",
     "",
     "=== DEVIS CALCULÉ PAR LE LOGICIEL ===",
     "- Quand une offre de la fiche a une grille de prix, tu ne calcules JAMAIS un total et tu n'écris JAMAIS un prix calculé : tu poses au client, un point à la fois, les questions indiquées dans la fiche de l'offre, puis tu remplis quote_request avec ses réponses. Le logiciel calcule, ton responsable valide, puis le devis part au client. Dis simplement au client que tu prépares son devis et que tu l'envoies dès validation.",
