@@ -107,6 +107,8 @@ type CatalogItem = {
 const Logo = ({ children }: { children: ReactNode }) => <span className="text-white [&_svg]:size-5">{children}</span>
 
 function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
+  const apiKeys = data.apiKeys ?? []
+  const payGateways = data.payGateways ?? []
   const lead = (id: string, name: string, desc: TKey, icon: ReactNode, color: string): CatalogItem => ({ id, name, desc, icon, color, kind: "connect", connected: !!data.leadToken, panel: "leads" })
   const compBy = new Map((data.composio?.toolkits ?? []).map((t) => [t.id, t]))
   // Propriétaire plateforme (Proodz) ou espace déjà relié en direct : garde Meta direct ; les clients SaaS passent par Kapso.
@@ -151,8 +153,8 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
       title: "cat.group.payments",
       items: [
         { id: "konnect", name: "Konnect", desc: "cat.desc.konnect", icon: <Logo><CreditCardIcon /></Logo>, color: "bg-[#00A651]", kind: "connect", connected: data.konnect, panel: "konnect" },
-        { id: "flouci", name: "Flouci", desc: "cat.desc.flouci", icon: <Logo><CreditCardIcon /></Logo>, color: "bg-[#2BB673]", kind: "connect", connected: data.payGateways.includes("flouci"), panel: "flouci" },
-        { id: "clictopay", name: "ClicToPay", desc: "cat.desc.clictopay", icon: <Logo><CreditCardIcon /></Logo>, color: "bg-[#C8102E]", kind: "connect", connected: data.payGateways.includes("clictopay"), panel: "clictopay" },
+        { id: "flouci", name: "Flouci", desc: "cat.desc.flouci", icon: <Logo><CreditCardIcon /></Logo>, color: "bg-[#2BB673]", kind: "connect", connected: payGateways.includes("flouci"), panel: "flouci" },
+        { id: "clictopay", name: "ClicToPay", desc: "cat.desc.clictopay", icon: <Logo><CreditCardIcon /></Logo>, color: "bg-[#C8102E]", kind: "connect", connected: payGateways.includes("clictopay"), panel: "clictopay" },
       ],
     },
     {
@@ -165,12 +167,12 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
     },
     {
       title: "cat.group.ai",
-      items: [{ id: "agent", name: "Agent IA (Oryxos)", desc: "cat.desc.agent", icon: <Logo><BotIcon /></Logo>, color: "bg-[#1084FE]", kind: "connect", connected: data.plan === "ia" && data.apiKeys.length > 0, panel: "agent" }],
+      items: [{ id: "agent", name: "Agent IA (Oryxos)", desc: "cat.desc.agent", icon: <Logo><BotIcon /></Logo>, color: "bg-[#1084FE]", kind: "connect", connected: data.plan === "ia" && apiKeys.length > 0, panel: "agent" }],
     },
     {
       title: "cat.group.developers",
       items: [
-        { id: "api", name: "API", desc: "cat.desc.api", icon: <Logo><KeyRoundIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: data.apiKeys.length > 0, panel: "api" },
+        { id: "api", name: "API", desc: "cat.desc.api", icon: <Logo><KeyRoundIcon /></Logo>, color: "bg-[#17212B]", kind: "connect", connected: apiKeys.length > 0, panel: "api" },
         // Promis sur le site public (« Import depuis Excel ») : la seule entrée vers l'import de contacts.
         { id: "csv", name: "Import CSV", desc: "cat.desc.csv", icon: <Logo><PlugZapIcon /></Logo>, color: "bg-[#6B7B86]", kind: "included", panel: "import" },
         ...(sheetsTk ? [{ id: "googlesheets", name: "Google Sheets", desc: "cat.desc.csv" as TKey, icon: <Logo><SiGoogle /></Logo>, color: "bg-[#0F9D58]", kind: "connect" as const, connected: sheetsTk.connected, panel: "composioSheets" as PanelId }] : []),
@@ -1011,8 +1013,8 @@ function WebhooksCard({ data }: { data: Data }) {
           </form>
         )}
         <div className="mt-4 grid gap-3">
-          {data.webhooks.length === 0 && <p className="text-sm text-muted-foreground">{t("int.wh.empty")}</p>}
-          {data.webhooks.map((h) => (
+          {(data.webhooks ?? []).length === 0 && <p className="text-sm text-muted-foreground">{t("int.wh.empty")}</p>}
+          {(data.webhooks ?? []).map((h) => (
             <div key={h.id} className="grid gap-2 rounded-lg border p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -1049,11 +1051,11 @@ function WebhooksCard({ data }: { data: Data }) {
       </Card>
       <section className="rounded-xl border bg-card p-5">
         <h3 className="mb-3 font-semibold">{t("int.wh.deliveries")}</h3>
-        {data.deliveries.length === 0 ? (
+        {(data.deliveries ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("int.wh.noDeliveries")}</p>
         ) : (
           <ul className="divide-y text-sm">
-            {data.deliveries.map((d) => (
+            {(data.deliveries ?? []).map((d) => (
               <li key={d.id} className="flex items-center justify-between gap-3 py-2">
                 <span>{d.event === "test.ping" ? "test" : evLabel(d.event)}</span>
                 <span className="flex items-center gap-2 text-muted-foreground">
@@ -1119,8 +1121,8 @@ function ApiCard({ data }: { data: Data }) {
           </div>
         )}
         <ul className="mt-4 divide-y text-sm">
-          {data.apiKeys.length === 0 && <li className="py-2 text-muted-foreground">{t("int.api.empty")}</li>}
-          {data.apiKeys.map((k) => (
+          {(data.apiKeys ?? []).length === 0 && <li className="py-2 text-muted-foreground">{t("int.api.empty")}</li>}
+          {(data.apiKeys ?? []).map((k) => (
             <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <div>
                 <p className="flex items-center gap-2 font-medium">
@@ -1158,8 +1160,8 @@ function ApiCard({ data }: { data: Data }) {
       </Card>
       <Card title={t("int.api.log")} hint={t("int.api.logHint")} icon={<WebhookIcon className="size-4" />}>
         <ul className="divide-y text-xs">
-          {data.apiLog.length === 0 && <li className="py-2 text-muted-foreground">{t("int.api.logEmpty")}</li>}
-          {data.apiLog.map((l) => (
+          {(data.apiLog ?? []).length === 0 && <li className="py-2 text-muted-foreground">{t("int.api.logEmpty")}</li>}
+          {(data.apiLog ?? []).map((l) => (
             <li key={l.id} className="flex flex-wrap items-center gap-2 py-1.5">
               <Pill tone={l.status < 300 ? "green" : l.status < 500 ? "amber" : "red"}>{l.status}</Pill>
               <code className="font-medium">{l.method}</code>
