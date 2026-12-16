@@ -108,13 +108,13 @@ const Logo = ({ children }: { children: ReactNode }) => <span className="text-wh
 
 function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
   const lead = (id: string, name: string, desc: TKey, icon: ReactNode, color: string): CatalogItem => ({ id, name, desc, icon, color, kind: "connect", connected: !!data.leadToken, panel: "leads" })
-  const compBy = new Map(data.composio.toolkits.map((t) => [t.id, t]))
+  const compBy = new Map((data.composio?.toolkits ?? []).map((t) => [t.id, t]))
   // Propriétaire plateforme (Proodz) ou espace déjà relié en direct : garde Meta direct ; les clients SaaS passent par Kapso.
   const useDirectMetaWa = (data.platformAdmin && data.meta.enabled) || !!data.meta.connections.whatsapp
   const waItem: CatalogItem = useDirectMetaWa
     ? { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "connect", connected: !!data.meta.connections.whatsapp, panel: "metaWhatsapp" }
-    : data.kapso.enabled
-      ? { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "connect", connected: data.kapso.status === "connected", panel: "kapsoWhatsapp" }
+    : data.kapso?.enabled
+      ? { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "connect", connected: data.kapso?.status === "connected", panel: "kapsoWhatsapp" }
       : { id: "whatsapp", name: "WhatsApp", desc: "cat.desc.whatsapp", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: data.meta.enabled ? "connect" : "included", connected: !!data.meta.connections.whatsapp, panel: data.meta.enabled ? "metaWhatsapp" : "whatsapp" }
 
   const sheetsTk = compBy.get("googlesheets")
@@ -122,8 +122,8 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
     {
       title: "cat.group.providers",
       items: [
-        { id: "kapso", name: "Kapso", desc: "cat.desc.kapso", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "connect", connected: data.kapso.status === "connected", panel: "kapso" },
-        { id: "composio", name: "Composio", desc: "cat.desc.composio", icon: <Logo><PlugZapIcon /></Logo>, color: "bg-[#5B5BD6]", kind: "connect", connected: data.composio.toolkits.some((x) => x.connected), panel: "composio" },
+        { id: "kapso", name: "Kapso", desc: "cat.desc.kapso", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "connect", connected: data.kapso?.status === "connected", panel: "kapso" },
+        { id: "composio", name: "Composio", desc: "cat.desc.composio", icon: <Logo><PlugZapIcon /></Logo>, color: "bg-[#5B5BD6]", kind: "connect", connected: (data.composio?.toolkits ?? []).some((x) => x.connected), panel: "composio" },
       ],
     },
     {
@@ -201,7 +201,7 @@ function InfoPanel({ title, lines }: { title: string; lines: string[] }) {
 
 function PanelContent({ id, data }: { id: PanelId; data: Data }) {
   const { t } = useI18n()
-  const compOf = (tk: ComposioToolkit) => data.composio.toolkits.find((x) => x.id === tk)
+  const compOf = (tk: ComposioToolkit) => data.composio?.toolkits?.find((x) => x.id === tk)
   switch (id) {
     case "email": {
       const comp = compOf("gmail")
@@ -439,7 +439,7 @@ export function Integrations({
   }, [composioStatus])
 
   // Cachées tant qu'elles ne sont pas de vraies connexions directes ou activées dans la liste blanche Composio.
-  const compIds = new Set(data.composio.toolkits.map((x) => x.id))
+  const compIds = new Set((data.composio?.toolkits ?? []).map((x) => x.id))
   const canShowSocial = (k: "facebook" | "instagram") => (data.platformAdmin && data.meta.enabled) || !!data.meta.connections[k] || compIds.has(k)
   const canShowMetaAds = (data.platformAdmin && data.meta.enabled) || !!data.meta.connections.ads
   const HIDDEN_IDS = new Set([
@@ -1868,8 +1868,8 @@ function AgentCard({ data }: { data: Data }) {
 
 function KapsoWhatsappCard({ data }: { data: Data }) {
   const { run, busy } = useAction()
-  const connected = data.kapso.status === "connected"
-  const pending = data.kapso.status === "pending"
+  const connected = data.kapso?.status === "connected"
+  const pending = data.kapso?.status === "pending"
   return (
     <Card
       title="WhatsApp Business"
@@ -1881,7 +1881,7 @@ function KapsoWhatsappCard({ data }: { data: Data }) {
         <p className="text-sm text-muted-foreground">Seul le propriétaire de l'espace peut connecter ou déconnecter WhatsApp.</p>
       ) : connected ? (
         <div className="grid gap-4 text-sm">
-          <p className="font-medium">Numéro connecté : {data.kapso.phoneNumber || data.kapso.phoneNumberId}</p>
+          <p className="font-medium">Numéro connecté : {data.kapso?.phoneNumber || data.kapso?.phoneNumberId}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -1939,13 +1939,13 @@ function ComposioProviderCard({ data }: { data: Data }) {
       hint={lang === "en" ? "Connect the approved Google and social tools used by your CRM and Agent." : "Connectez les outils Google et sociaux autorisés, utilisés par votre CRM et votre Agent."}
       icon={<PlugZapIcon className="size-4" />}
     >
-      {data.composio.toolkits.length === 0 ? (
+      {(data.composio?.toolkits ?? []).length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {lang === "en" ? "No Composio connector is enabled on this server yet." : "Aucun connecteur Composio n'est encore activé sur ce serveur."}
         </p>
       ) : (
         <div className="grid gap-4">
-          {data.composio.toolkits.map((item) => <ComposioToolkitCard key={item.id} item={item} owner={data.owner} />)}
+          {(data.composio?.toolkits ?? []).map((item) => <ComposioToolkitCard key={item.id} item={item} owner={data.owner} />)}
         </div>
       )}
     </Card>
