@@ -10,7 +10,7 @@
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
-    "start": "node --import ./instrument.mjs node-server.mjs",
+    "start": "node scripts/migrate.mjs && node --import ./instrument.mjs node-server.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "admin:reset-password": "node scripts/reset-password.mjs"
   },
