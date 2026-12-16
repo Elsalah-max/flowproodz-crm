@@ -1,4 +1,5 @@
 // Applique les migrations SQL de db/migrations dans l'ordre, une seule fois chacune.
+import { readFileSync } from "node:fs"
 import { readdir, readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -11,9 +12,25 @@ if (!url) {
 }
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "db", "migrations")
+// Même politique TLS que src/db/index.ts : vérification du certificat si DATABASE_CA_PATH
+// est défini (certificat CA officiel de la base), sinon avertissement explicite.
+function sslOptions() {
+  if (process.env.DATABASE_SSL !== "true") return undefined
+  const caPath = process.env.DATABASE_CA_PATH?.trim()
+  if (caPath) {
+    try {
+      return { ca: readFileSync(caPath), rejectUnauthorized: true }
+    } catch {
+      throw new Error(`DATABASE_CA_PATH illisible : ${caPath} (déposez le certificat CA de la base sur le serveur, ou retirez la variable)`)
+    }
+  }
+  console.warn("[migrate] DATABASE_SSL=true sans DATABASE_CA_PATH : certificat NON vérifié. Définissez DATABASE_CA_PATH pour activer la vérification.")
+  return { rejectUnauthorized: false }
+}
+
 const client = new pg.Client({
   connectionString: url,
-  ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: false } : undefined,
+  ssl: sslOptions(),
 })
 await client.connect()
 try {
