@@ -446,7 +446,7 @@ export function Integrations({
   const canShowMetaAds = (data.platformAdmin && data.meta.enabled) || !!data.meta.connections.ads
   const HIDDEN_IDS = new Set([
     // Ces anciens écrans sont remplacés par les connecteurs officiels Kapso et Composio ci-dessus.
-    "whatsapp",
+    ...(data.platformAdmin && data.meta.enabled || !!data.meta.connections.whatsapp ? [] : ["whatsapp"]),
     "gmail",
     "outlook",
     "calendar",
