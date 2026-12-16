@@ -5,7 +5,7 @@
 import { and, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { integrationComposio } from "@/db/schema"
-import { COMPOSIO_CATALOG, COMPOSIO_TOOLKIT_IDS, isAllowedComposioToolkit, resolveEnabledComposioToolkits } from "@/lib/composio-allowlist"
+import { COMPOSIO_CATALOG, isAllowedComposioToolkit, resolveEnabledComposioToolkits } from "@/lib/composio-allowlist"
 import type { ComposioToolkit } from "@/lib/composio-allowlist"
 import { hmacHex, safeEqual } from "./crypto"
 
@@ -63,6 +63,7 @@ async function composioFetch<T = Record<string, unknown>>(path: string, init: Re
 }
 
 type EnabledToolkit = { id: ComposioToolkit; authConfigId: string; label: string }
+let managedToolkitsPromise: Promise<EnabledToolkit[]> | null = null
 
 /**
  * Utilise d'abord les auth-configs explicitement renseignées par Flowproodz.
@@ -73,20 +74,40 @@ async function enabledComposioToolkits(): Promise<EnabledToolkit[]> {
   const explicit = resolveEnabledComposioToolkits(process.env)
   if (explicit.length) return explicit
   if (!(process.env.COMPOSIO_API_KEY ?? "").trim()) return []
-  const query = new URLSearchParams({ is_composio_managed: "true", toolkit_slug: COMPOSIO_TOOLKIT_IDS.join(","), show_disabled: "false", limit: "200" })
-  const response = await composioFetch<{ items?: unknown[] }>(`/auth_configs?${query.toString()}`)
-  const found = new Map<ComposioToolkit, string>()
-  for (const raw of response.items ?? []) {
-    if (!raw || typeof raw !== "object") continue
-    const item = raw as { id?: unknown; status?: unknown; toolkit?: { slug?: unknown } }
-    const id = typeof item.id === "string" ? item.id.trim() : ""
-    const slug = typeof item.toolkit?.slug === "string" ? item.toolkit.slug.toLowerCase() : ""
-    if (id && isAllowedComposioToolkit(slug) && String(item.status ?? "ENABLED").toUpperCase() !== "DISABLED" && !found.has(slug)) found.set(slug, id)
+  if (!managedToolkitsPromise) {
+    managedToolkitsPromise = (async () => {
+      const filter = (process.env.COMPOSIO_ENABLED_TOOLKITS ?? "")
+        .split(",")
+        .map((x) => x.trim().toLowerCase())
+        .filter(isAllowedComposioToolkit)
+      const desired = (filter.length ? filter : ["gmail", "googlecalendar", "googleanalytics", "googlesheets"]) as ComposioToolkit[]
+      const query = new URLSearchParams({ is_composio_managed: "true", toolkit_slug: desired.join(","), show_disabled: "false", limit: "200" })
+      const response = await composioFetch<{ items?: unknown[] }>(`/auth_configs?${query.toString()}`)
+      const found = new Map<ComposioToolkit, string>()
+      for (const raw of response.items ?? []) {
+        if (!raw || typeof raw !== "object") continue
+        const item = raw as { id?: unknown; status?: unknown; toolkit?: { slug?: unknown } }
+        const id = typeof item.id === "string" ? item.id.trim() : ""
+        const slug = typeof item.toolkit?.slug === "string" ? item.toolkit.slug.toLowerCase() : ""
+        if (id && isAllowedComposioToolkit(slug) && String(item.status ?? "ENABLED").toUpperCase() !== "DISABLED" && !found.has(slug)) found.set(slug, id)
+      }
+      for (const slug of desired) {
+        if (found.has(slug)) continue
+        try {
+          const created = await composioFetch<{ auth_config?: { id?: string } }>("/auth_configs", { method: "POST", body: JSON.stringify({ toolkit: { slug } }) })
+          const id = created.auth_config?.id?.trim()
+          if (id) found.set(slug, id)
+        } catch (error) {
+          console.error(`[composio] création auth config ${slug}`, error)
+        }
+      }
+      return desired.flatMap((id) => {
+        const authConfigId = found.get(id)
+        return authConfigId ? [{ id, authConfigId, label: COMPOSIO_CATALOG[id].label }] : []
+      })
+    })()
   }
-  return COMPOSIO_TOOLKIT_IDS.flatMap((id) => {
-    const authConfigId = found.get(id)
-    return authConfigId ? [{ id, authConfigId, label: COMPOSIO_CATALOG[id].label }] : []
-  })
+  return managedToolkitsPromise
 }
 
 export async function composioStatusOf(orgId: string) {
