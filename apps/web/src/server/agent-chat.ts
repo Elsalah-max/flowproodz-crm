@@ -10,7 +10,7 @@ import { auditAllowsAutoFor } from "./agent-audit"
 import type { ChatMessage } from "./agent-llm"
 import { settingsOf } from "./agent-inbox-core"
 import { stripOwnerSelfIntro } from "./reply-guard"
-import { CHAT_TOOLS, executeAction, runChatTool } from "./agent-tools"
+import type { ToolCtx } from "./agent-tools"
 import { authed } from "./session"
 import { auditS } from "./audit"
 import { idInput, newId } from "./util"
@@ -20,6 +20,7 @@ import { idInput, newId } from "./util"
 type Session = { organizationId: string; organizationName: string; userId: string; name: string; role: string; plan: string; demo: boolean; currency: string }
 const sessionOf = (context: unknown) => (context as { session: Session }).session
 const hasAccess = (s: Session) => s.plan === "ia" || s.demo
+const agentTools = () => import("./agent-tools")
 function assertAccess(s: Session) {
   if (!hasAccess(s)) throw new Error("L'Agent est inclus dans le pack Agent.")
 }
@@ -30,6 +31,36 @@ export const MAX_STEPS = 6
 
 /** Travail difficile (devis, analyses) : modèle plus puissant ; le reste : modèle rapide et économique. */
 export const pickModel = (text: string) => (/devis|analy|strat[ée]g|compar|rapport|pr[ée]vision|plan d'action|proposition commerciale|prospect|relanc|froid|chaud|contacter|appeler/i.test(text) ? MODEL_SMART : MODEL_FAST)
+
+/** Répond directement aux demandes de chiffres exacts afin d'empêcher toute hallucination du modèle. */
+export async function deterministicCrmAnswer(text: string, ctx: ToolCtx): Promise<string | null> {
+  const q = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  if (!/(combien|nombre|how many|number of)/i.test(q)) return null
+  const kind = /\b(prospects?|leads?)\b/i.test(q)
+    ? "prospects"
+    : /\b(clients?|acheteurs?)\b/i.test(q)
+      ? "clients_actifs"
+      : /\b(entreprises?|societes?)\b/i.test(q)
+        ? "entreprises"
+        : /\b(opportunites?|deals?|affaires?)\b/i.test(q)
+          ? "opportunites"
+          : null
+  if (!kind) return null
+  const result = await (await agentTools()).runChatTool(ctx, "crm_overview", {})
+  let overview: any
+  try {
+    overview = JSON.parse(result.text)
+  } catch {
+    return null
+  }
+  const value = kind === "entreprises" ? overview.entreprises : kind === "opportunites" ? overview.opportunites?.en_cours : overview.contacts?.[kind]
+  if (typeof value !== "number") return null
+  const french = !/\b(how many|number of)\b/i.test(q)
+  if (kind === "prospects") return french ? `Il y a actuellement ${value} prospect${value === 1 ? "" : "s"} dans le CRM.` : `There are currently ${value} prospect${value === 1 ? "" : "s"} in the CRM.`
+  if (kind === "clients_actifs") return french ? `Il y a actuellement ${value} client${value === 1 ? "" : "s actifs"} dans le CRM.` : `There are currently ${value} active client${value === 1 ? "" : "s"} in the CRM.`
+  if (kind === "entreprises") return french ? `Il y a actuellement ${value} entreprise${value === 1 ? "" : "s"} dans le CRM.` : `There are currently ${value} compan${value === 1 ? "y" : "ies"} in the CRM.`
+  return french ? `Il y a actuellement ${value} opportunit${value === 1 ? "é" : "és"} en cours dans le CRM.` : `There are currently ${value} open opportunit${value === 1 ? "y" : "ies"} in the CRM.`
+}
 
 export { chatInstructions, ownerGreeting, selfIntro } from "./agent-chat-instructions"
 import { chatInstructions } from "./agent-chat-instructions"
@@ -114,9 +145,11 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     const ctx = { orgId: s.organizationId, userId: s.userId, userName: s.name, currency: s.currency, chatId }
     // Demande hors du rôle d'un commercial : réponse FIXE, sans modèle.
     const outOfRole = detectOutOfRole(data.text)
-    let answer = outOfRole ? ownerRefusal(outOfRole) : ""
+    const deterministic = outOfRole ? null : await deterministicCrmAnswer(data.text, ctx)
+    let answer = outOfRole ? ownerRefusal(outOfRole) : deterministic ?? ""
     let actionProposed = false
     try {
+      const { CHAT_TOOLS, runChatTool } = await agentTools()
       for (let step = 0; step < MAX_STEPS && !answer; step++) {
         const res = await callModel({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 4096, effort: "low" })
         if (res.stopReason !== "tool_calls" || res.toolCalls.length === 0) {
@@ -158,6 +191,7 @@ export const confirmAgentAction = createServerFn({ method: "POST" })
     const claimed = await db.update(agentAction).set({ status: "running" }).where(and(eq(agentAction.id, a.id), eq(agentAction.status, "pending"))).returning({ id: agentAction.id })
     if (!claimed.length) throw new Error("Cette action a déjà été traitée.")
     try {
+      const { executeAction } = await agentTools()
       const r = await executeAction(s.organizationId, { id: s.userId, name: s.name, currency: s.currency }, a)
       await db.update(agentAction).set({ status: "done", result: JSON.stringify(r), decidedBy: s.userId, decidedAt: new Date() }).where(eq(agentAction.id, a.id))
       return r

@@ -91,7 +91,7 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
-type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "kapsoWhatsapp" | "composioSheets" | "analytics" | "ga-site" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds" | "flouci" | "clictopay" | "conversions"
+type PanelId = "email" | "outlook" | "calendar" | "webhooks" | "api" | "import" | "leads" | "whatsapp" | "kapso" | "kapsoWhatsapp" | "composio" | "composioSheets" | "analytics" | "ga-site" | "googlelogin" | "social" | "metaFacebook" | "metaInstagram" | "metaWhatsapp" | "agent" | "googleads" | "konnect" | "metaAds" | "flouci" | "clictopay" | "conversions"
 
 type CatalogItem = {
   id: string
@@ -119,6 +119,13 @@ function buildCatalog(data: Data): { title: TKey; items: CatalogItem[] }[] {
 
   const sheetsTk = compBy.get("googlesheets")
   return [
+    {
+      title: "cat.group.providers",
+      items: [
+        { id: "kapso", name: "Kapso", desc: "cat.desc.kapso", icon: <Logo><SiWhatsapp /></Logo>, color: "bg-[#25D366]", kind: "connect", connected: data.kapso.status === "connected", panel: "kapso" },
+        { id: "composio", name: "Composio", desc: "cat.desc.composio", icon: <Logo><PlugZapIcon /></Logo>, color: "bg-[#5B5BD6]", kind: "connect", connected: data.composio.toolkits.some((x) => x.connected), panel: "composio" },
+      ],
+    },
     {
       title: "cat.group.communication",
       items: [
@@ -284,12 +291,15 @@ function PanelContent({ id, data }: { id: PanelId; data: Data }) {
         </div>
       )
     case "kapsoWhatsapp":
+    case "kapso":
       return (
         <div className="grid gap-5">
           <KapsoWhatsappCard data={data} />
           <InfoPanel title={t("mkt.wa.title")} lines={[t("mkt.wa.hint"), t("mkt.wa.where")]} />
         </div>
       )
+    case "composio":
+      return <ComposioProviderCard data={data} />
     case "composioSheets": {
       const comp = compOf("googlesheets")
       return comp ? <ComposioToolkitCard item={comp} owner={data.owner} /> : <ImportCard />
@@ -405,7 +415,7 @@ export function Integrations({
     kapsoHandled.current = kapsoStatus
     if (kapsoStatus === "connected") {
       toast.ok("WhatsApp Business connecté avec succès.")
-      setOpen(buildCatalog(data).flatMap((g) => g.items).find((i) => i.id === "whatsapp") ?? null)
+      setOpen(buildCatalog(data).flatMap((g) => g.items).find((i) => i.id === "kapso") ?? null)
     } else if (kapsoStatus === "pending") {
       toast.ok("Connexion WhatsApp en cours de validation…")
     } else {
@@ -433,6 +443,11 @@ export function Integrations({
   const canShowSocial = (k: "facebook" | "instagram") => (data.platformAdmin && data.meta.enabled) || !!data.meta.connections[k] || compIds.has(k)
   const canShowMetaAds = (data.platformAdmin && data.meta.enabled) || !!data.meta.connections.ads
   const HIDDEN_IDS = new Set([
+    // Ces anciens écrans sont remplacés par les connecteurs officiels Kapso et Composio ci-dessus.
+    "whatsapp",
+    "gmail",
+    "outlook",
+    "calendar",
     "linkedin",
     "tiktok",
     "conversions",
@@ -449,6 +464,17 @@ export function Integrations({
   return (
     <div className="grid gap-6 p-4 lg:p-6">
       <PageHeader title={t("int.title")} description={t("int.subtitle")} />
+      {data.integrationErrors.length > 0 && (
+        <section className="grid gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4" role="alert" data-testid="integration-status-error">
+          <p className="font-medium">{t("int.status.error.title")}</p>
+          <ul className="grid gap-1 text-sm text-muted-foreground">
+            {data.integrationErrors.map((error) => <li key={error}>{error}</li>)}
+          </ul>
+          <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => window.location.reload()}>
+            {t("int.status.error.retry")}
+          </Button>
+        </section>
+      )}
       {!data.owner && <p className="rounded-lg border bg-muted/40 px-4 py-2 text-sm text-muted-foreground">{t("int.ownerOnly")}</p>}
       <div className="relative max-w-md">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -1899,6 +1925,27 @@ function KapsoWhatsappCard({ data }: { data: Data }) {
               </Button>
             )}
           </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function ComposioProviderCard({ data }: { data: Data }) {
+  const { lang } = useI18n()
+  return (
+    <Card
+      title="Composio"
+      hint={lang === "en" ? "Connect the approved Google and social tools used by your CRM and Agent." : "Connectez les outils Google et sociaux autorisés, utilisés par votre CRM et votre Agent."}
+      icon={<PlugZapIcon className="size-4" />}
+    >
+      {data.composio.toolkits.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {lang === "en" ? "No Composio connector is enabled on this server yet." : "Aucun connecteur Composio n'est encore activé sur ce serveur."}
+        </p>
+      ) : (
+        <div className="grid gap-4">
+          {data.composio.toolkits.map((item) => <ComposioToolkitCard key={item.id} item={item} owner={data.owner} />)}
         </div>
       )}
     </Card>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useRouter } from "@tanstack/react-router"
-import { BotIcon, CheckIcon, ExternalLinkIcon, Loader2Icon, PlusIcon, SendIcon, Trash2Icon, XIcon } from "lucide-react"
+import { BotIcon, CheckIcon, ExternalLinkIcon, Loader2Icon, PaperclipIcon, PlusIcon, SendIcon, Trash2Icon, XIcon } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { SelectNative } from "@/components/crm/kit"
@@ -9,6 +9,8 @@ import { toast } from "@/components/toast"
 import { useI18n } from "@/i18n"
 import { errorMessage, formatDateTime } from "@/lib/format"
 import { cancelAgentAction, confirmAgentAction, deleteAgentChat, getAgentChat, sendAgentMessage } from "@/server/agent-chat"
+import { uploadAgentDocument } from "@/server/agent"
+import { DOCUMENT_TYPES, MAX_DOCUMENT_BYTES } from "@/lib/agent-profile"
 
 type ChatSummary = { id: string; title: string; updatedAt: Date | string }
 type Detail = Awaited<ReturnType<typeof getAgentChat>>
@@ -25,6 +27,8 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
   const [text, setText] = useState("")
   const [sending, setSending] = useState(false)
   const [pendingText, setPendingText] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const uploadInput = useRef<HTMLInputElement>(null)
   const end = useRef<HTMLDivElement>(null)
 
   const load = async (id: string | null) => {
@@ -64,6 +68,30 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     void send(text)
+  }
+
+  const upload = async (file: File | undefined) => {
+    if (!file || uploading) return
+    setUploading(true)
+    try {
+      if (file.size > MAX_DOCUMENT_BYTES) throw new Error(t("agentChat.attachTooBig"))
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "")
+        reader.onerror = () => reject(new Error(t("agentChat.attachFailed")))
+        reader.readAsDataURL(file)
+      })
+      const mime = file.type || "application/octet-stream"
+      if (!(mime in DOCUMENT_TYPES)) throw new Error(t("agentChat.attachFormat"))
+      await uploadAgentDocument({ data: { name: file.name, mime, base64 } })
+      toast.ok(t("agentChat.attachDone"))
+      await router.invalidate()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setUploading(false)
+      if (uploadInput.current) uploadInput.current.value = ""
+    }
   }
 
   const decide = async (a: Action, ok: boolean) => {
@@ -227,6 +255,10 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
       </div>
 
       <form onSubmit={onSubmit} className="flex gap-2">
+        <input ref={uploadInput} type="file" accept={Object.keys(DOCUMENT_TYPES).join(",")} className="sr-only" onChange={(e) => void upload(e.target.files?.[0])} />
+        <Button type="button" variant="outline" disabled={sending || uploading || demo} aria-label={t("agentChat.attach")} title={t("agentChat.attachHint")} onClick={() => uploadInput.current?.click()}>
+          {uploading ? <Loader2Icon className="animate-spin" /> : <PaperclipIcon />}
+        </Button>
         <Textarea
           aria-label={t("agentChat.ask")}
           placeholder={t("agentChat.placeholder")}
@@ -246,6 +278,7 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
           <SendIcon />
         </Button>
       </form>
+      <p className="text-xs text-muted-foreground">{t("agentChat.attachHint")}</p>
       <p className="text-xs text-muted-foreground">{t("agentChat.footer")}</p>
     </section>
   )

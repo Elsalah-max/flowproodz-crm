@@ -141,7 +141,7 @@ function InvoiceDetail() {
             <div className="flex items-center justify-between border-t pt-2 text-base font-semibold">
               <span>{t("bill.col.balance")}</span>
               <span className="tabular-nums" data-testid="detail-balance">
-                {m(inv.storedStatus === "draft" || inv.storedStatus === "void" ? 0 : inv.balance)}
+                {m(inv.storedStatus === "void" ? 0 : inv.balance)}
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
