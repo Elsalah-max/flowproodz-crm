@@ -225,7 +225,7 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     let actionProposed = false
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
-        const res = await callModel({ orgId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 1600, effort: "low" })
+        const res = await callModel({ orgId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 768, effort: "low" })
         if (res.stopReason !== "tool_calls" || res.toolCalls.length === 0) {
           answer = res.text
           break

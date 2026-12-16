@@ -151,7 +151,9 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     try {
       const { CHAT_TOOLS, runChatTool } = await agentTools()
       for (let step = 0; step < MAX_STEPS && !answer; step++) {
-        const res = await callModel({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 4096, effort: "low" })
+        // Keep local Qwen responses bounded: long generations on a CPU-only PC
+        // can exceed Cloudflare's request window and leave the discussion stuck.
+        const res = await callModel({ orgId: s.organizationId, kind: "chat", model, system, messages, tools: CHAT_TOOLS, maxTokens: 768, effort: "low" })
         if (res.stopReason !== "tool_calls" || res.toolCalls.length === 0) {
           answer = res.text
           break
