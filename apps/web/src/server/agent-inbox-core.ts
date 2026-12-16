@@ -257,7 +257,9 @@ export async function draftReply(
       effort: "low",
       // Plus de marge que la réponse elle-même n'en demande : l'arabe et le darija consomment davantage de jetons
       // pour le même sens, et le raisonnement du modèle est compté dans ce budget même en effort « low ».
-      maxTokens: 2048,
+      // WhatsApp replies are intentionally short; a smaller JSON budget keeps
+      // local Qwen below the public tunnel timeout on CPU-only machines.
+      maxTokens: 768,
       system,
       format: REPLY_SCHEMA,
       messages: [userMessage, ...extra],
