@@ -73,8 +73,8 @@ async function judgeCommercial(orgId: string, details: AuditDetail[]): Promise<C
   }
 }
 
-async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length)
+async function pool<TItem, TResult>(items: TItem[], size: number, fn: (x: TItem) => Promise<TResult>): Promise<TResult[]> {
+  const out: TResult[] = new Array(items.length)
   let next = 0
   await Promise.all(
     Array.from({ length: Math.min(size, items.length) }, async () => {

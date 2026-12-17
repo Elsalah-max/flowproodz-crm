@@ -1,6 +1,6 @@
 "use client"
 
-import * as React from "react"
+import type * as React from "react"
 import { Link, useRouter } from "@tanstack/react-router"
 import { CalendarIcon, CheckCircle2Icon, PhoneIcon, UsersIcon } from "lucide-react"
 
@@ -26,7 +26,7 @@ export function UpcomingTasksCard() {
   const t = useT()
   const { today, lateActivities } = useDashboard()
   const router = useRouter()
-  const pending = today.filter((t) => !t.done).length
+  const pending = today.filter((task) => !task.done).length
 
   const toggle = async (id: string, done: boolean) => {
     try {

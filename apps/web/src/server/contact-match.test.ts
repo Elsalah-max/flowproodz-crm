@@ -81,7 +81,7 @@ function fakeStore(withRealLock: boolean) {
   const queues = new Map<string, Promise<unknown>>()
   const created: string[] = []
   const deps = {
-    withLocks: async <R>(keys: string[], run: (ctx: null) => Promise<R>): Promise<R> => {
+    withLocks: async <TResult>(keys: string[], run: (ctx: null) => Promise<TResult>): Promise<TResult> => {
       if (!withRealLock) return run(null)
       // File d'attente par clé : on attend tous les verrous demandés, puis on exécute.
       const prev = Promise.all(keys.map((k) => queues.get(k) ?? Promise.resolve()))

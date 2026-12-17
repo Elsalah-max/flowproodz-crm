@@ -62,12 +62,28 @@ const server = http.createServer(async (req, res) => {
     for await (const chunk of req) chunks.push(chunk)
     const body = chunks.length ? Buffer.concat(chunks) : undefined
 
+    // Qwen 3 peut entrer en mode "thinking" si le client envoie une option
+    // inconnue ou contradictoire. Pour l'Agent CRM, cela consomme le délai
+    // Cloudflare avant même qu'une réponse utile soit produite. Le proxy est
+    // l'autorité locale : on force donc le mode réponse directe.
+    let upstreamBody = body
+    if (method === "POST" && path === "/v1/chat/completions" && body) {
+      try {
+        const payload = JSON.parse(body.toString("utf8"))
+        payload.reasoning_effort = "none"
+        payload.think = false
+        upstreamBody = Buffer.from(JSON.stringify(payload), "utf8")
+      } catch {
+        // Ollama renverra lui-même une erreur JSON si la requête est invalide.
+      }
+    }
+
     const upstream = await fetch(`${OLLAMA_URL}${path}`, {
       method,
       headers: {
         "content-type": req.headers["content-type"] || "application/json",
       },
-      body: method === "POST" ? body : undefined,
+      body: method === "POST" ? upstreamBody : undefined,
       signal: AbortSignal.timeout(180_000),
     })
 

@@ -1,5 +1,4 @@
-import { and, desc, eq, like } from "drizzle-orm"
-import { sql } from "drizzle-orm"
+import { and, desc, eq, like, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { contact, contactNote, deal, quote } from "@/db/schema"
 import { OPT_OUT_PREFIX, formatFacts } from "./contact-facts-core"

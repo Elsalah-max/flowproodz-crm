@@ -8,7 +8,7 @@ import { selectVerifiedInfo } from "@/lib/verified-info"
 import { AgentUnavailable, agentQuota, businessContext, callModel, isAgentConfigured } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
-import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
+import { sendSocialText, sendWhatsAppText, sendWhatsAppTyping, socialConnection, whatsappConnection } from "./meta-messaging"
 import { newId } from "./util"
 import { questionRef } from "./owner-answer"
 import { instructions } from "./agent-inbox-instructions"
@@ -28,9 +28,8 @@ import { prepareGridQuote } from "./grid-quote"
 import type { QuoteRequest } from "./grid-quote"
 import { dossierForInbox } from "./contact-file"
 import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from "./contact-file-format"
-import { AUTOMATED_NOTE, CLARIFY_NOTE_PREFIX, CLEAR, GENERAL_TOPIC, TOPIC_SCHEMA, UNDERSTANDING_SCHEMA, activityLine, clarifyNote, decideTopic, decideUnderstanding, evidenceFound, hasArabic, isAutomatedMessage, isUnheardVoice, isVoice, parseTopic, parseUnderstanding, stripVoice } from "@/lib/understanding"
+import { AUTOMATED_NOTE, CLARIFY_NOTE_PREFIX, CLEAR, GENERAL_TOPIC, TOPIC_SCHEMA, UNDERSTANDING_SCHEMA, activityLine, clarifyNote, decideTopic, decideUnderstanding, evidenceFound, hasArabic, isAutomatedMessage, isRecruitmentBusiness, isUnheardVoice, isVoice, parseTopic, parseUnderstanding, stripVoice } from "@/lib/understanding"
 import type { Topic, Understanding } from "@/lib/understanding"
-import { isRecruitmentBusiness } from "@/lib/understanding"
 
 // Logique serveur de l'Agent dans l'Inbox (aucune fonction appelée par le navigateur ici).
 // L'Agent lit le message du client et, selon le réglage choisi,
@@ -693,7 +692,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
           await note(convId, `Envoi des photos ou documents ${delivered ? "incomplet" : "impossible"} (${r.sent}/${r.planned} envoyés) : ${r.error}`)
           if (delivered) await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ Photos ou documents envoyés à ${d.contactName} (${d.channel}) : ${r.sent} sur ${r.planned} seulement (${r.error}).`)
         }
-      } else delivered = await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
+      } else delivered = await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply, { humanize: true })
       if (delivered) {
         await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
         return { sent: true }
@@ -805,7 +804,7 @@ type ChannelTarget = {
 }
 
 /** Envoie un texte au client sur le canal de la conversation. Renvoie false si le canal n'est pas disponible (connexion absente, fenêtre WhatsApp dépassée…). */
-export async function sendToChannel(orgId: string, convId: string, d: ChannelTarget, orgName: string, subject: string, text: string): Promise<boolean> {
+export async function sendToChannel(orgId: string, convId: string, d: ChannelTarget, orgName: string, subject: string, text: string, opts: { humanize?: boolean } = {}): Promise<boolean> {
   if (d.channel === "E-mail" && d.contactEmail) {
     await sendConversationEmail(orgId, { to: d.contactEmail, subject, content: text, senderName: "", orgName })
     await db.insert(message).values({ id: newId(), conversationId: convId, content: text, authorName: "Agent", byAgent: true, delivery: "email", sentTo: d.contactEmail })
@@ -825,6 +824,22 @@ export async function sendToChannel(orgId: string, convId: string, d: ChannelTar
   }
   if (d.channel === "WhatsApp" && d.contactPhone && (await whatsappConnection(orgId))) {
     try {
+      if (opts.humanize) {
+        const [incoming] = await db
+          .select({ externalId: message.externalId })
+          .from(message)
+          .where(and(eq(message.conversationId, convId), eq(message.fromCustomer, true)))
+          .orderBy(desc(message.createdAt))
+          .limit(1)
+        const delayMin = Number(process.env.AGENT_REPLY_DELAY_MIN_MS ?? 3_000)
+        const delayMax = Number(process.env.AGENT_REPLY_DELAY_MAX_MS ?? 5_000)
+        const min = Number.isFinite(delayMin) ? Math.max(0, Math.min(delayMin, 8_000)) : 3_000
+        const max = Number.isFinite(delayMax) ? Math.max(min, Math.min(delayMax, 8_000)) : 5_000
+        await sendWhatsAppTyping(orgId, incoming?.externalId)
+        const extraForLongReply = text.length > 200 ? Math.min(3_000, Math.ceil((text.length - 200) / 100) * 500) : 0
+        const wait = Math.min(8_000, min + Math.floor(Math.random() * (max - min + 1)) + extraForLongReply)
+        if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait))
+      }
       const wamid = await sendWhatsAppText(orgId, d.contactPhone, text)
       await db.insert(message).values({ id: newId(), conversationId: convId, content: text, authorName: "Agent", byAgent: true, delivery: "whatsapp", sentTo: d.contactPhone, externalId: wamid, deliveryStatus: "sent" })
       return true

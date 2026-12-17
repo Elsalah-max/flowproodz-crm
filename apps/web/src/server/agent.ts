@@ -12,6 +12,8 @@ import { fetchPublicPage, UnsafeUrl } from "./safe-fetch"
 import { sanitizeRules } from "@/lib/offer-rules"
 import { authed } from "./session"
 import { detectMime } from "./media-library-core"
+import { recordFormSave } from "./agent-config-store"
+import type { ConfigSnapshot } from "@/lib/agent-config-core"
 import { idInput, newId } from "./util"
 
 // Agent : fiche entreprise remplie par le client (« Former votre Agent ») et documents fournis.
@@ -29,6 +31,18 @@ async function target(context: unknown, org?: string): Promise<Ctx["session"]> {
   return { ...s, organizationId: o.id, organizationName: o.name, role: "owner", plan: "ia", demo: false, adminFor: true }
 }
 const orgParam = z.object({ org: z.string().max(64).optional() }).optional()
+
+/** La configuration structurée telle qu'elle est enregistrée (une seule source : agent_profile). */
+const snapshotOf = (p: typeof agentProfile.$inferSelect | undefined): ConfigSnapshot => ({
+  sector: (p?.sector as Sector | null) ?? null,
+  answers: p?.answers ?? {},
+  tone: p?.tone ?? "vous_chaleureux",
+  languages: p?.languages ?? ["fr"],
+  offers: (p?.offers ?? []).map((o) => ({ name: o.name, price: o.price, description: o.description })),
+  faq: p?.faq ?? [],
+  summary: p?.summary ?? null,
+  summaryValidated: !!p?.summaryValidatedAt,
+})
 
 /** Agent réservé au pack Agent ; la démo le montre aussi. */
 const hasAccess = (s: Ctx["session"]) => s.plan === "ia" || s.demo
@@ -102,13 +116,15 @@ export const saveAgentProfile = createServerFn({ method: "POST" })
     assertEdit(s)
     const [cur] = await db.select().from(agentProfile).where(eq(agentProfile.organizationId, s.organizationId)).limit(1)
     const answers = data.answers ? Object.fromEntries(Object.entries({ ...(cur?.answers ?? {}), ...data.answers }).filter(([, v]) => v !== "")) : undefined
+    const offers = data.offers ? data.offers.filter((o) => o.name || o.description || o.price).map((o) => sanitizeRules(o as Parameters<typeof sanitizeRules>[0])) : undefined
+    const faq = data.faq ? data.faq.filter((f) => f.q || f.a) : undefined
     const set = {
       ...(data.sector !== undefined ? { sector: data.sector } : {}),
       ...(answers ? { answers } : {}),
       ...(data.tone ? { tone: data.tone } : {}),
       ...(data.languages ? { languages: data.languages } : {}),
-      ...(data.offers ? { offers: data.offers.filter((o) => o.name || o.description || o.price).map((o) => sanitizeRules(o as Parameters<typeof sanitizeRules>[0])) } : {}),
-      ...(data.faq ? { faq: data.faq.filter((f) => f.q || f.a) } : {}),
+      ...(offers ? { offers } : {}),
+      ...(faq ? { faq } : {}),
       updatedBy: s.userId,
       updatedAt: new Date(),
     }
@@ -116,6 +132,18 @@ export const saveAgentProfile = createServerFn({ method: "POST" })
       .insert(agentProfile)
       .values({ organizationId: s.organizationId, ...set })
       .onConflictDoUpdate({ target: agentProfile.organizationId, set })
+    // Même configuration, même historique : une saisie dans le formulaire vaut confirmation du client et se voit
+    // ensuite dans la conversation et dans le récapitulatif (aucune copie, aucun champ retiré).
+    const before = snapshotOf(cur)
+    await recordFormSave({
+      organizationId: s.organizationId,
+      userId: s.userId,
+      authorName: s.organizationName,
+      before,
+      after: { ...before, ...(data.sector !== undefined ? { sector: data.sector } : {}), ...(answers ? { answers } : {}), ...(data.tone ? { tone: data.tone } : {}), ...(data.languages ? { languages: data.languages } : {}), ...(offers ? { offers } : {}), ...(faq ? { faq } : {}) },
+      source: "formulaire",
+      confirmed: true,
+    })
     return { ok: true }
   })
 
@@ -193,6 +221,9 @@ export const scanAgentWebsite = createServerFn({ method: "POST" })
     const sector = cur?.sector ?? scannedSector ?? null
     const set = { sector, answers, offers, websiteUrl: normalized, websiteScannedAt: new Date(), updatedBy: s.userId, updatedAt: new Date() }
     await db.insert(agentProfile).values({ organizationId: s.organizationId, ...set }).onConflictDoUpdate({ target: agentProfile.organizationId, set })
+    // Ce qui vient d'un site web n'est PAS confirmé : le client le retrouve « proposé par l'Agent », à vérifier.
+    const before = snapshotOf(cur)
+    await recordFormSave({ organizationId: s.organizationId, userId: s.userId, authorName: s.organizationName, before, after: { ...before, sector: (sector as Sector | null) ?? null, answers, offers }, source: "import", confirmed: false })
     return { ok: true }
   })
 

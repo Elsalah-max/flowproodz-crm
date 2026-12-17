@@ -108,7 +108,7 @@ export function ContactsPage() {
 
   const confirmDelete = async () => {
     try {
-      const ids = contacts.dialog.targets.map((t: any) => t.id)
+      const ids = contacts.dialog.targets.map((target: any) => target.id)
       for (const id of ids) {
         await deleteContact({ data: { id } })
       }

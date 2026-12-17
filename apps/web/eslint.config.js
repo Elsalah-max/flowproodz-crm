@@ -19,6 +19,6 @@ export default [
     },
   },
   {
-    ignores: ["eslint.config.js", ".prettierrc", ".vercel/**", ".output/**", "dist/**"],
+    ignores: ["eslint.config.js", ".prettierrc", ".vercel/**", ".output/**", "dist/**", "public/sw.js"],
   },
 ]

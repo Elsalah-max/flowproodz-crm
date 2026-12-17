@@ -24,15 +24,15 @@ class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
-    message: string,
+    errorMessage: string,
     public details?: unknown,
   ) {
-    super(message)
+    super(errorMessage)
   }
 }
 
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } })
-const fail = (status: number, code: string, message: string, details?: unknown) => new ApiError(status, code, message, details)
+const json = (payload: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json", ...headers } })
+const fail = (status: number, code: string, errorMessage: string, details?: unknown) => new ApiError(status, code, errorMessage, details)
 
 type Ctx = { orgId: string; keyId: string; keyName: string; scopes: string[]; url: URL; request: Request; currency: string }
 type Params = Record<string, string>

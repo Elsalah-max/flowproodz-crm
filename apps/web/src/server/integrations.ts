@@ -17,6 +17,12 @@ import { composioStatusOf } from "./composio-run"
 import { kapsoStatusOf } from "./kapso-messaging"
 import { assertPublicUrl, deliverToWebhook, emitEvent } from "./webhooks"
 import { phone8Of } from "./contact-match-core"
+import { integrationStatusMessage } from "@/lib/integration-status"
+
+function integrationStatusError(service: "Composio" | "Kapso", error: unknown): string {
+  console.error(`[integrations] ${service} status indisponible`, error instanceof Error ? error.message : error)
+  return integrationStatusMessage(service, error)
+}
 
 // ---------- Lecture ----------
 export const getIntegrations = createServerFn({ method: "GET" })
@@ -46,7 +52,15 @@ export const getIntegrations = createServerFn({ method: "GET" })
       .limit(20)
     const owner = context.session.role === "owner"
     const platformAdmin = !!context.session.platformAdmin
-    const [kapso, composio] = await Promise.all([kapsoStatusOf(orgId), composioStatusOf(orgId)])
+    const [kapso, composio] = await Promise.all([
+      kapsoStatusOf(orgId)
+        .then((value) => ({ ...value, error: undefined as string | undefined }))
+        .catch((error) => ({ enabled: false, status: null as "pending" | "connected" | null, phoneNumber: null, phoneNumberId: null, error: integrationStatusError("Kapso", error) })),
+      composioStatusOf(orgId)
+        .then((value) => ({ ...value, error: undefined as string | undefined }))
+        .catch((error) => ({ enabled: false, toolkits: [], error: integrationStatusError("Composio", error) })),
+    ])
+    const integrationErrors = [kapso.error, composio.error].filter((x): x is string => !!x)
     const metaRows = await db.select({ kind: integrationMeta.kind, accountName: integrationMeta.accountName, detail: integrationMeta.detail }).from(integrationMeta).where(eq(integrationMeta.organizationId, orgId))
     const connections: Partial<Record<MetaKind, { name: string; detail: string | null }>> = {}
     for (const r of metaRows) if ((META_KINDS as readonly string[]).includes(r.kind)) connections[r.kind as MetaKind] = { name: r.accountName, detail: r.detail }
@@ -54,6 +68,7 @@ export const getIntegrations = createServerFn({ method: "GET" })
       meta: { enabled: metaEnabled(), connections },
       kapso,
       composio,
+      integrationErrors,
       platformAdmin,
       owner,
       plan: context.session.plan,

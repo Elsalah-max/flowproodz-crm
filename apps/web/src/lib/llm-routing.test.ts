@@ -1,7 +1,7 @@
 // Lancer : node --test src/lib/llm-routing.test.ts   (depuis apps/web)
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { MODEL_FAST, MODEL_SMART, costUsd } from "./agent-config.ts"
+import { MODEL_FAST, MODEL_SMART, PRODUCTION_LOCAL_MODEL, costUsd } from "./agent-config.ts"
 import { cleanLocalModelOutput, isAnyLlmConfigured, resolveLlmRoute } from "./llm-routing.ts"
 
 test("Sans variable locale : comportement 100 % OpenAI identique", () => {
@@ -20,7 +20,7 @@ test("Sans variable locale : comportement 100 % OpenAI identique", () => {
 test("Mode hybride (Qwen local + OpenAI pour le complexe) : FAST → Qwen local, SMART → OpenAI", () => {
   const env = {
     OPENAI_API_KEY: "sk-test",
-    LOCAL_LLM_BASE_URL: "https://llm.flowproodz.com",
+    LOCAL_LLM_BASE_URL: "https://llm-dev.flowproodz.com",
     LOCAL_LLM_MODEL: "qwen3.5:9b-32k",
     LOCAL_LLM_API_KEY: "mon-secret",
   }
@@ -29,7 +29,7 @@ test("Mode hybride (Qwen local + OpenAI pour le complexe) : FAST → Qwen local,
   const fast = resolveLlmRoute(MODEL_FAST, env)
   assert.equal(fast?.provider, "local")
   assert.equal(fast?.model, "qwen3.5:9b-32k")
-  assert.equal(fast?.baseUrl, "https://llm.flowproodz.com/v1")
+  assert.equal(fast?.baseUrl, "https://llm-dev.flowproodz.com/v1")
   assert.equal(fast?.apiKey, "mon-secret")
   assert.equal(fast?.timeoutMs, 90_000)
   assert.equal(fast?.think, false)
@@ -38,6 +38,26 @@ test("Mode hybride (Qwen local + OpenAI pour le complexe) : FAST → Qwen local,
   const smart = resolveLlmRoute(MODEL_SMART, env)
   assert.equal(smart?.provider, "openai")
   assert.equal(smart?.model, MODEL_SMART)
+})
+
+test("Tunnel Flowproodz : FAST et SMART sont toujours verrouillés sur qwen3.5:9b-16k", () => {
+  for (const baseUrl of ["https://llm.flowproodz.com", "https://llm.flowproodz.com/", "https://llm.flowproodz.com/v1/"]) {
+    const env = {
+      OPENAI_API_KEY: "sk-test",
+      LOCAL_LLM_BASE_URL: baseUrl,
+      LOCAL_LLM_MODEL: "qwen3.5:9b",
+      LOCAL_LLM_SMART_MODEL: "gpt-5",
+      LOCAL_LLM_API_KEY: "mon-secret",
+    }
+    const fast = resolveLlmRoute(MODEL_FAST, env)
+    const smart = resolveLlmRoute(MODEL_SMART, env)
+    assert.equal(fast?.provider, "local")
+    assert.equal(smart?.provider, "local")
+    assert.equal(fast?.model, PRODUCTION_LOCAL_MODEL)
+    assert.equal(smart?.model, PRODUCTION_LOCAL_MODEL)
+    assert.equal(fast?.fallbackOpenAi, null)
+    assert.equal(smart?.fallbackOpenAi, null)
+  }
 })
 
 test("Mode 100 % Qwen local (sans clé OpenAI) : FAST et SMART passent en local sans fallback", () => {

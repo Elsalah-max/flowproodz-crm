@@ -214,7 +214,7 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
         text: json({
           monnaie: ctx.currency,
           contacts: {
-            total: contactStats.reduce((s, r) => s + r.n, 0),
+            total: contactStats.reduce((total, r) => total + r.n, 0),
             prospects: cBy.prospect ?? 0,
             clients_actifs: cBy.actif ?? 0,
             inactifs: cBy.inactif ?? 0,
@@ -223,8 +223,8 @@ export async function runChatTool(ctx: ToolCtx, toolName: string, input: In): Pr
           },
           entreprises: companies,
           opportunites: {
-            en_cours: dealsOpen.reduce((s, d) => s + d.n, 0),
-            montant_en_cours: dealsOpen.reduce((s, d) => s + Number(d.total), 0),
+            en_cours: dealsOpen.reduce((total, d) => total + d.n, 0),
+            montant_en_cours: dealsOpen.reduce((total, d) => total + Number(d.total), 0),
             gagnees_acheteurs: dealsWon?.n ?? 0,
             montant_gagne: Number(dealsWon?.total ?? 0),
             perdues_refusees: dealsLost?.n ?? 0,

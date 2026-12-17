@@ -28,12 +28,15 @@ import type { Faq, MissingKey, Offer, Question, Sector } from "@/lib/agent-profi
 import { deleteAgentDocument, draftAgentSummary, getAgentProfile, saveAgentProfile, saveAgentSummary, scanAgentWebsite, uploadAgentDocument } from "@/server/agent"
 import { getAgentSettings, listAgentChats } from "@/server/agent-chat"
 import { AgentChat } from "@/components/agent/agent-chat"
+
+
 import { MediaLibrary } from "@/components/agent/media-library"
 import { PriceGridEditor } from "@/components/agent/price-grid-editor"
 import { sanitizeGrid } from "@/lib/price-grid"
 import { playbookFor } from "@/lib/sales-playbooks"
 import { listMedia } from "@/server/media-fns"
 import { AgentSettingsPanel } from "@/components/agent/agent-settings"
+import { AgentConfigStudio } from "@/components/agent/agent-config-studio"
 import { addOwnerAnswerToFaq, dismissFaqCandidate, getOwnerQuestions } from "@/server/faq-review"
 
 const STEPS = ["sector", "company", "business", "offers", "faq", "documents", "summary"] as const
@@ -48,7 +51,7 @@ const STEP_OF: Record<MissingKey, Step> = {
   summary: "summary",
 }
 
-const VIEWS = ["chat", "former", "biblio", "reglages"] as const
+const VIEWS = ["chat", "config", "former", "biblio", "reglages"] as const
 
 export const Route = createFileRoute("/_app/agent")({
   validateSearch: z.object({ etape: z.enum(STEPS).optional().catch(undefined), vue: z.enum(VIEWS).optional().catch(undefined), org: z.string().optional() }),
@@ -94,6 +97,7 @@ function AgentPage() {
   const view = search.vue ?? (trained ? "chat" : "former")
   const tabs = [
     ["chat", MessagesSquareIcon, t("agent.tab.chat")],
+    ["config", SparklesIcon, t("agent.tab.config")],
     ["former", GraduationCapIcon, t("agent.tab.train")],
     ["biblio", ImageIcon, t("agent.tab.library")],
     ["reglages", SettingsIcon, t("agent.tab.settings")],
@@ -118,6 +122,7 @@ function AgentPage() {
         ))}
       </div>
       {view === "chat" && <AgentChat chats={chats} keyReady={settings.keyReady} demo={profile.demo} demoLeft={settings.demoLeft} trained={trained} />}
+      {view === "config" && <AgentConfigStudio />}
       {view === "former" && <Setup />}
       {view === "biblio" && library?.access && <MediaLibrary items={library.items} canEdit={library.canEdit} maxFileBytes={library.maxFileBytes} />}
       {view === "reglages" && <AgentSettingsPanel settings={settings.settings} usage={settings.usage} canEdit={settings.canEdit} />}
@@ -642,7 +647,6 @@ function FaqCandidatesCard({ onChanged }: { onChanged: () => void }) {
   }
   useEffect(() => {
     void load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   if (!st || (!st.pending.length && !st.candidates.length)) return null
 

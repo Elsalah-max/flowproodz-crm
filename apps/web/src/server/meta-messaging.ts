@@ -75,6 +75,34 @@ export async function sendWhatsAppText(orgId: string, toPhone: string, text: str
   return json.messages[0].id
 }
 
+/**
+ * Affiche « en train d'écrire » pour le dernier message entrant WhatsApp.
+ * L'appel est volontairement best-effort : une ancienne version de l'API ou
+ * un fournisseur proxy qui ne connaît pas encore typing_indicator ne doit
+ * jamais empêcher l'envoi de la réponse.
+ */
+export async function sendWhatsAppTyping(orgId: string, incomingMessageId: string | null | undefined) {
+  if (!incomingMessageId) return false
+  const conn = await whatsappConnection(orgId)
+  if (!conn) return false
+  try {
+    const res = await fetch(`${conn.base}/${conn.phoneNumberId}/messages`, {
+      method: "POST",
+      headers: { ...conn.authHeaders, "content-type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        status: "read",
+        message_id: incomingMessageId,
+        typing_indicator: { type: "text" },
+      }),
+      signal: AbortSignal.timeout(8_000),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
 /** Erreur de l'API WhatsApp traduite en message clair (mêmes cas que l'envoi de texte). */
 function whatsappFailure(json: { error?: { code?: number; message?: string } }, what: string) {
   const code = json.error?.code

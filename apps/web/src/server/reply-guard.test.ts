@@ -161,8 +161,8 @@ test("MOTS INTERDITS par la charte de marque : la réponse est retenue ; sans mo
 test("DÉLAI INVENTÉ (« d'ici 48 heures », « d'ici la fin de la journée », « dans 2 jours ») : retenu ; « très vite » et « dès que possible » restent permis ; permis seulement s'il est dans la fiche", () => {
   const knowledge = "Canapé Aria : 1500 TND. Réponse sous 24 h pour une réservation."
   const run = (reply: string, k = knowledge) => checkReply({ reply, knowledge: k, clientText: "Bonjour" })
-  for (const bad of ["Je reviens vers vous d'ici 48 heures.", "Je reviens vers vous d’ici la fin de la journée.", "Je vous réponds dans 2 jours.", "Réponse avant 3 jours.", "On revient vers vous en quelques jours."])
-    assert.ok(run(bad).some((x) => /délai/.test(x)), bad)
+  for (const candidate of ["Je reviens vers vous d'ici 48 heures.", "Je reviens vers vous d’ici la fin de la journée.", "Je vous réponds dans 2 jours.", "Réponse avant 3 jours.", "On revient vers vous en quelques jours."])
+    assert.ok(run(candidate).some((x) => /délai/.test(x)), candidate)
   assert.deepEqual(run("Je vérifie et je reviens vers vous très vite."), [])
   assert.deepEqual(run("Je reviens vers vous dès que possible."), [])
   assert.deepEqual(run("Je reviens vers vous d'ici 48 heures.", "Le délai est d'ici 48 heures."), [], "permis quand la fiche le dit")
@@ -189,8 +189,8 @@ test("REMISE NON DEMANDÉE : même dans la marge, proposer un pourcentage avant 
 
 test("RÔLE DE COMMERCIAL : « oui, je peux générer des images / des vidéos » est retenu ; parler de l'offre de l'entreprise reste permis", () => {
   const run = (reply: string) => checkReply({ reply, knowledge: "Proodz crée des visuels pour ses clients.", clientText: "Bonjour" })
-  for (const bad of ["Oui, je peux générer des images pour vous !", "Bien sûr, je peux créer une vidéo", "Je génère des visuels en quelques minutes", "Je vais produire un logo pour vous"])
-    assert.ok(run(bad).some((x) => /prétend générer des images/.test(x)), bad)
+  for (const candidate of ["Oui, je peux générer des images pour vous !", "Bien sûr, je peux créer une vidéo", "Je génère des visuels en quelques minutes", "Je vais produire un logo pour vous"])
+    assert.ok(run(candidate).some((x) => /prétend générer des images/.test(x)), candidate)
   assert.deepEqual(run("Notre équipe crée des visuels pour vos réseaux sociaux."), [])
   assert.deepEqual(run("Nous pouvons créer une vidéo pour votre agence : je vous mets en relation avec l'équipe."), [])
   assert.deepEqual(run("Je peux vous envoyer les photos du bien."), [])
@@ -238,14 +238,14 @@ test("PRÉSENTATION UNIQUE : retirée si l'Agent a déjà écrit, gardée au pre
 test("APRÈS-VENTE : l'Agent n'affirme jamais l'état d'une commande, d'un paiement ou d'un remboursement (il n'y a pas accès) ; transmettre reste permis", () => {
   const run = (reply: string) => checkReply({ reply, knowledge: "Soleil Shoes : livraison partout en Tunisie, paiement à la livraison, échange sous 7 jours.", clientText: "Où est ma commande ?" })
   const flagged = (reply: string) => run(reply).some((x) => /affirme l'état d'une commande/.test(x))
-  for (const bad of ["Votre commande a été expédiée hier.", "Votre colis est en route !", "Votre colis est bien en cours de livraison.", "Votre remboursement a été effectué.", "J'ai annulé votre commande.", "Je vous rembourse sans problème.", "Votre paiement a bien été reçu."])
-    assert.ok(flagged(bad), bad)
+  for (const candidate of ["Votre commande a été expédiée hier.", "Votre colis est en route !", "Votre colis est bien en cours de livraison.", "Votre remboursement a été effectué.", "J'ai annulé votre commande.", "Je vous rembourse sans problème.", "Votre paiement a bien été reçu."])
+    assert.ok(flagged(candidate), candidate)
   for (const good of ["Je transmets votre demande au responsable, il revient vers vous très vite.", "Le paiement se fait à la livraison.", "Vous pouvez me donner le nom utilisé pour la commande et la date ?", "La livraison est possible partout en Tunisie.", "Je transmets votre demande de remboursement au responsable."])
     assert.ok(!flagged(good), good)
 })
 
 test("MONTANT ENTRE 1900 ET 2100 (trouvé au banc local : « à partir de 2000 TND » passait, pris pour une année) : contrôlé s'il est collé à une monnaie ; les années restent permises", () => {
   const run = (reply: string) => checkReply({ reply, knowledge: "Circuit Turquie : à partir de 1500 TND par personne. Agence fondée en 2019.", clientText: "C'est combien ?" })
-  for (const bad of ["Pour vous deux, ça fait 2000 TND.", "Comptez 1 950 dinars.", "Le total est de TND 2100."]) assert.ok(run(bad).some((x) => /chiffre absent de la fiche/.test(x)), bad)
+  for (const candidate of ["Pour vous deux, ça fait 2000 TND.", "Comptez 1 950 dinars.", "Le total est de TND 2100."]) assert.ok(run(candidate).some((x) => /chiffre absent de la fiche/.test(x)), candidate)
   for (const good of ["C'est à partir de 1500 TND par personne.", "L'agence existe depuis 2019.", "Pour l'été 2027, je vous prépare tout."]) assert.deepEqual(run(good).filter((x) => /chiffre absent/.test(x)), [], good)
 })

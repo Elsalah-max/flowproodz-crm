@@ -26,7 +26,7 @@ export const Route = createFileRoute("/api/kapso/webhook")({
               return new URL(request.url).origin
             }
           })()
-          const res = await verifyAndHandleKapsoWebhook(raw, request.headers.get("x-webhook-signature"), request.headers.get("x-webhook-event"), origin)
+          const res = await verifyAndHandleKapsoWebhook(raw, request.headers.get("x-webhook-signature"), request.headers.get("x-webhook-event"), origin, { defer: true })
           return Response.json(res.body, { status: res.status })
         } catch (e) {
           console.error("[kapso] webhook", e)

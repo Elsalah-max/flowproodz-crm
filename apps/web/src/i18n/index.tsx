@@ -86,8 +86,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         t,
         tp: (base: PluralBase, count: number, vars?: Vars) =>
           t(`${base}.${isOne(lang, count) ? "one" : "other"}` as TKey, { count, ...vars }),
-        tv: (prefix: string, value: string) =>
-          (dictionaries[lang] as Record<string, string>)[`${prefix}.${value}`] ?? value,
+        tv: (prefix: string, optionValue: string) =>
+          (dictionaries[lang] as Record<string, string>)[`${prefix}.${optionValue}`] ?? optionValue,
       }
     },
     [lang, setLang],
