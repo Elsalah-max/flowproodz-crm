@@ -219,11 +219,13 @@ async function sendDigestFallbackEmail(orgId: string, orgName: string, today: st
     .limit(1)
   if (!owner?.email) return false
   const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-  await sendPlatformMail({
+  const delivery = await sendPlatformMail({
     to: owner.email,
     subject: `📋 Rapport quotidien Flowproodz (${today}) — ${orgName}`,
     text: `${text}\n\n(Envoyé par e-mail car la fenêtre WhatsApp de 24 h était fermée — envoyez un simple « salut » à votre Agent sur WhatsApp pour réactiver la réception directe sur WhatsApp demain matin.)`,
     html: `<div style="font-family:Arial,sans-serif;color:#17212B;line-height:1.6;white-space:pre-wrap">${esc(text)}</div><hr style="border:none;border-top:1px solid #eee;margin:16px 0"><p style="color:#666;font-size:13px">Envoyé par e-mail car la fenêtre WhatsApp de 24 h était fermée — envoyez un simple « salut » à votre Agent sur WhatsApp pour recevoir le rapport directement sur WhatsApp demain à 08h00.</p>`,
   })
-  return true
+  // Le transport SMTP renvoie aussi les refus sous forme de résultat.
+  // Sans livraison, ne pas enregistrer agent.digest afin de permettre la reprise.
+  return delivery.sent
 }
