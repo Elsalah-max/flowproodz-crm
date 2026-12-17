@@ -687,6 +687,7 @@ export const extraFr = {
   "agentChat.ask": "Votre question à l'Agent",
   "agentChat.placeholder": "Ex. : prépare un devis pour Sonia avec un site vitrine",
   "agentChat.send": "Envoyer",
+  "agentChat.refreshFailed": "La discussion n’a pas pu être actualisée. Rechargez-la avant de renvoyer un message.",
   "agentChat.attach": "Ajouter un document",
   "agentChat.attachHint": "Ajoutez un PDF ou une image : l'Agent le lit dans sa fiche avant de répondre.",
   "agentChat.attachDone": "Document ajouté. Attendez sa lecture, puis posez votre question.",

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
-import { ArrowLeftIcon, BotIcon, CheckIcon, FileTextIcon, GlobeIcon, GraduationCapIcon, ImageIcon, LockIcon, MessagesSquareIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
+import { BotIcon, CheckIcon, FileTextIcon, GlobeIcon, GraduationCapIcon, ImageIcon, LockIcon, MessagesSquareIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { z } from "zod"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Textarea } from "@workspace/ui/components/textarea"
-import { EmptyState, Field, PageHeader } from "@/components/crm/kit"
+import { Field, PageHeader } from "@/components/crm/kit"
+import { LoadFailure } from "@/components/load-failure"
 import { toast } from "@/components/toast"
 import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
@@ -55,23 +56,14 @@ const VIEWS = ["chat", "config", "former", "biblio", "reglages"] as const
 
 export const Route = createFileRoute("/_app/agent")({
   validateSearch: z.object({ etape: z.enum(STEPS).optional().catch(undefined), vue: z.enum(VIEWS).optional().catch(undefined), org: z.string().optional() }),
-  loaderDeps: ({ search }) => ({ org: search.org }),
+  loaderDeps: ({ search }) => ({ org: search.org, media: search.vue === "biblio" }),
   loader: async ({ deps }) => {
     const profile = await getAgentProfile({ data: { org: deps.org } })
     if (!profile.access || profile.adminFor) return { profile, settings: null, chats: [], library: null }
-    const [settings, chats, library] = await Promise.all([getAgentSettings(), listAgentChats(), listMedia()])
+    const [settings, chats, library] = await Promise.all([getAgentSettings(), listAgentChats(), deps.media ? listMedia() : null])
     return { profile, settings, chats, library }
   },
-  errorComponent: ({ error }) => (
-    <EmptyState
-      title={errorMessage(error)}
-      action={
-        <Button variant="outline" nativeButton={false} render={<Link to="/dashboard" />}>
-          <ArrowLeftIcon /> Flowproodz
-        </Button>
-      }
-    />
-  ),
+  errorComponent: LoadFailure,
   component: AgentPage,
 })
 

@@ -681,6 +681,7 @@ export const extraEn: Record<keyof typeof extraFr, string> = {
   "agentChat.ask": "Your question to the Agent",
   "agentChat.placeholder": "E.g.: prepare a quote for Sonia with a showcase website",
   "agentChat.send": "Send",
+  "agentChat.refreshFailed": "The conversation could not be refreshed. Reload it before resending a message.",
   "agentChat.attach": "Add a document",
   "agentChat.attachHint": "Add a PDF or image: the Agent reads it in its profile before answering.",
   "agentChat.attachDone": "Document added. Wait for it to be read, then ask your question.",
