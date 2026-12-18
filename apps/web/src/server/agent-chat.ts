@@ -1,3 +1,4 @@
+import { applyOwnerPrice } from "./owner-price"
 import { createServerFn } from "@tanstack/react-start"
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm"
 import { z } from "zod"
@@ -139,6 +140,12 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: data.text })
 
     // Historique en texte seulement (court et stable) : les 12 derniers messages.
+    const priceResult = await applyOwnerPrice(s.organizationId, s.userId, s.name, data.text)
+    if (priceResult) {
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: priceResult })
+      await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
+      return { chatId }
+    }
     const history = (await db.select({ role: agentChatMessage.role, content: agentChatMessage.content }).from(agentChatMessage).where(eq(agentChatMessage.chatId, chatId)).orderBy(desc(agentChatMessage.createdAt)).limit(12)).reverse()
     const messages: ChatMessage[] = history.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))
     while (messages.length && messages[0]!.role !== "user") messages.shift()

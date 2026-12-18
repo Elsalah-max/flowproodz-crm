@@ -1,3 +1,5 @@
+import { readReplyEnvelope, RESPONSE_GUIDE } from "./reply-envelope"
+import { simplePriceAnswer } from "./owner-price-core"
 import { and, desc, eq, gt, lt, notInArray, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, agentAction, agentOwnerQuestion, agentProfile, agentSettings, contact, contactNote, conversation, deal, invoice, member, message, organization, quote, user } from "@/db/schema"
@@ -230,6 +232,27 @@ export async function draftReply(
   // aider ? » en boucle à un client qui demandait le nom de l'agent).
   const intent = detectDeterministicIntent(lastCustomer)
   if (intent) return fixed(deterministicReply(intent, customerLanguage, { agentName: st.agentName, orgName: org?.name ?? "", firstReply }))
+  // Actes simples à fort risque de mauvaise interprétation. Une question isolée ne vaut ni refus, ni accord.
+  if (firstReply && customerHistory.length === 1 && !opts.pendingOwnerQuestion && !biz.forbidden.length) {
+    const request = lastCustomer.trim().replace(/[.!?؟]+$/u, "").trim()
+    if (/^(?:هوكا|هاكا|هاذا|هاذي|هذيك|هذاكا|هي هاذي|هوكا هذيك|هاكا هو)$/u.test(request)) {
+      return fixed("تنجم توضّحلي أكثر شنوة تقصد؟")
+    }
+    if (/^(?:تنجم |تنجملي )?(?:تأكّ?دلي|تاكّ?دلي|نحب|نحب نحجز|نحب ناخذ|فمّ?ا)? ?موعد (?:غدوة|اليوم) (?:مع|على) (?:ال)?(?:واحد[ةه]|ثنين|زوز|ثلاث[ةه]|أربع[ةه]|اربع[ةه]|خمس[ةه]|ست[ةه]|سبع[ةه]|ثماني[ةه]|تسع[ةه]|عشر[ةه]|[1-9])$/u.test(request)) {
+      return fixed("تقصد الصباح ولّا بعد الظهر؟ نتثبّت من الرزنامة ونستنى موافقة المسؤول قبل ما نأكّدلك الموعد.")
+    }
+    if (/^(?:bonjour[, !]+)?(?:envoyez[- ]moi|je voudrais|je veux|puis-je avoir|je souhaite recevoir) (?:un|le) devis(?: tout de suite| svp| s'il vous plaît)?$/iu.test(request)) {
+      return { ...fixed("Pour quelle prestation souhaitez-vous un devis ? Précisez-moi le besoin et la quantité pour que je prépare une proposition à faire valider."), note: "Demande de devis à préciser.", important: true }
+    }
+    if (/^(?:can i|can we|may i|is it possible to) pay (?:in|with) (?:euros?|eur|dollars?|usd|gbp)$/iu.test(request) && !/\b(?:eur|euros?|usd|dollars?|gbp)\b/i.test(biz.text)) {
+      return { ...fixed("I’ll check which currencies we can accept and get back to you."), askOwner: "Devise à vérifier. Le client demande « " + request + " »." }
+    }
+    if (/(?:التوصيل|الليفريزون|توصيل)/u.test(request) && /(?:قدّ?اش|بكم|السوم)/u.test(request) && !/(?:livraison|delivery|توصيل|livrer|شحن)/iu.test(biz.text) && request.length < 100 && !/(?:ما نحبش|مانحبش|ما عادش|وقف|فسّخ)/u.test(request)) {
+      return { ...fixed("نتثبّتلك من إمكانية التوصيل والسوم ونرجعلك."), askOwner: "Livraison à vérifier. Le client demande « " + request + " »." }
+    }
+  }
+  const priceAnswer = firstReply && !opts.pendingOwnerQuestion && !biz.forbidden.length ? simplePriceAnswer(lastCustomer, biz.directOffers) : null
+  if (priceAnswer) return fixed(priceAnswer)
   const model = process.env.AGENT_INBOX_MODEL || (process.env.AGENT_DIALECT_MODEL !== "off" && isDialectMessage(lastCustomer) ? MODEL_SMART : MODEL_FAST)
   // Faits datés (appels passés, derniers échanges, devis, refus…) : mêmes garde-fous que le dossier — jamais si l'identité du contact n'est pas certaine.
   const facts = conv.contactId && !dossier.uncertain ? await factsBlock(orgId, conv.contactId, "inbox") : ""
@@ -258,21 +281,21 @@ export async function draftReply(
       // pour le même sens, et le raisonnement du modèle est compté dans ce budget même en effort « low ».
       // WhatsApp replies are intentionally short; a smaller JSON budget keeps
       // local Qwen below the public tunnel timeout on CPU-only machines.
-      maxTokens: 768,
-      system,
+      maxTokens: 1200,
+      system: system + RESPONSE_GUIDE,
       format: REPLY_SCHEMA,
       messages: [userMessage, ...extra],
     })
   const parseDraft = (text: string): Draft => {
     let d: Draft
     try {
-      const parsed = JSON.parse(text) as Partial<Draft> & { ask_owner?: string }
+      const parsed = readReplyEnvelope(text) as Partial<Draft> & { ask_owner?: string }
       d = { understanding: parseUnderstanding((parsed as { understanding?: unknown }).understanding), topic: parseTopic((parsed as { topic?: unknown }).topic), analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true, briefRaw: (parsed as { brief?: unknown }).brief, quoteRequest: (parsed as { quote_request?: unknown }).quote_request, appointmentRequest: (parsed as { appointment_request?: unknown }).appointment_request }
     } catch {
-      d = { understanding: CLEAR, topic: GENERAL_TOPIC, analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, media: [], optOut: false }
+      d = { understanding: CLEAR, topic: GENERAL_TOPIC, analysis: "", reply: holdText, handoff: true, reason: "réponse du modèle incomplète ou illisible", askOwner: "", note: "", important: false, media: [], optOut: false }
     }
     // Une « question au propriétaire » vide de sens (« false », « null », « aucune »…) n'en est pas une (vu au banc local : « ❓ … : false »).
-    if (/^(false|true|null|none|undefined|non|no|aucune?|rien|n\/a|-)?$/i.test(d.askOwner.trim())) d = { ...d, askOwner: "" }
+    if (/^(false|true|null|none|undefined|non|no|لا|لا شيء|aucune?|rien|n\/a|-)?$/i.test(d.askOwner.trim())) d = { ...d, askOwner: "" }
     if (d.askOwner && !d.reply) d = { ...d, reply: holdText }
     if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: holdText, handoff: true, reason: "Réponse impossible à préparer" }
     return { ...d, reply: stripRepeatedIntro(normalizeForClient(d.reply, customerText), msgs.some((m) => !m.fromCustomer && m.byAgent && m.delivery), lastCustomer) }
@@ -687,8 +710,9 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       if (autoNow) {
         await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ Réponse retenue (non envoyée) pour ${d.contactName} (${d.channel}) : ${d.problems.join(" ; ")}. Ouvre l'Inbox pour la valider ou la corriger.`)
         // Le client n'attend pas dans le vide : un court message d'attente (une seule fois toutes les 6 h par conversation).
-        const [alreadyHeld] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, FAILURE_HOLD_TEXT), gt(message.createdAt, new Date(Date.now() - 6 * 3_600_000)))).limit(1)
-        if (!alreadyHeld) await sendToChannel(orgId, convId, d, org.name, conv.subject, FAILURE_HOLD_TEXT)
+        const waitMessage = holdTextForLanguage(d.language)
+        const [alreadyHeld] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, waitMessage), gt(message.createdAt, new Date(Date.now() - 6 * 3_600_000)))).limit(1)
+        if (!alreadyHeld) await sendToChannel(orgId, convId, d, org.name, conv.subject, waitMessage)
       }
     }
     if (autoNow && !held) {

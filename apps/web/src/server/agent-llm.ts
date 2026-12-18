@@ -269,7 +269,7 @@ export async function businessContext(orgId: string, orgName: string, audience: 
   if (p?.sector) lines.push(`Secteur : ${SECTOR_LABELS[p.sector as Sector]?.fr ?? p.sector}`)
   if (p?.tone) lines.push(`Ton à employer : ${TONE_LABELS[p.tone as keyof typeof TONE_LABELS]?.fr ?? p.tone}`)
   if (p?.languages?.length) lines.push(`Langues : ${p.languages.map((l) => LANGUAGE_LABELS[l as keyof typeof LANGUAGE_LABELS]?.fr ?? l).join(", ")}`)
-  if (p?.summary) lines.push("", "<fiche>", p.summary, "</fiche>")
+  if (p?.summary && (p.summaryValidatedAt || p.configState !== "a_verifier")) lines.push("", "<fiche>", p.summary, "</fiche>")
   else if (p?.answers) lines.push("", "<reponses>", ...Object.entries(p.answers).map(([k, v]) => `${k} : ${v}`), "</reponses>")
   // Charte de marque (image, mots interdits, formules) : donnée à l'Agent qui parle aux clients, indépendamment de la fiche validée.
   const charter = audience === "client" ? charterBlock(p?.answers ?? {}) : ""
@@ -290,6 +290,7 @@ export async function businessContext(orgId: string, orgName: string, audience: 
   lines.push("</entreprise>")
   return {
     text: lines.join("\n"),
+    directOffers: p?.summaryValidatedAt ? offers : [],
     trained: !!p?.summaryValidatedAt,
     quoteNumbers: quoteOnlyNumbers(offers),
     discountCap: discountCapPct(offers),

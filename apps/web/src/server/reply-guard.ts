@@ -205,7 +205,7 @@ export function checkReply(i: GuardInput): string[] {
     const replyLatin = (reply.match(/[A-Za-zÀ-ÿ]/g) ?? []).length
     if (expectedLanguage === "ar" || expectedLanguage === "tn-arab") {
       if (
-        replyArabic < 3 &&
+        (replyArabic < 3 || (replyLatin > 70 && replyArabic * 12 < replyLatin)) &&
         replyLatin >= 3 &&
         replyDetection.confident &&
         replyDetection.language !== "und" &&

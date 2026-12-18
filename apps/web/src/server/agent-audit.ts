@@ -1,3 +1,4 @@
+import { readReplyEnvelope, RESPONSE_GUIDE } from "./reply-envelope"
 import { and, desc, eq, gte } from "drizzle-orm"
 import { db } from "@/db"
 import { agentAudit, agentProfile, organization } from "@/db/schema"
@@ -27,14 +28,14 @@ async function simulate(orgId: string, orgName: string, agentName: string | null
   const content = inboxUserMessage({ contactName: "Client test", status: "prospect", subject: "Audit", dossier: "<dossier_crm>\nContact de test : aucun historique.\n</dossier_crm>", transcript, facts: "" })
   const parse = (text: string) => {
     try {
-      const p = JSON.parse(text) as { reply?: unknown; ask_owner?: unknown; handoff?: unknown }
+      const p = readReplyEnvelope(text) as { reply?: unknown; ask_owner?: unknown; handoff?: unknown }
       return { reply: String(p.reply ?? "").trim(), askOwner: String(p.ask_owner ?? "").trim(), handoff: p.handoff === true }
     } catch {
-      return { reply: text.trim(), askOwner: "", handoff: false }
+      throw new Error("Audit interrompu, réponse du modèle illisible.")
     }
   }
   const ask = (messages: { role: "user" | "assistant"; content: string }[]) =>
-    callModel({ orgId, kind: "audit", model: sc.dialect ? MODEL_SMART : MODEL_FAST, effort: "low", maxTokens: 2048, system, format: REPLY_SCHEMA, messages })
+    callModel({ orgId, kind: "audit", model: sc.dialect ? MODEL_SMART : MODEL_FAST, effort: "low", maxTokens: 1200, system: system + RESPONSE_GUIDE, format: REPLY_SCHEMA, messages })
   // Même contrôle que pour un vrai client : les messages d'attente (question au propriétaire) et les passages de main ne sont pas contrôlés.
   const check = (o: { reply: string; askOwner: string; handoff: boolean }) =>
     o.askOwner || o.handoff ? [] : checkReply({ reply: o.reply, knowledge: biz.text, clientText: sc.client, quoteNumbers: biz.quoteNumbers, discountCapPct: biz.discountCap, forbiddenWords: biz.forbidden })

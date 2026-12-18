@@ -1,3 +1,4 @@
+import { applyOwnerPrice } from "./owner-price"
 import { and, asc, count, desc, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { MODEL_FAST } from "@/lib/agent-config"
@@ -91,6 +92,14 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     const chatId = ownerChatId(orgId)
     await db.insert(agentChat).values({ id: chatId, organizationId: orgId, userId: owner.userId, title: "WhatsApp" }).onConflictDoNothing()
 
+    const priceResult = await applyOwnerPrice(orgId, owner.userId, owner.name, text)
+    if (priceResult) {
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: priceResult })
+      await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
+      await sendWhatsAppText(orgId, fromPhone, priceResult)
+      return
+    }
     // Ne pas trancher par ordre d'arrivée lorsque deux confirmations sont en attente.
     const actions = await db
       .select()
