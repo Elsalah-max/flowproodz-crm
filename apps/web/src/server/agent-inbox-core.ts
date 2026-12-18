@@ -449,7 +449,7 @@ export async function reportFailure(orgId: string, convId: string, reason: strin
       : []
     const name = c ? `${c.firstName} ${c.lastName}`.trim() : "un client"
     await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ L'Agent n'a pas pu répondre à ${name} (${conv.channel}) : ${reason}. Merci de reprendre la conversation dans l'Inbox.`)
-    if (st.replyMode === "auto" && c) {
+    if (st.inboxEnabled && st.replyMode === "auto" && c && (await qualified(orgId))) {
       const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1)
       await sendToChannel(orgId, convId, { channel: conv.channel, contactEmail: c.email, contactPhone: c.phone, contactSocial: { messenger: c.messengerId, instagram: c.instagramId } }, org?.name ?? "", conv.subject, FAILURE_HOLD_TEXT)
     }
@@ -582,6 +582,15 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       await reportFailure(orgId, convId, e instanceof AgentUnavailable ? e.message.replace(/\.$/, "") : "erreur technique")
       return { error: e instanceof Error ? e.message : "erreur" }
     }
+    // Vérifier après la génération longue, avant tout envoi, y compris les médias et les messages d’attente.
+    if (st.replyMode === "auto") {
+      const current = await settingsOf(orgId)
+      if (!current.inboxEnabled || current.replyMode === "manual") return { skipped: "off" }
+      if (current.replyMode !== "auto" || !(await qualified(orgId))) {
+        st.replyMode = "validation"
+        await note(convId, "Envoi automatique suspendu. Vérifiez les réglages et relancez l’audit de fiabilité sur la fiche actuelle.")
+      }
+    }
     // Protocole de compréhension : c'est le LOGICIEL qui décide, à partir de ce que l'Agent déclare avoir compris.
     // Pas compris → question de précision (ou message fixe « je n'ai pas bien compris ») ; toujours pas compris au tour suivant → un humain reprend.
     // Rien n'est enregistré ni déclenché à partir d'une supposition (note, dossier, devis, rendez-vous, question au propriétaire…).
@@ -644,7 +653,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     }
     if (d.askOwner && awaitingOwner) d.askOwner = ""
     if (d.askOwner) {
-      await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
+      if (st.replyMode === "auto") await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
       const questionId = newId()
       await db.insert(agentOwnerQuestion).values({ id: questionId, organizationId: orgId, conversationId: convId, question: d.askOwner })
       const ref = questionRef(questionId)
@@ -784,6 +793,11 @@ export async function silentSummarizeConversation(orgId: string, convId: string,
   if (summaryNote) await noteContact(orgId, contactId, summaryNote)
   const nextBrief = applyBriefUpdate(prevBrief?.brief ?? emptyBriefValue(), parsed.brief, new Date())
   await saveBrief(orgId, contactId, nextBrief)
+}
+
+async function qualified(orgId: string) {
+  const { auditAllowsAutoFor } = await import("./agent-audit")
+  return auditAllowsAutoFor(orgId)
 }
 
 const DEFAULTS = { inboxEnabled: false, replyMode: "validation", offHoursOnly: false, officeStart: "08:30", officeEnd: "18:00", officeDays: [1, 2, 3, 4, 5, 6], maxAutoReplies: 8, agentName: null as string | null, ownerWhatsapp: null as string | null }

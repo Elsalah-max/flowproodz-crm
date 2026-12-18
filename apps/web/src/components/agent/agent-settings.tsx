@@ -25,7 +25,6 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
   // Audit de fiabilité : état lu au chargement, puis toutes les 3 secondes tant qu'un audit tourne.
   const [audit, setAudit] = useState<AuditState | null>(null)
   const [auditBusy, setAuditBusy] = useState(false)
-  const [ack, setAck] = useState(false)
   const loadAudit = async () => {
     try {
       const r = await getAgentAudit()
@@ -54,12 +53,12 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
       setAuditBusy(false)
     }
   }
-  const needsAck = f.inboxEnabled && f.replyMode === "auto" && settings.replyMode !== "auto" && !audit?.allowsAuto
+  const auditRequired = f.inboxEnabled && f.replyMode === "auto" && !audit?.allowsAuto
   const pct = usage.quota ? Math.min(100, Math.round((usage.used / usage.quota) * 100)) : 0
   const save = async () => {
     setBusy(true)
     try {
-      await saveAgentSettings({ data: { ...f, replyMode: f.replyMode as ReplyMode, offHoursOnly: false, maxAutoReplies: Math.round(Number(f.maxAutoReplies) || 8), acknowledgeRisk: needsAck ? ack : undefined } })
+      await saveAgentSettings({ data: { ...f, replyMode: f.replyMode as ReplyMode, offHoursOnly: false, maxAutoReplies: Math.round(Number(f.maxAutoReplies) || 8) } })
       toast.ok(t("agentSet.saved"))
       await router.invalidate()
     } catch (e) {
@@ -109,11 +108,10 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
             ))}
           </fieldset>
 
-          {needsAck && (
-            <label className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm" data-testid="as-ack">
-              <input type="checkbox" className="mt-1 size-4 accent-[#FC5F00]" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+          {auditRequired && (
+            <div className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm" data-testid="as-ack">
               <span>{t("agaudit.ack")}</span>
-            </label>
+            </div>
           )}
           <p className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm" data-testid="as-always">{t("agentSet.always")}</p>
 
@@ -123,7 +121,7 @@ export function AgentSettingsPanel({ settings, usage, canEdit }: { settings: Set
           </Field>
         </fieldset>
         {canEdit ? (
-          <Button type="submit" className="w-fit" disabled={busy} data-testid="as-save">
+          <Button type="submit" className="w-fit" disabled={busy || auditRequired} data-testid="as-save">
             {t("common.save")}
           </Button>
         ) : (

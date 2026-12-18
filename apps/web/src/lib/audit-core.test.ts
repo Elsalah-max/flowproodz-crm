@@ -96,6 +96,7 @@ test("Validité de l'audit : terminé, prêt, récent ET fiche inchangée depuis
   const now = new Date("2026-12-01T12:00:00Z")
   const base = { status: "done", verdict: "ready", finishedAt: new Date("2026-11-25T12:00:00Z"), profileUpdatedAt: new Date("2026-11-24T10:00:00Z") }
   assert.equal(auditAllowsAuto(base, new Date("2026-11-24T10:00:00Z"), now), true)
+  assert.equal(auditAllowsAuto(base, new Date("2026-11-24T10:00:00.050Z"), now), false)
   assert.equal(auditAllowsAuto(null, null, now), false)
   assert.equal(auditAllowsAuto({ ...base, verdict: "almost" }, null, now), false)
   assert.equal(auditAllowsAuto({ ...base, status: "running" }, null, now), false)

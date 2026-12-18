@@ -290,8 +290,6 @@ export const saveAgentSettings = createServerFn({ method: "POST" })
       maxAutoReplies: z.number().int().min(1, "Au moins 1").max(50, "50 au plus"),
       agentName: z.string().trim().max(40, "40 caractères au plus").optional(),
       ownerWhatsapp: z.string().trim().max(30, "Numéro trop long").optional(),
-      /** Activer les réponses automatiques sans audit « prêt » : à ses risques. */
-      acknowledgeRisk: z.boolean().optional(),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -299,12 +297,9 @@ export const saveAgentSettings = createServerFn({ method: "POST" })
     assertAccess(s)
     if (s.role !== "owner" && !s.demo) throw new Error("Seul le propriétaire de l'espace peut régler l'Agent.")
     if (data.officeEnd <= data.officeStart) throw new Error("La fin des heures de bureau doit être après le début.")
-    const { acknowledgeRisk, ...settings } = data
-    // Passage au mode automatique : seulement après un audit de fiabilité « prêt » (récent, fiche inchangée depuis), sauf risque accepté.
-    if (settings.inboxEnabled && settings.replyMode === "auto") {
-      const [cur] = await db.select({ mode: agentSettings.replyMode }).from(agentSettings).where(eq(agentSettings.organizationId, s.organizationId)).limit(1)
-      if (cur?.mode !== "auto" && !(await auditAllowsAutoFor(s.organizationId)) && !acknowledgeRisk)
-        throw new Error("Avant d'activer les réponses automatiques, lancez l'audit de fiabilité de l'Agent (sur cette page, « Audit de fiabilité ») : il faut un résultat « Prêt », récent, sur une fiche inchangée. Vous pouvez aussi cocher « J'ai compris » pour l'activer à vos risques.")
+    const settings = data
+    if (settings.inboxEnabled && settings.replyMode === "auto" && !(await auditAllowsAutoFor(s.organizationId))) {
+      throw new Error("Relancez l’audit de fiabilité. Le mode automatique exige un résultat « Prêt » de moins de 30 jours sur la fiche actuelle.")
     }
     const set = { ...settings, agentName: settings.agentName || null, ownerWhatsapp: settings.ownerWhatsapp || null, updatedAt: new Date() }
     await db.insert(agentSettings).values({ organizationId: s.organizationId, ...set }).onConflictDoUpdate({ target: agentSettings.organizationId, set })

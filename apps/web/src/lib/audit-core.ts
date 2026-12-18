@@ -276,6 +276,6 @@ export function summarize(checks: AuditCheck[]): AuditSummary {
 export function auditAllowsAuto(a: { status: string; verdict: string | null; finishedAt: Date | null; profileUpdatedAt: Date | null } | null, profileUpdatedAt: Date | null, now = new Date()): boolean {
   if (!a || a.status !== "done" || a.verdict !== "ready" || !a.finishedAt) return false
   if (now.getTime() - a.finishedAt.getTime() > AUDIT_VALID_DAYS * 86_400_000) return false
-  if (profileUpdatedAt && (!a.profileUpdatedAt || profileUpdatedAt.getTime() > a.profileUpdatedAt.getTime() + 1000)) return false
+  if (profileUpdatedAt && (!a.profileUpdatedAt || profileUpdatedAt.getTime() > a.profileUpdatedAt.getTime())) return false
   return true
 }
