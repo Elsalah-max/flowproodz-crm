@@ -16,6 +16,7 @@ import { authed } from "./session"
 import { auditS } from "./audit"
 import { idInput, newId } from "./util"
 import { chatInstructions } from "./agent-chat-instructions"
+import { canDecideChatAction } from "./owner-decision"
 
 // Discussion avec l'Agent (membres de l'espace) et réglages de son autonomie.
 
@@ -191,6 +192,17 @@ export const sendAgentMessage = createServerFn({ method: "POST" })
     return { chatId }
   })
 
+function ownChatAction(s: Session, id: string) {
+  const ownChats = db.select({ id: agentChat.id }).from(agentChat)
+    .where(and(eq(agentChat.userId, s.userId), eq(agentChat.organizationId, s.organizationId)))
+  return and(
+    eq(agentAction.id, id),
+    eq(agentAction.organizationId, s.organizationId),
+    eq(agentAction.source, "chat"),
+    inArray(agentAction.chatId, ownChats),
+  )
+}
+
 /** Confirme une action proposée dans la discussion : elle est exécutée maintenant. */
 export const confirmAgentAction = createServerFn({ method: "POST" })
   .middleware([authed])
@@ -198,11 +210,12 @@ export const confirmAgentAction = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const s = sessionOf(context)
     assertAccess(s)
-    const [a] = await db.select().from(agentAction).where(and(eq(agentAction.id, data.id), eq(agentAction.organizationId, s.organizationId))).limit(1)
+    const [a] = await db.select().from(agentAction).where(ownChatAction(s, data.id)).limit(1)
     if (!a || a.source !== "chat") throw new Error("Action introuvable")
+    if (!canDecideChatAction(s.role, a.kind)) throw new Error("Le propriétaire doit valider cet envoi depuis sa propre discussion.")
     if (a.status !== "pending") throw new Error("Cette action a déjà été traitée.")
     // Réservée avant l'exécution : un double clic n'exécute jamais deux fois.
-    const claimed = await db.update(agentAction).set({ status: "running" }).where(and(eq(agentAction.id, a.id), eq(agentAction.status, "pending"))).returning({ id: agentAction.id })
+    const claimed = await db.update(agentAction).set({ status: "running" }).where(and(ownChatAction(s, a.id), eq(agentAction.status, "pending"))).returning({ id: agentAction.id })
     if (!claimed.length) throw new Error("Cette action a déjà été traitée.")
     try {
       const { executeAction } = await agentTools()
@@ -221,10 +234,13 @@ export const cancelAgentAction = createServerFn({ method: "POST" })
   .validator(idInput)
   .handler(async ({ data, context }) => {
     const s = sessionOf(context)
-    await db
+    assertAccess(s)
+    const cancelled = await db
       .update(agentAction)
       .set({ status: "cancelled", decidedBy: s.userId, decidedAt: new Date() })
-      .where(and(eq(agentAction.id, data.id), eq(agentAction.organizationId, s.organizationId), eq(agentAction.status, "pending")))
+      .where(and(ownChatAction(s, data.id), eq(agentAction.status, "pending")))
+      .returning({ id: agentAction.id })
+    if (!cancelled.length) throw new Error("Action introuvable ou déjà traitée.")
     return { ok: true }
   })
 
