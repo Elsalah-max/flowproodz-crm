@@ -57,7 +57,6 @@ export function ContactBriefCard({ contactId }: { contactId: string }) {
   }
   useEffect(() => {
     void load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contactId])
 
   if (!st?.access || !st.brief) return null

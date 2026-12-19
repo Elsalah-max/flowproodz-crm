@@ -393,6 +393,9 @@ export function decideTopic(i: {
   // Le modèle dit « produit non vendu » alors que ce produit figure dans la fiche, ou que la conversation est déjà engagée,
   // ou qu'il s'agit de SAV / d'un sujet méta inventé par un modèle local (« prochain_msg », « commande client »…) : l'Agent répond en commercial.
   if (t.category === "produit_non_vendu") {
+    if (/^(?:prospect|client|contact|lead)(?: (?:non )?qualifi[eé])?$/iu.test(t.subject.trim())) {
+      return { action: "check_owner", reply: CHECK_TEXTS[lang], question: "Je ne peux pas identifier le produit demandé. Peux-tu vérifier ce message ? « " + i.customerText.slice(0, 240) + " »" }
+    }
     if (i.subjectInFiche || i.ongoingConversation || isAfterSalesMessage(i.customerText) || isMetaNotSoldSubject(t.subject)) return { action: "answer" }
     if (!i.modelDeferred && isTravelAdjacentQuestion(i.customerText, i.activity)) {
       return {
@@ -402,6 +405,14 @@ export function decideTopic(i: {
       }
     }
     if (customerMatchesActivity(i.customerText, i.activity)) return { action: "answer" }
+    // Ne jamais renvoyer au prospect un titre de conversation ou une étiquette CRM comme nom de produit.
+    const subject = normalize(t.subject)
+    if (subject.length < 2 || !normalize(i.customerText).includes(subject)) {
+      return { action: "check_owner", reply: CHECK_TEXTS[lang], question: "L’offre demandée reste à préciser. Peux-tu vérifier ce message ? « " + i.customerText.slice(0, 240) + " »" }
+    }
+  }
+  if (t.category === "non_commercial" && t.kind === "erreur_numero" && /(?:العرض متاعكم|عروضكم|خدماتكم|تنجموا تعاونو|tnajmou t3awnouni|offre mte3kom|vos (?:offres|tarifs|services)|votre (?:offre|tarif)|your (?:offer|services|pricing))/iu.test(i.customerText)) {
+    return { action: "check_owner", reply: CHECK_TEXTS[lang], question: "Ce message semble concerner vos services. Comment y répondre ? « " + i.customerText.slice(0, 240) + " »" }
   }
   if (t.category === "non_commercial" && t.kind) return { action: "silent", note: nonCommercialNote(t.kind) }
   if (t.category === "produit_non_vendu") return { action: "not_sold", reply: NOT_SOLD_TEXTS[lang](t.subject, i.org, i.activity) }

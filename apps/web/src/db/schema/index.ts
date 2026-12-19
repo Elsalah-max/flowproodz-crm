@@ -1,5 +1,6 @@
-﻿import { boolean, customType, date, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core"
+import { boolean, customType, date, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
+import type { PriceGrid } from "../../lib/price-grid"
 
 const createdAt = () => timestamp("created_at").notNull().defaultNow()
 const updatedAt = () => timestamp("updated_at").notNull().defaultNow()
@@ -692,14 +693,101 @@ export const agentProfile = pgTable("agent_profile", {
   answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
   tone: text("tone").notNull().default("vous_chaleureux"),
   languages: jsonb("languages").$type<string[]>().notNull().default(["fr"]),
-  offers: jsonb("offers").$type<{ name: string; description: string; price: string; priceRule?: "direct" | "indicative" | "quote"; discountRule?: "owner" | "none" | "margin"; marginPct?: number; counterpart?: string; askFirst?: string; grid?: import("../../lib/price-grid").PriceGrid }[]>().notNull().default([]),
+  offers: jsonb("offers").$type<{ name: string; description: string; price: string; priceRule?: "direct" | "indicative" | "quote"; discountRule?: "owner" | "none" | "margin"; marginPct?: number; counterpart?: string; askFirst?: string; grid?: PriceGrid }[]>().notNull().default([]),
   faq: jsonb("faq").$type<{ q: string; a: string }[]>().notNull().default([]),
   summary: text("summary"),
   summaryValidatedAt: timestamp("summary_validated_at"),
   /** Site web du client : scanné à la demande pour pré-remplir la fiche (secteur, activité, offres). */
   websiteUrl: text("website_url"),
   websiteScannedAt: timestamp("website_scanned_at"),
+  /** brouillon | a_verifier | valide | actif | archive — aucune activation automatique (migration 059). */
+  configState: text("config_state").notNull().default("brouillon"),
+  configStateChangedAt: timestamp("config_state_changed_at"),
+  /** Questions déjà posées / laissées de côté pendant l'entretien de configuration : { asked: {...}, skipped: {...} }. */
+  configProgress: jsonb("config_progress").$type<{ asked?: Record<string, string>; skipped?: Record<string, string> }>().notNull().default({}),
   updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+/**
+ * Statut et provenance de chaque champ de la fiche : confirmé par le client, proposé par l'Agent, incomplet,
+ * à vérifier, interdit ou privé. Une ligne par champ et par entreprise.
+ */
+export const agentConfigField = pgTable(
+  "agent_config_field",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    fieldKey: text("field_key").notNull(),
+    /** confirme | propose | incomplet | a_verifier | interdit */
+    status: text("status").notNull().default("propose"),
+    /** conversation | formulaire | agent | import | revue */
+    source: text("source").notNull().default("agent"),
+    confirmedAt: timestamp("confirmed_at"),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.fieldKey] })],
+)
+
+/** Historique des changements d'un champ : ancienne valeur, nouvelle valeur, date, auteur, confirmation du client. */
+export const agentConfigChange = pgTable("agent_config_change", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  fieldKey: text("field_key").notNull(),
+  oldValue: text("old_value").notNull().default(""),
+  newValue: text("new_value").notNull().default(""),
+  /** conversation | formulaire | agent | import | revue */
+  source: text("source").notNull(),
+  authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+  authorName: text("author_name").notNull().default(""),
+  confirmed: boolean("confirmed").notNull().default(false),
+  createdAt: createdAt(),
+})
+
+/** Conversation de configuration : permet de reprendre l'entretien là où il s'est arrêté. */
+export const agentConfigMessage = pgTable("agent_config_message", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  /** user | assistant | system */
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  updates: jsonb("updates").$type<{ key: string; status: string }[]>().notNull().default([]),
+  createdAt: createdAt(),
+})
+
+/** Vérification périodique de la configuration : proposée chaque semaine, jamais imposée. */
+export const agentConfigReview = pgTable("agent_config_review", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  lastDoneAt: timestamp("last_done_at"),
+  nextDueAt: timestamp("next_due_at").notNull().defaultNow(),
+  snoozedUntil: timestamp("snoozed_until"),
+  doneCount: integer("done_count").notNull().default(0),
+  lastAnswers: jsonb("last_answers").$type<Record<string, string>>().notNull().default({}),
+  updatedAt: updatedAt(),
+})
+
+/** Scénario de test avant activation, adapté au secteur et corrigeable par le client. */
+export const agentQaScenario = pgTable("agent_qa_scenario", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  /** horaires | services | prix | devis | remise | client_mecontent | hors_sujet | inconnu | humain */
+  intent: text("intent").notNull(),
+  question: text("question").notNull(),
+  expected: text("expected").notNull().default(""),
+  /** proposed | approved | rejected */
+  status: text("status").notNull().default("proposed"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })

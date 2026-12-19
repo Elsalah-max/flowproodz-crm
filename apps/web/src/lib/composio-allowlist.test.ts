@@ -3,14 +3,14 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { COMPOSIO_TOOLKIT_IDS, isAllowedComposioToolkit, resolveEnabledComposioToolkits } from "./composio-allowlist.ts"
 
-test("Liste blanche stricte : seules les 6 plateformes métier Flowproodz sont autorisées, toutes les autres (Slack, GitHub…) sont refusées", () => {
-  for (const ok of ["gmail", "googlecalendar", "googleanalytics", "googlesheets", "facebook", "instagram"]) {
+test("Liste blanche stricte : seules les plateformes commerciales Flowproodz sont autorisées, les outils internes inutiles restent refusés", () => {
+  for (const ok of ["gmail", "outlook", "googlecalendar", "googledocs", "googledrive", "googlesheets", "googlebusinessprofile", "googleanalytics", "googlesearchconsole", "googletagmanager", "googleads", "metaads", "facebook", "instagram", "linkedin"]) {
     assert.equal(isAllowedComposioToolkit(ok), true, ok)
   }
   for (const blocked of ["slack", "github", "discord", "jira", "notion", "trello", "stripe", "", "WHATSAPP"]) {
     assert.equal(isAllowedComposioToolkit(blocked), false, blocked)
   }
-  assert.equal(COMPOSIO_TOOLKIT_IDS.length, 6)
+  assert.equal(COMPOSIO_TOOLKIT_IDS.length, 15)
 })
 
 test("Activation serveur : nécessite COMPOSIO_API_KEY + COMPOSIO_AUTH_CONFIG_<TOOLKIT>, et respecte le filtre COMPOSIO_ENABLED_TOOLKITS", () => {

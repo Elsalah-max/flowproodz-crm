@@ -9,6 +9,7 @@
 import type { DetectedLanguage } from "./agent-config.ts"
 
 export type DeterministicKind = "identity" | "greeting"
+export type DeterministicRole = "commercial" | "crm"
 
 const cleanName = (s?: string | null) => (s ?? "").replace(/[<>\r\n]+/g, " ").replace(/\s+/g, " ").trim()
 
@@ -58,7 +59,21 @@ export function detectDeterministicIntent(text: string): DeterministicKind | nul
 }
 
 /** Présentation courte dans la langue demandée : « Je suis X, le commercial de Y » (sans la phrase d'offre d'aide). */
-function whoPhrase(language: DetectedLanguage, name: string, org: string): string {
+function whoPhrase(language: DetectedLanguage, name: string, org: string, role: DeterministicRole): string {
+  if (role === "crm") {
+    switch (language) {
+      case "en":
+        return name && org ? `I'm ${name}, your CRM agent at ${org}` : name ? `I'm ${name}, your CRM agent` : org ? `I'm your CRM agent at ${org}` : "I'm your CRM agent"
+      case "tn-latn":
+        return name && org ? `Ena ${name}, el agent CRM mte3 ${org}` : name ? `Ena ${name}, el agent CRM mte3na` : org ? `Ena el agent CRM mte3 ${org}` : "Ena el agent CRM mte3na"
+      case "tn-arab":
+        return name && org ? `أنا ${name}، وكيل الـCRM متاع ${org}` : name ? `أنا ${name}، وكيل الـCRM متاعنا` : org ? `أنا وكيل الـCRM متاع ${org}` : "أنا وكيل الـCRM متاعنا"
+      case "ar":
+        return name && org ? `أنا ${name}، وكيل إدارة علاقات العملاء في ${org}` : name ? `أنا ${name}، وكيل إدارة علاقات العملاء` : org ? `أنا وكيل إدارة علاقات العملاء في ${org}` : "أنا وكيل إدارة علاقات العملاء"
+      default:
+        return name && org ? `Je suis ${name}, votre agent CRM chez ${org}` : name ? `Je suis ${name}, votre agent CRM` : org ? `Je suis votre agent CRM chez ${org}` : "Je suis votre agent CRM"
+    }
+  }
   switch (language) {
     case "en":
       return name && org ? `I'm ${name}, the sales rep at ${org}` : name ? `I'm ${name}, the sales rep` : org ? `I'm the sales rep at ${org}` : "I'm the sales rep"
@@ -111,16 +126,17 @@ const greetingWord = (language: DetectedLanguage): string => {
 export function deterministicReply(
   kind: DeterministicKind,
   language: DetectedLanguage,
-  opts: { agentName?: string | null; orgName?: string; firstReply?: boolean } = {},
+  opts: { agentName?: string | null; orgName?: string; firstReply?: boolean; role?: DeterministicRole } = {},
 ): string {
   const lang: DetectedLanguage = language === "und" ? "fr" : language
   const name = cleanName(opts.agentName)
   const org = cleanName(opts.orgName)
-  if (kind === "identity") return `${whoPhrase(lang, name, org)}. ${helpOffer(lang)}`
+  const role = opts.role ?? "commercial"
+  if (kind === "identity") return `${whoPhrase(lang, name, org, role)}. ${helpOffer(lang)}`
   // greeting
   const opening = lang === "en" ? "How can I help you?" : lang === "tn-latn" ? "Kifech najjem n3awnek ?" : lang === "tn-arab" ? "كيفاش نجم نعاونك؟" : lang === "ar" ? "كيف يمكنني مساعدتك؟" : "Comment puis-je vous aider ?"
   if (!opts.firstReply || (!name && !org)) return `${greetingWord(lang)} ${opening}`
-  const who = whoPhrase(lang, name, org)
+  const who = whoPhrase(lang, name, org, role)
   const whoAfterGreeting = lang === "fr" ? who.charAt(0).toLowerCase() + who.slice(1) : who
   return `${greetingWord(lang)} ${whoAfterGreeting}. ${opening}`
 }

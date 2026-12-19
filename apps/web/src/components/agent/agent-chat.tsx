@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { Link, useRouter } from "@tanstack/react-router"
 import { BotIcon, CheckIcon, ExternalLinkIcon, Loader2Icon, PaperclipIcon, PlusIcon, SendIcon, Trash2Icon, XIcon } from "lucide-react"
@@ -26,29 +26,37 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
   const [detail, setDetail] = useState<Detail | null>(null)
   const [text, setText] = useState("")
   const [sending, setSending] = useState(false)
+  const [deciding, setDeciding] = useState(false)
+  const [readFailed, setReadFailed] = useState(false)
+  const readVersion = useRef(0)
   const [pendingText, setPendingText] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const uploadInput = useRef<HTMLInputElement>(null)
   const end = useRef<HTMLDivElement>(null)
 
-  const load = async (id: string | null) => {
+  const load = useCallback(async (id: string | null) => {
+    const current = ++readVersion.current
+    setReadFailed(false)
     if (!id) return setDetail(null)
     try {
-      setDetail(await getAgentChat({ data: { id } }))
-    } catch (e) {
-      toast.error(errorMessage(e))
+      const result = await getAgentChat({ data: { id } })
+      if (current === readVersion.current) setDetail(result)
+    } catch {
+      if (current === readVersion.current) setReadFailed(true)
     }
-  }
+  }, [])
   useEffect(() => {
+    setDetail(null)
     void load(chatId)
-  }, [chatId])
+    return () => { readVersion.current++ }
+  }, [chatId, load])
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" })
   }, [detail, pendingText])
 
   const send = async (value: string) => {
     const q = value.trim()
-    if (!q || sending) return
+    if (!q || sending || deciding || readFailed) return
     setSending(true)
     setPendingText(q)
     setText("")
@@ -56,10 +64,11 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
       const r = await sendAgentMessage({ data: { chatId: chatId ?? undefined, text: q } })
       if (r.chatId !== chatId) setChatId(r.chatId)
       else await load(r.chatId)
-      await router.invalidate()
+      // Un rafraîchissement échoué après un envoi réussi ne doit pas reproposer le message.
+      if (demo || !chatId) void router.invalidate().catch(() => toast.error(t("agentChat.refreshFailed")))
     } catch (e) {
       toast.error(errorMessage(e))
-      setText(q)
+      setText((draft) => draft || q)
     } finally {
       setSending(false)
       setPendingText(null)
@@ -95,6 +104,8 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
   }
 
   const decide = async (a: Action, ok: boolean) => {
+    if (deciding || sending || readFailed) return
+    setDeciding(true)
     try {
       if (ok) {
         const r = await confirmAgentAction({ data: { id: a.id } })
@@ -107,12 +118,13 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
       toast.error(errorMessage(e))
     }
     await load(chatId)
+    setDeciding(false)
   }
 
   // Les actions s'affichent juste après la réponse de l'Agent qui les a proposées.
   type Item = { kind: "msg"; m: Detail["messages"][number] } | { kind: "action"; a: Action }
   const items: Item[] = []
-  if (detail) {
+  if (detail && detail.chat.id === chatId) {
     const actions = [...detail.actions]
     for (const m of detail.messages) {
       items.push({ kind: "msg", m })
@@ -142,12 +154,14 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
             setDetail(null)
           }}
           data-testid="agent-new-chat"
+          disabled={sending || deciding}
         >
           <PlusIcon /> {t("agentChat.new")}
         </Button>
         {chats.length > 0 && (
           <SelectNative
             ariaLabel={t("agentChat.history")}
+            disabled={sending || deciding}
             className="w-64 max-w-full"
             value={chatId ?? ""}
             placeholder={t("agentChat.history")}
@@ -160,6 +174,7 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
             size="icon-sm"
             variant="ghost"
             aria-label={t("agentChat.delete")}
+            disabled={sending || deciding}
             onClick={async () => {
               await deleteAgentChat({ data: { id: chatId } })
               setChatId(null)
@@ -187,8 +202,14 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
         </p>
       )}
 
+      {readFailed && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg bg-muted p-3 text-sm">
+          <span>{t("agentChat.refreshFailed")}</span>
+          <Button size="sm" variant="outline" onClick={() => void load(chatId)}>{t("common.retry")}</Button>
+        </div>
+      )}
       <div className="grid max-h-[60vh] min-h-64 content-start gap-3 overflow-y-auto rounded-lg bg-muted/30 p-3" role="log" aria-label="Agent">
-        {items.length === 0 && !pendingText && (
+        {items.length === 0 && !pendingText && !readFailed && (!chatId || detail?.chat.id === chatId) && (
           <div className="grid gap-3 py-6 text-center">
             <BotIcon className="mx-auto size-8 text-primary" />
             <p className="text-sm text-muted-foreground">{t("agentChat.empty")}</p>
@@ -221,10 +242,10 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
               <p className="font-medium">{it.a.summary}</p>
               {it.a.status === "pending" ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => void decide(it.a, true)} data-testid="agent-confirm">
+                  <Button size="sm" disabled={deciding || sending || readFailed} onClick={() => void decide(it.a, true)} data-testid="agent-confirm">
                     <CheckIcon /> {t("agentChat.confirm")}
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => void decide(it.a, false)}>
+                  <Button size="sm" variant="ghost" disabled={deciding || sending || readFailed} onClick={() => void decide(it.a, false)}>
                     <XIcon /> {t("agentChat.cancel")}
                   </Button>
                 </div>
@@ -274,7 +295,7 @@ export function AgentChat({ chats, keyReady, demo, demoLeft, trained }: { chats:
           }}
           data-testid="agent-input"
         />
-        <Button type="submit" disabled={sending || !text.trim()} aria-label={t("agentChat.send")}>
+        <Button type="submit" disabled={sending || deciding || readFailed || !text.trim()} aria-label={t("agentChat.send")}>
           <SendIcon />
         </Button>
       </form>

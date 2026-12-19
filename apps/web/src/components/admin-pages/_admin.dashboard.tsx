@@ -1,3 +1,6 @@
+import { Link, useRouteContext } from "@tanstack/react-router"
+import { MessageCircleIcon } from "lucide-react"
+import { useDashboard } from "@/components/dashboard/dashboard-data"
 import { lazy, Suspense } from "react"
 import { useT } from "@/i18n"
 
@@ -83,10 +86,29 @@ function DashboardCardLoader({
 // Page
 // -----------------------------------------------------------------------------
 
+function AgentWelcome() {
+  const session = useRouteContext({ from: "/_app", select: (c) => c.session })
+  const { kpis } = useDashboard()
+  const t = useT()
+  if (session.role !== "owner" || (session.plan !== "ia" && !session.platformAdmin)) return null
+  return (
+    <section className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4" data-testid="agent-welcome">
+      <MessageCircleIcon aria-hidden className="size-5 text-primary" />
+      <div className="min-w-0 flex-1 basis-52">
+        <h3 className="font-semibold">{t("dash.agent.title", { name: session.name.trim().split(" ")[0] ?? session.name })}</h3>
+        <p className="text-sm text-muted-foreground">{kpis.openDeals.value ? t("dash.agent.review", { n: kpis.openDeals.value }) : t("dash.agent.start")}</p>
+      </div>
+      <Link to="/agent" search={{ vue: "former" }} className="text-sm underline underline-offset-4">{t("dash.agent.train")}</Link>
+      <Link to="/agent" search={{ vue: "chat" }} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">{t("dash.agent.chat")}</Link>
+    </section>
+  )
+}
+
 export function DashboardPage() {
   return (
     <div className="flex flex-1 flex-col gap-4">
       <DashboardHeader />
+      <AgentWelcome />
 
       <OnboardingCard />
 

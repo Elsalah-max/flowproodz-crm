@@ -1,3 +1,4 @@
+import { applyOwnerPrice } from "./owner-price"
 import { and, asc, count, desc, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { MODEL_FAST } from "@/lib/agent-config"
@@ -16,25 +17,16 @@ import type { PendingQuestion } from "./owner-answer"
 import { OWNER_CLARIFY_MARK, UNDERSTANDING_RULES, decideUnderstanding, hasArabic, isUnheardVoice, isVoice, stripVoice } from "@/lib/understanding"
 import { checkOwnerUnderstanding } from "./owner-understanding"
 import { claimOwnerInbound } from "./owner-inbound-idempotency"
+import { matchesOwnerNumber, ownerDecision } from "./owner-decision"
+
+export { matchesOwnerNumber } from "./owner-decision"
 
 // Discussion WhatsApp du propriétaire avec l'Agent : même cerveau que la discussion « Agent » de la CRM
 // (lecture du CRM, actions proposées confirmées par OUI/NON), mais côté canal WhatsApp.
 
-const digits = (v: string) => v.replace(/\D/g, "")
-
-/** Les 8 derniers chiffres suffisent à reconnaître un numéro, avec ou sans indicatif (+216…). */
-export function matchesOwnerNumber(ownerWhatsapp: string | null | undefined, fromPhone: string) {
-  if (!ownerWhatsapp) return false
-  const a = digits(ownerWhatsapp)
-  const b = digits(fromPhone)
-  return a.length >= 8 && b.length >= 8 && a.slice(-8) === b.slice(-8)
-}
-
 /** Une seule discussion WhatsApp par espace (aussi visible dans la discussion Agent de la CRM). */
 const ownerChatId = (orgId: string) => `wa-owner-${orgId}`
 
-const YES = /^(oui|ok|okay|d'accord|daccord|confirme|confirmer|vas-y|vasy|go|yes|yep)[.!]*$/i
-const NO = /^(non|annule|annuler|stop|cancel|no)[.!]*$/i
 // Un simple salut : réponse fixe, sans passer par l'IA — un modèle rapide répondrait parfois comme à un client.
 /** Premier message quand l'Agent se met à analyser les prospects : il prend le temps de chercher et revient avec le résultat. */
 const PROSPECT_ACK = "Je vérifie tes prospects dans le CRM (historique, appels, messages) et je reviens vers toi dans un instant 🔎"
@@ -85,6 +77,7 @@ async function relayOwnerAnswer(orgId: string, q: PendingQuestion, answer: strin
 export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: string, text: string, externalId?: string) {
   try {
     if (!isAgentConfigured()) return
+    if (!matchesOwnerNumber((await settingsOf(orgId)).ownerWhatsapp, fromPhone)) return
     if (externalId && !(await claimOwnerInbound(orgId, "WhatsApp", externalId))) return
     const [org] = await db.select({ name: organization.name, currency: organization.currency }).from(organization).where(eq(organization.id, orgId)).limit(1)
     if (!org) return
@@ -99,18 +92,32 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
     const chatId = ownerChatId(orgId)
     await db.insert(agentChat).values({ id: chatId, organizationId: orgId, userId: owner.userId, title: "WhatsApp" }).onConflictDoNothing()
 
-    // Une action en attente de confirmation : un oui/non la tranche directement, sans repasser par le modèle.
-    const [pending] = await db
+    const priceResult = await applyOwnerPrice(orgId, owner.userId, owner.name, text)
+    if (priceResult) {
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: priceResult })
+      await db.update(agentChat).set({ updatedAt: new Date() }).where(eq(agentChat.id, chatId))
+      await sendWhatsAppText(orgId, fromPhone, priceResult)
+      return
+    }
+    // Ne pas trancher par ordre d'arrivée lorsque deux confirmations sont en attente.
+    const actions = await db
       .select()
       .from(agentAction)
-      .where(and(eq(agentAction.chatId, chatId), eq(agentAction.status, "pending")))
+      .where(and(eq(agentAction.organizationId, orgId), eq(agentAction.chatId, chatId), eq(agentAction.status, "pending")))
       .orderBy(desc(agentAction.createdAt))
-      .limit(1)
     // Texte réellement dit (sans la marque « vocal transcrit ») : sert à reconnaître OUI / NON / REPONSE / un salut.
     const clean = stripVoice(text).trim()
     const voice = isVoice(text) || isUnheardVoice(text)
-    if (pending && YES.test(clean)) {
-      const claimed = await db.update(agentAction).set({ status: "running" }).where(and(eq(agentAction.id, pending.id), eq(agentAction.status, "pending"))).returning({ id: agentAction.id })
+    const choice = ownerDecision(clean, actions)
+    if (choice?.message) {
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: choice.message })
+      await sendWhatsAppText(orgId, fromPhone, choice.message)
+      return
+    }
+    const pending = choice?.action
+    if (pending && choice?.approve) {
+      const claimed = await db.update(agentAction).set({ status: "running" }).where(and(eq(agentAction.id, pending.id), eq(agentAction.organizationId, orgId), eq(agentAction.status, "pending"))).returning({ id: agentAction.id })
       let reply = "Déjà traité."
       if (claimed.length) {
         try {
@@ -127,10 +134,11 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       await sendWhatsAppText(orgId, fromPhone, reply)
       return
     }
-    if (pending && NO.test(clean)) {
-      await db.update(agentAction).set({ status: "cancelled", decidedBy: owner.userId, decidedAt: new Date() }).where(and(eq(agentAction.id, pending.id), eq(agentAction.status, "pending")))
-      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: "Annulé." })
-      await sendWhatsAppText(orgId, fromPhone, "Annulé.")
+    if (pending && !choice?.approve) {
+      const changed = await db.update(agentAction).set({ status: "cancelled", decidedBy: owner.userId, decidedAt: new Date() }).where(and(eq(agentAction.id, pending.id), eq(agentAction.organizationId, orgId), eq(agentAction.status, "pending"))).returning({ id: agentAction.id })
+      const reply = changed.length ? "Annulé." : "Déjà traité."
+      await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
+      await sendWhatsAppText(orgId, fromPhone, reply)
       return
     }
     // Une réponse n'est transmise à un client que si le message est de la forme « REPONSE <identifiant> : <réponse> ».
@@ -158,14 +166,14 @@ export async function handleOwnerWhatsAppMessage(orgId: string, fromPhone: strin
       return
     }
     // « Tu sais qui je suis ? » : réponse FIXE (il connaît toujours son propriétaire), sans modèle.
-    if (!pending && detectIdentityQuestion(clean)) {
+    if (!actions.length && detectIdentityQuestion(clean)) {
       const reply = ownerIdentityReply(owner.name, (await settingsOf(orgId)).agentName ?? "", org.name)
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "user", content: text })
       await db.insert(agentChatMessage).values({ id: newId(), chatId, role: "assistant", content: reply })
       await sendWhatsAppText(orgId, fromPhone, reply)
       return
     }
-    if (!pending && GREETING.test(clean)) {
+    if (!actions.length && GREETING.test(clean)) {
       const firstName = owner.name.split(/\s+/)[0] || owner.name
       // Présentation complète une seule fois (premier message de la discussion) ; ensuite il ne se représente plus.
       const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(agentChatMessage).where(eq(agentChatMessage.chatId, chatId))

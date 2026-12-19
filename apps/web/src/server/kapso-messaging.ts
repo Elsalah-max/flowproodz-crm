@@ -83,6 +83,7 @@ export async function kapsoConnection(orgId: string) {
 }
 
 export async function kapsoStatusOf(orgId: string) {
+  if (!kapsoEnabled()) return { enabled: false, status: null as "pending" | "connected" | null, phoneNumber: null, phoneNumberId: null }
   const [row] = await db.select().from(integrationKapso).where(eq(integrationKapso.organizationId, orgId)).limit(1)
   return {
     enabled: kapsoEnabled(),
@@ -234,7 +235,13 @@ type KapsoEnvelope = {
 }
 
 /** Vérifie la signature et traite un webhook Kapso (cycle de vie projet OU message/statut d'un numéro). */
-export async function verifyAndHandleKapsoWebhook(raw: string, signatureHeader: string | null, eventHeader: string | null, baseOrigin: string): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
+export async function verifyAndHandleKapsoWebhook(
+  raw: string,
+  signatureHeader: string | null,
+  eventHeader: string | null,
+  baseOrigin: string,
+  options: { defer?: boolean } = {},
+): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   let payload: KapsoEnvelope
   try {
     payload = JSON.parse(raw) as KapsoEnvelope
@@ -265,6 +272,7 @@ export async function verifyAndHandleKapsoWebhook(raw: string, signatureHeader: 
   const valid = checkHmac(raw, signatureHeader, perNumberSecret) || checkHmac(raw, signatureHeader, projectSecret)
   if (!valid) return { ok: false, status: 401, body: { error: "signature invalide" } }
 
+  const processEvent = async (): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> => {
   // 1. Événement projet : le client vient de terminer la connexion de son numéro WhatsApp.
   if (event === "whatsapp.phone_number.created" && row) {
     if (process.env.KAPSO_PROJECT_ID && data.project?.id && data.project.id !== process.env.KAPSO_PROJECT_ID) {
@@ -305,4 +313,14 @@ export async function verifyAndHandleKapsoWebhook(raw: string, signatureHeader: 
 
   await receiveMessage(row.organizationId, { channel: "WhatsApp", phone, text, externalId: m.id })
   return { ok: true, status: 200, body: { ok: true, received: true } }
+  }
+
+  // Kapso, comme Meta, retransmet si le webhook ne répond pas rapidement.
+  // La signature est vérifiée avant de lancer le traitement en arrière-plan ;
+  // Qwen et les envois WhatsApp ne retardent donc plus l'accusé de réception.
+  if (options.defer) {
+    void processEvent().catch((e) => console.error("[kapso] traitement webhook", e))
+    return { ok: true, status: 200, body: { ok: true, accepted: true } }
+  }
+  return processEvent()
 }

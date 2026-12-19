@@ -1,7 +1,7 @@
 // Routage hybride LLM : modèle local (Qwen via Ollama / vLLM / tunnel) + OpenAI pour les tâches complexes et le secours.
 // Module pur (sans accès base ni SDK) : testable seul.
 
-import { MODEL_SMART, stripNul } from "./agent-config.ts"
+import { MODEL_SMART, PRODUCTION_LOCAL_MODEL, stripNul } from "./agent-config.ts"
 
 export type LlmEnv = Record<string, string | undefined>
 
@@ -22,12 +22,17 @@ const clean = (v: string | undefined) => (v ?? "").trim()
 
 // Production Flowproodz uses one approved local model. Keep the lock tied to
 // the named tunnel so local/unit-test routes can still exercise other models.
-const LOCKED_PRODUCTION_MODEL = "qwen3:14b-32k"
-
 const normalizeBaseUrl = (url: string) => {
   const u = url.replace(/\/+$/, "")
   return u.endsWith("/v1") ? u : `${u}/v1`
 }
+
+/**
+ * Le tunnel Flowproodz est le seul endpoint qui force le modèle de production.
+ * La comparaison se fait après normalisation pour éviter qu'un slash final ou
+ * l'absence de /v1 ne réactive par erreur un autre modèle ou OpenAI.
+ */
+const isProductionQwenEndpoint = (url: string) => normalizeBaseUrl(url).toLowerCase() === "https://llm.flowproodz.com/v1"
 
 const parseBool = (v: string | undefined, defaultValue: boolean) => {
   const s = clean(v).toLowerCase()
@@ -58,9 +63,9 @@ export function isAnyLlmConfigured(env: LlmEnv = process.env): boolean {
 export function resolveLlmRoute(requestedModel: string, env: LlmEnv = process.env): LlmRoute | null {
   const openaiKey = clean(env.OPENAI_API_KEY)
   const localUrlRaw = clean(env.LOCAL_LLM_BASE_URL)
-  const lockedProduction = localUrlRaw.includes("llm.flowproodz.com/v1")
-  const localFast = lockedProduction ? LOCKED_PRODUCTION_MODEL : clean(env.LOCAL_LLM_MODEL)
-  const localSmart = lockedProduction ? LOCKED_PRODUCTION_MODEL : clean(env.LOCAL_LLM_SMART_MODEL)
+  const lockedProduction = isProductionQwenEndpoint(localUrlRaw)
+  const localFast = lockedProduction ? PRODUCTION_LOCAL_MODEL : clean(env.LOCAL_LLM_MODEL)
+  const localSmart = lockedProduction ? PRODUCTION_LOCAL_MODEL : clean(env.LOCAL_LLM_SMART_MODEL)
   const hasLocal = Boolean(localUrlRaw && localFast)
 
   const localRoute = (localModel: string): LlmRoute => ({

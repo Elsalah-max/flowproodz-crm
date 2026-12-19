@@ -1,3 +1,5 @@
+import { readReplyEnvelope, RESPONSE_GUIDE } from "./reply-envelope"
+import { simplePriceAnswer } from "./owner-price-core"
 import { and, desc, eq, gt, lt, notInArray, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { activity, agentAction, agentOwnerQuestion, agentProfile, agentSettings, contact, contactNote, conversation, deal, invoice, member, message, organization, quote, user } from "@/db/schema"
@@ -8,7 +10,7 @@ import { selectVerifiedInfo } from "@/lib/verified-info"
 import { AgentUnavailable, agentQuota, businessContext, callModel, isAgentConfigured } from "./agent-llm"
 import type { ChatMessage } from "./agent-llm"
 import { sendConversationEmail } from "./inbox-mail"
-import { sendSocialText, sendWhatsAppText, socialConnection, whatsappConnection } from "./meta-messaging"
+import { sendSocialText, sendWhatsAppText, sendWhatsAppTyping, socialConnection, whatsappConnection } from "./meta-messaging"
 import { newId } from "./util"
 import { questionRef } from "./owner-answer"
 import { instructions } from "./agent-inbox-instructions"
@@ -28,9 +30,8 @@ import { prepareGridQuote } from "./grid-quote"
 import type { QuoteRequest } from "./grid-quote"
 import { dossierForInbox } from "./contact-file"
 import { handoffTaskValues, identityNote, inboxUserMessage, isFirstReply } from "./contact-file-format"
-import { AUTOMATED_NOTE, CLARIFY_NOTE_PREFIX, CLEAR, GENERAL_TOPIC, TOPIC_SCHEMA, UNDERSTANDING_SCHEMA, activityLine, clarifyNote, decideTopic, decideUnderstanding, evidenceFound, hasArabic, isAutomatedMessage, isUnheardVoice, isVoice, parseTopic, parseUnderstanding, stripVoice } from "@/lib/understanding"
+import { AUTOMATED_NOTE, CLARIFY_NOTE_PREFIX, CLEAR, GENERAL_TOPIC, TOPIC_SCHEMA, UNDERSTANDING_SCHEMA, activityLine, clarifyNote, decideTopic, decideUnderstanding, evidenceFound, hasArabic, isAutomatedMessage, isRecruitmentBusiness, isUnheardVoice, isVoice, parseTopic, parseUnderstanding, stripVoice } from "@/lib/understanding"
 import type { Topic, Understanding } from "@/lib/understanding"
-import { isRecruitmentBusiness } from "@/lib/understanding"
 
 // Logique serveur de l'Agent dans l'Inbox (aucune fonction appelée par le navigateur ici).
 // L'Agent lit le message du client et, selon le réglage choisi,
@@ -231,6 +232,27 @@ export async function draftReply(
   // aider ? » en boucle à un client qui demandait le nom de l'agent).
   const intent = detectDeterministicIntent(lastCustomer)
   if (intent) return fixed(deterministicReply(intent, customerLanguage, { agentName: st.agentName, orgName: org?.name ?? "", firstReply }))
+  // Actes simples à fort risque de mauvaise interprétation. Une question isolée ne vaut ni refus, ni accord.
+  if (firstReply && customerHistory.length === 1 && !opts.pendingOwnerQuestion && !biz.forbidden.length) {
+    const request = lastCustomer.trim().replace(/[.!?؟]+$/u, "").trim()
+    if (/^(?:هوكا|هاكا|هاذا|هاذي|هذيك|هذاكا|هي هاذي|هوكا هذيك|هاكا هو)$/u.test(request)) {
+      return fixed("تنجم توضّحلي أكثر شنوة تقصد؟")
+    }
+    if (/^(?:تنجم |تنجملي )?(?:تأكّ?دلي|تاكّ?دلي|نحب|نحب نحجز|نحب ناخذ|فمّ?ا)? ?موعد (?:غدوة|اليوم) (?:مع|على) (?:ال)?(?:واحد[ةه]|ثنين|زوز|ثلاث[ةه]|أربع[ةه]|اربع[ةه]|خمس[ةه]|ست[ةه]|سبع[ةه]|ثماني[ةه]|تسع[ةه]|عشر[ةه]|[1-9])$/u.test(request)) {
+      return fixed("تقصد الصباح ولّا بعد الظهر؟ نتثبّت من الرزنامة ونستنى موافقة المسؤول قبل ما نأكّدلك الموعد.")
+    }
+    if (/^(?:bonjour[, !]+)?(?:envoyez[- ]moi|je voudrais|je veux|puis-je avoir|je souhaite recevoir) (?:un|le) devis(?: tout de suite| svp| s'il vous plaît)?$/iu.test(request)) {
+      return { ...fixed("Pour quelle prestation souhaitez-vous un devis ? Précisez-moi le besoin et la quantité pour que je prépare une proposition à faire valider."), note: "Demande de devis à préciser.", important: true }
+    }
+    if (/^(?:can i|can we|may i|is it possible to) pay (?:in|with) (?:euros?|eur|dollars?|usd|gbp)$/iu.test(request) && !/\b(?:eur|euros?|usd|dollars?|gbp)\b/i.test(biz.text)) {
+      return { ...fixed("I’ll check which currencies we can accept and get back to you."), askOwner: "Devise à vérifier. Le client demande « " + request + " »." }
+    }
+    if (/(?:التوصيل|الليفريزون|توصيل)/u.test(request) && /(?:قدّ?اش|بكم|السوم)/u.test(request) && !/(?:livraison|delivery|توصيل|livrer|شحن)/iu.test(biz.text) && request.length < 100 && !/(?:ما نحبش|مانحبش|ما عادش|وقف|فسّخ)/u.test(request)) {
+      return { ...fixed("نتثبّتلك من إمكانية التوصيل والسوم ونرجعلك."), askOwner: "Livraison à vérifier. Le client demande « " + request + " »." }
+    }
+  }
+  const priceAnswer = firstReply && !opts.pendingOwnerQuestion && !biz.forbidden.length ? simplePriceAnswer(lastCustomer, biz.directOffers) : null
+  if (priceAnswer) return fixed(priceAnswer)
   const model = process.env.AGENT_INBOX_MODEL || (process.env.AGENT_DIALECT_MODEL !== "off" && isDialectMessage(lastCustomer) ? MODEL_SMART : MODEL_FAST)
   // Faits datés (appels passés, derniers échanges, devis, refus…) : mêmes garde-fous que le dossier — jamais si l'identité du contact n'est pas certaine.
   const facts = conv.contactId && !dossier.uncertain ? await factsBlock(orgId, conv.contactId, "inbox") : ""
@@ -259,21 +281,21 @@ export async function draftReply(
       // pour le même sens, et le raisonnement du modèle est compté dans ce budget même en effort « low ».
       // WhatsApp replies are intentionally short; a smaller JSON budget keeps
       // local Qwen below the public tunnel timeout on CPU-only machines.
-      maxTokens: 768,
-      system,
+      maxTokens: 1200,
+      system: system + RESPONSE_GUIDE,
       format: REPLY_SCHEMA,
       messages: [userMessage, ...extra],
     })
   const parseDraft = (text: string): Draft => {
     let d: Draft
     try {
-      const parsed = JSON.parse(text) as Partial<Draft> & { ask_owner?: string }
+      const parsed = readReplyEnvelope(text) as Partial<Draft> & { ask_owner?: string }
       d = { understanding: parseUnderstanding((parsed as { understanding?: unknown }).understanding), topic: parseTopic((parsed as { topic?: unknown }).topic), analysis: String(parsed.analysis ?? "").trim(), reply: String(parsed.reply ?? "").trim(), handoff: !!parsed.handoff, reason: String(parsed.reason ?? "").trim(), askOwner: String(parsed.ask_owner ?? "").trim(), note: String(parsed.note ?? "").trim(), important: parsed.important === true, media: pickMedia((parsed as { media?: unknown }).media, catalogItems).codes, optOut: (parsed as { opt_out?: unknown }).opt_out === true, briefRaw: (parsed as { brief?: unknown }).brief, quoteRequest: (parsed as { quote_request?: unknown }).quote_request, appointmentRequest: (parsed as { appointment_request?: unknown }).appointment_request }
     } catch {
-      d = { understanding: CLEAR, topic: GENERAL_TOPIC, analysis: "", reply: text, handoff: false, reason: "", askOwner: "", note: "", important: false, media: [], optOut: false }
+      d = { understanding: CLEAR, topic: GENERAL_TOPIC, analysis: "", reply: holdText, handoff: true, reason: "réponse du modèle incomplète ou illisible", askOwner: "", note: "", important: false, media: [], optOut: false }
     }
     // Une « question au propriétaire » vide de sens (« false », « null », « aucune »…) n'en est pas une (vu au banc local : « ❓ … : false »).
-    if (/^(false|true|null|none|undefined|non|no|aucune?|rien|n\/a|-)?$/i.test(d.askOwner.trim())) d = { ...d, askOwner: "" }
+    if (/^(false|true|null|none|undefined|non|no|لا|لا شيء|aucune?|rien|n\/a|-)?$/i.test(d.askOwner.trim())) d = { ...d, askOwner: "" }
     if (d.askOwner && !d.reply) d = { ...d, reply: holdText }
     if (!d.handoff && !d.askOwner && !d.reply) d = { ...d, reply: holdText, handoff: true, reason: "Réponse impossible à préparer" }
     return { ...d, reply: stripRepeatedIntro(normalizeForClient(d.reply, customerText), msgs.some((m) => !m.fromCustomer && m.byAgent && m.delivery), lastCustomer) }
@@ -450,7 +472,7 @@ export async function reportFailure(orgId: string, convId: string, reason: strin
       : []
     const name = c ? `${c.firstName} ${c.lastName}`.trim() : "un client"
     await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ L'Agent n'a pas pu répondre à ${name} (${conv.channel}) : ${reason}. Merci de reprendre la conversation dans l'Inbox.`)
-    if (st.replyMode === "auto" && c) {
+    if (st.inboxEnabled && st.replyMode === "auto" && c && (await qualified(orgId))) {
       const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1)
       await sendToChannel(orgId, convId, { channel: conv.channel, contactEmail: c.email, contactPhone: c.phone, contactSocial: { messenger: c.messengerId, instagram: c.instagramId } }, org?.name ?? "", conv.subject, FAILURE_HOLD_TEXT)
     }
@@ -583,6 +605,15 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       await reportFailure(orgId, convId, e instanceof AgentUnavailable ? e.message.replace(/\.$/, "") : "erreur technique")
       return { error: e instanceof Error ? e.message : "erreur" }
     }
+    // Vérifier après la génération longue, avant tout envoi, y compris les médias et les messages d’attente.
+    if (st.replyMode === "auto") {
+      const current = await settingsOf(orgId)
+      if (!current.inboxEnabled || current.replyMode === "manual") return { skipped: "off" }
+      if (current.replyMode !== "auto" || !(await qualified(orgId))) {
+        st.replyMode = "validation"
+        await note(convId, "Envoi automatique suspendu. Vérifiez les réglages et relancez l’audit de fiabilité sur la fiche actuelle.")
+      }
+    }
     // Protocole de compréhension : c'est le LOGICIEL qui décide, à partir de ce que l'Agent déclare avoir compris.
     // Pas compris → question de précision (ou message fixe « je n'ai pas bien compris ») ; toujours pas compris au tour suivant → un humain reprend.
     // Rien n'est enregistré ni déclenché à partir d'une supposition (note, dossier, devis, rendez-vous, question au propriétaire…).
@@ -645,7 +676,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
     }
     if (d.askOwner && awaitingOwner) d.askOwner = ""
     if (d.askOwner) {
-      await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
+      if (st.replyMode === "auto") await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
       const questionId = newId()
       await db.insert(agentOwnerQuestion).values({ id: questionId, organizationId: orgId, conversationId: convId, question: d.askOwner })
       const ref = questionRef(questionId)
@@ -679,8 +710,9 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
       if (autoNow) {
         await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ Réponse retenue (non envoyée) pour ${d.contactName} (${d.channel}) : ${d.problems.join(" ; ")}. Ouvre l'Inbox pour la valider ou la corriger.`)
         // Le client n'attend pas dans le vide : un court message d'attente (une seule fois toutes les 6 h par conversation).
-        const [alreadyHeld] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, FAILURE_HOLD_TEXT), gt(message.createdAt, new Date(Date.now() - 6 * 3_600_000)))).limit(1)
-        if (!alreadyHeld) await sendToChannel(orgId, convId, d, org.name, conv.subject, FAILURE_HOLD_TEXT)
+        const waitMessage = holdTextForLanguage(d.language)
+        const [alreadyHeld] = await db.select({ id: message.id }).from(message).where(and(eq(message.conversationId, convId), eq(message.content, waitMessage), gt(message.createdAt, new Date(Date.now() - 6 * 3_600_000)))).limit(1)
+        if (!alreadyHeld) await sendToChannel(orgId, convId, d, org.name, conv.subject, waitMessage)
       }
     }
     if (autoNow && !held) {
@@ -693,7 +725,7 @@ export async function agentOnCustomerMessage(orgId: string, convId: string, opts
           await note(convId, `Envoi des photos ou documents ${delivered ? "incomplet" : "impossible"} (${r.sent}/${r.planned} envoyés) : ${r.error}`)
           if (delivered) await notifyOwner(orgId, st.ownerWhatsapp, `⚠️ Photos ou documents envoyés à ${d.contactName} (${d.channel}) : ${r.sent} sur ${r.planned} seulement (${r.error}).`)
         }
-      } else delivered = await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply)
+      } else delivered = await sendToChannel(orgId, convId, d, org.name, conv.subject, d.reply, { humanize: true })
       if (delivered) {
         await db.update(conversation).set({ agentStreak: sql`${conversation.agentStreak} + 1`, updatedAt: new Date() }).where(eq(conversation.id, convId))
         return { sent: true }
@@ -787,6 +819,11 @@ export async function silentSummarizeConversation(orgId: string, convId: string,
   await saveBrief(orgId, contactId, nextBrief)
 }
 
+async function qualified(orgId: string) {
+  const { auditAllowsAutoFor } = await import("./agent-audit")
+  return auditAllowsAutoFor(orgId)
+}
+
 const DEFAULTS = { inboxEnabled: false, replyMode: "validation", offHoursOnly: false, officeStart: "08:30", officeEnd: "18:00", officeDays: [1, 2, 3, 4, 5, 6], maxAutoReplies: 8, agentName: null as string | null, ownerWhatsapp: null as string | null }
 
 /** Réglages de l'Agent d'un espace (valeurs par défaut si jamais réglé). */
@@ -805,7 +842,7 @@ type ChannelTarget = {
 }
 
 /** Envoie un texte au client sur le canal de la conversation. Renvoie false si le canal n'est pas disponible (connexion absente, fenêtre WhatsApp dépassée…). */
-export async function sendToChannel(orgId: string, convId: string, d: ChannelTarget, orgName: string, subject: string, text: string): Promise<boolean> {
+export async function sendToChannel(orgId: string, convId: string, d: ChannelTarget, orgName: string, subject: string, text: string, opts: { humanize?: boolean } = {}): Promise<boolean> {
   if (d.channel === "E-mail" && d.contactEmail) {
     await sendConversationEmail(orgId, { to: d.contactEmail, subject, content: text, senderName: "", orgName })
     await db.insert(message).values({ id: newId(), conversationId: convId, content: text, authorName: "Agent", byAgent: true, delivery: "email", sentTo: d.contactEmail })
@@ -825,6 +862,22 @@ export async function sendToChannel(orgId: string, convId: string, d: ChannelTar
   }
   if (d.channel === "WhatsApp" && d.contactPhone && (await whatsappConnection(orgId))) {
     try {
+      if (opts.humanize) {
+        const [incoming] = await db
+          .select({ externalId: message.externalId })
+          .from(message)
+          .where(and(eq(message.conversationId, convId), eq(message.fromCustomer, true)))
+          .orderBy(desc(message.createdAt))
+          .limit(1)
+        const delayMin = Number(process.env.AGENT_REPLY_DELAY_MIN_MS ?? 3_000)
+        const delayMax = Number(process.env.AGENT_REPLY_DELAY_MAX_MS ?? 5_000)
+        const min = Number.isFinite(delayMin) ? Math.max(0, Math.min(delayMin, 8_000)) : 3_000
+        const max = Number.isFinite(delayMax) ? Math.max(min, Math.min(delayMax, 8_000)) : 5_000
+        await sendWhatsAppTyping(orgId, incoming?.externalId)
+        const extraForLongReply = text.length > 200 ? Math.min(3_000, Math.ceil((text.length - 200) / 100) * 500) : 0
+        const wait = Math.min(8_000, min + Math.floor(Math.random() * (max - min + 1)) + extraForLongReply)
+        if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait))
+      }
       const wamid = await sendWhatsAppText(orgId, d.contactPhone, text)
       await db.insert(message).values({ id: newId(), conversationId: convId, content: text, authorName: "Agent", byAgent: true, delivery: "whatsapp", sentTo: d.contactPhone, externalId: wamid, deliveryStatus: "sent" })
       return true

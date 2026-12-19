@@ -35,7 +35,7 @@ const languageLabel = (l: DetectedLanguage) => (l === "und" ? "" : DETECTED_LANG
 const ARABIC = /[؀-ۿ]/g
 
 /** « 1 800 » (espace entre milliers) est le nombre 1800. */
-const joinThousands = (s: string) => s.replace(/(\d)[\s  ](?=\d{3}\b)/g, "$1")
+const joinThousands = (s: string) => s.replace(/(\d)[\s\u00a0\u202f](?=\d{3}\b)/g, "$1")
 const numbersOf = (s: string) => (joinThousands(s).match(/\d+/g) ?? []).map(Number)
 
 /** Les nombres accompagnés d'une monnaie, juste avant ou juste après (« 2000 TND », « TND 2000 », « 1 950 dinars »). */
@@ -205,7 +205,7 @@ export function checkReply(i: GuardInput): string[] {
     const replyLatin = (reply.match(/[A-Za-zÀ-ÿ]/g) ?? []).length
     if (expectedLanguage === "ar" || expectedLanguage === "tn-arab") {
       if (
-        replyArabic < 3 &&
+        (replyArabic < 3 || (replyLatin > 70 && replyArabic * 12 < replyLatin)) &&
         replyLatin >= 3 &&
         replyDetection.confident &&
         replyDetection.language !== "und" &&

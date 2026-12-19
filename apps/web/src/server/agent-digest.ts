@@ -8,11 +8,11 @@ import type { AgentDigestBusiness, AgentDigestInput } from "./agent-digest-core"
 import { gaReport } from "./ganalytics"
 import { googleAdsReport } from "./google-ads-stats-run"
 import { metaAdsReport } from "./meta-ads-run"
-import { sendWhatsAppText } from "./meta-messaging"
+import { sendWhatsAppText, WhatsAppError } from "./meta-messaging"
 import { questionRef } from "./owner-answer"
-import { sendPlatformMail } from "./platform-mail"
+import { platformMailEnabled, sendPlatformMail } from "./platform-mail"
 import { reviewProspects } from "./prospect-review"
-import { newId } from "./util"
+import { reserveDailyOwnerNotice } from "./daily-owner-notice"
 
 // Tâche quotidienne : un seul rapport WhatsApp par espace au propriétaire (numéro réglé dans les réglages de l'Agent).
 // Lecture seule côté clients : le rapport ne répond à personne, ne modifie aucune fiche, ne change aucune conversation.
@@ -161,7 +161,7 @@ async function collectBusinessSection(orgId: string, today: string, since: Date,
   }
 }
 
-/** Un seul rapport par espace et par jour : la trace dans le journal sert de repère (rien n'est écrit si l'envoi a échoué, la relance du cron retente). */
+/** Respecte aussi les rapports envoyés avant l'ajout de la réservation. */
 const alreadySent = async (orgId: string, today: string) => {
   const [r] = await db
     .select({ id: auditLog.id })
@@ -191,15 +191,22 @@ export async function runAgentDigest(today = todayTunis(), send: typeof sendWhat
       }
       const digestData = await collectAgentDigest(o.orgId, today)
       const text = formatAgentDigest(digestData)
+      const notice = await reserveDailyOwnerNotice(o.orgId, DIGEST_ACTION, today, `Rapport du ${today}`)
+      if (!notice) {
+        skipped++
+        continue
+      }
       try {
         await send(o.orgId, o.ownerWhatsapp, text)
       } catch (waErr) {
-        // Fenêtre Meta 24 h expirée ou WhatsApp momentanément indisponible : secours automatique par e-mail au propriétaire
-        // pour qu'aucun client du CRM ne manque son rapport de 08h00.
-        const mailed = await sendDigestFallbackEmail(o.orgId, digestData.orgName, today, text).catch(() => false)
-        if (!mailed) throw waErr
+        // Après un délai dépassé, WhatsApp peut avoir accepté le rapport.
+        // Le secours e-mail et la réémission exigent un refus certain.
+        if (!(waErr instanceof WhatsAppError && waErr.rejected)) throw waErr
+        const delivery = await sendDigestFallbackEmail(o.orgId, digestData.orgName, today, text)
+        if (delivery === "rejected") await notice.release()
+        if (delivery !== "sent") throw waErr
       }
-      await db.insert(auditLog).values({ id: newId(), organizationId: o.orgId, userId: null, userName: "Agent", action: DIGEST_ACTION, summary: `Rapport du ${today}` })
+      await notice.sent()
       sent++
     } catch (e) {
       // Cause fréquente : WhatsApp n'autorise un message libre que dans les 24 h après le dernier message du propriétaire.
@@ -210,20 +217,23 @@ export async function runAgentDigest(today = todayTunis(), send: typeof sendWhat
   return { orgs: orgs.length, sent, skipped, failed: failed.length }
 }
 
-async function sendDigestFallbackEmail(orgId: string, orgName: string, today: string, text: string): Promise<boolean> {
+async function sendDigestFallbackEmail(orgId: string, orgName: string, today: string, text: string): Promise<"sent" | "rejected" | "uncertain"> {
+  if (!platformMailEnabled()) return "rejected"
   const [owner] = await db
     .select({ email: user.email })
     .from(member)
     .innerJoin(user, eq(user.id, member.userId))
     .where(and(eq(member.organizationId, orgId), eq(member.role, "owner")))
     .limit(1)
-  if (!owner?.email) return false
+  if (!owner?.email) return "rejected"
   const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-  await sendPlatformMail({
+  const delivery = await sendPlatformMail({
     to: owner.email,
     subject: `📋 Rapport quotidien Flowproodz (${today}) — ${orgName}`,
     text: `${text}\n\n(Envoyé par e-mail car la fenêtre WhatsApp de 24 h était fermée — envoyez un simple « salut » à votre Agent sur WhatsApp pour réactiver la réception directe sur WhatsApp demain matin.)`,
     html: `<div style="font-family:Arial,sans-serif;color:#17212B;line-height:1.6;white-space:pre-wrap">${esc(text)}</div><hr style="border:none;border-top:1px solid #eee;margin:16px 0"><p style="color:#666;font-size:13px">Envoyé par e-mail car la fenêtre WhatsApp de 24 h était fermée — envoyez un simple « salut » à votre Agent sur WhatsApp pour recevoir le rapport directement sur WhatsApp demain à 08h00.</p>`,
   })
-  return true
+  if (delivery.sent) return "sent"
+  if (/\b535\b/.test(delivery.error ?? "")) return "rejected"
+  return "uncertain"
 }

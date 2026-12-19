@@ -1,6 +1,6 @@
 "use client"
 
-import * as React from "react"
+import type * as React from "react"
 import { useRouteContext } from "@tanstack/react-router"
 
 import { ADMIN_NAV, navigation } from "@/config/navigation"

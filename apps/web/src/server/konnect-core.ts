@@ -230,13 +230,13 @@ async function startGatewayPayment(inv: typeof invoice.$inferSelect, balance: nu
     .where(and(eq(onlinePayment.invoiceId, inv.id), eq(onlinePayment.provider, provider), eq(onlinePayment.status, "pending"), gte(onlinePayment.createdAt, recent)))
     .limit(1)
   if (open && Number(open.amount) === balance) return { payUrl: open.payUrl }
-  const base = publicBaseUrl()
-  const back = `${base}/i/${inv.shareToken}`
+  const publicUrl = publicBaseUrl()
+  const back = `${publicUrl}/i/${inv.shareToken}`
   const amountMinor = toMinor(balance, "TND")
   try {
     const created =
       provider === "flouci"
-        ? await flouciCreate(cfg, { amountMinor, successUrl: `${back}?paiement=ok`, failUrl: `${back}?paiement=echec`, webhookUrl: `${base}/api/pay/flouci`, trackingId: inv.number })
+        ? await flouciCreate(cfg, { amountMinor, successUrl: `${back}?paiement=ok`, failUrl: `${back}?paiement=echec`, webhookUrl: `${publicUrl}/api/pay/flouci`, trackingId: inv.number })
         : await clictopayCreate(cfg, {
             amountMinor,
             // Numéro de commande unique chez ClicToPay (une facture peut être payée en plusieurs fois).

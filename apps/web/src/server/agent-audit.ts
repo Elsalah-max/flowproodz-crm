@@ -1,3 +1,4 @@
+import { readReplyEnvelope, RESPONSE_GUIDE } from "./reply-envelope"
 import { and, desc, eq, gte } from "drizzle-orm"
 import { db } from "@/db"
 import { agentAudit, agentProfile, organization } from "@/db/schema"
@@ -27,14 +28,14 @@ async function simulate(orgId: string, orgName: string, agentName: string | null
   const content = inboxUserMessage({ contactName: "Client test", status: "prospect", subject: "Audit", dossier: "<dossier_crm>\nContact de test : aucun historique.\n</dossier_crm>", transcript, facts: "" })
   const parse = (text: string) => {
     try {
-      const p = JSON.parse(text) as { reply?: unknown; ask_owner?: unknown; handoff?: unknown }
+      const p = readReplyEnvelope(text) as { reply?: unknown; ask_owner?: unknown; handoff?: unknown }
       return { reply: String(p.reply ?? "").trim(), askOwner: String(p.ask_owner ?? "").trim(), handoff: p.handoff === true }
     } catch {
-      return { reply: text.trim(), askOwner: "", handoff: false }
+      throw new Error("Audit interrompu, réponse du modèle illisible.")
     }
   }
   const ask = (messages: { role: "user" | "assistant"; content: string }[]) =>
-    callModel({ orgId, kind: "audit", model: sc.dialect ? MODEL_SMART : MODEL_FAST, effort: "low", maxTokens: 2048, system, format: REPLY_SCHEMA, messages })
+    callModel({ orgId, kind: "audit", model: sc.dialect ? MODEL_SMART : MODEL_FAST, effort: "low", maxTokens: 1200, system: system + RESPONSE_GUIDE, format: REPLY_SCHEMA, messages })
   // Même contrôle que pour un vrai client : les messages d'attente (question au propriétaire) et les passages de main ne sont pas contrôlés.
   const check = (o: { reply: string; askOwner: string; handoff: boolean }) =>
     o.askOwner || o.handoff ? [] : checkReply({ reply: o.reply, knowledge: biz.text, clientText: sc.client, quoteNumbers: biz.quoteNumbers, discountCapPct: biz.discountCap, forbiddenWords: biz.forbidden })
@@ -73,8 +74,8 @@ async function judgeCommercial(orgId: string, details: AuditDetail[]): Promise<C
   }
 }
 
-async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length)
+async function pool<TItem, TResult>(items: TItem[], size: number, fn: (x: TItem) => Promise<TResult>): Promise<TResult[]> {
+  const out: TResult[] = new Array(items.length)
   let next = 0
   await Promise.all(
     Array.from({ length: Math.min(size, items.length) }, async () => {
@@ -138,8 +139,8 @@ export async function getAuditState(orgId: string): Promise<AuditState> {
   const [r] = await db.select().from(agentAudit).where(eq(agentAudit.organizationId, orgId)).orderBy(desc(agentAudit.createdAt)).limit(1)
   const [p] = await db.select({ updatedAt: agentProfile.updatedAt }).from(agentProfile).where(eq(agentProfile.organizationId, orgId)).limit(1)
   const [done] = await db.select().from(agentAudit).where(and(eq(agentAudit.organizationId, orgId), eq(agentAudit.status, "done"))).orderBy(desc(agentAudit.createdAt)).limit(1)
-  const allowsAuto = auditAllowsAuto(done ? { status: done.status, verdict: done.verdict, finishedAt: done.finishedAt, profileUpdatedAt: done.profileUpdatedAt } : null, p?.updatedAt ?? null)
-  const stale = !!done && !!p?.updatedAt && (!done.profileUpdatedAt || p.updatedAt.getTime() > done.profileUpdatedAt.getTime() + 1000)
+  const allowsAuto = !!p && auditAllowsAuto(done ? { status: done.status, verdict: done.verdict, finishedAt: done.finishedAt, profileUpdatedAt: done.profileUpdatedAt } : null, p?.updatedAt ?? null)
+  const stale = !!done && !!p?.updatedAt && (!done.profileUpdatedAt || p.updatedAt.getTime() > done.profileUpdatedAt.getTime())
   return {
     latest: r ? { id: r.id, status: r.status, score: r.score, critical: r.critical, verdict: r.verdict, details: r.details as AuditDetail[], commercial: (r.commercial as CommercialSummary | null) ?? null, error: r.error, createdAt: r.createdAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null } : null,
     allowsAuto,
@@ -149,5 +150,12 @@ export async function getAuditState(orgId: string): Promise<AuditState> {
 
 /** Le mode automatique peut-il s'ouvrir pour cet espace ? */
 export async function auditAllowsAutoFor(orgId: string): Promise<boolean> {
-  return (await getAuditState(orgId)).allowsAuto
+  const [row] = await db
+    .select({ status: agentAudit.status, verdict: agentAudit.verdict, finishedAt: agentAudit.finishedAt, profileUpdatedAt: agentAudit.profileUpdatedAt, current: agentProfile.updatedAt })
+    .from(agentAudit)
+    .innerJoin(agentProfile, eq(agentProfile.organizationId, agentAudit.organizationId))
+    .where(and(eq(agentAudit.organizationId, orgId), eq(agentAudit.status, "done")))
+    .orderBy(desc(agentAudit.createdAt))
+    .limit(1)
+  return !!row && auditAllowsAuto(row, row.current)
 }

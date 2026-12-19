@@ -111,7 +111,7 @@ test("E-mail et identifiant social : association exacte reprise, sinon ambigu", 
 test("Une association ne crée jamais de fiche : sans candidat ni association, la fiche est créée normalement", async () => {
   const created: string[] = []
   const deps = {
-    withLocks: async <R>(_k: string[], run: (c: null) => Promise<R>) => run(null),
+    withLocks: async <TResult>(_k: string[], run: (c: null) => Promise<TResult>) => run(null),
     find: async () => [] as Candidate[],
     create: async () => (created.push("x"), "x"),
     aliases: async () => ({ aliases: [] as AliasHit[], targets: [] as AliasTarget[] }),
@@ -123,7 +123,7 @@ test("Une association ne crée jamais de fiche : sans candidat ni association, l
 test("Deux messages simultanés avec association : les deux vont à la fiche choisie, aucune fiche créée", async () => {
   const created: string[] = []
   const deps = {
-    withLocks: async <R>(_k: string[], run: (c: null) => Promise<R>) => run(null),
+    withLocks: async <TResult>(_k: string[], run: (c: null) => Promise<TResult>) => run(null),
     find: async () => [A, B],
     create: async () => (created.push("x"), "x"),
     aliases: async () => ({ aliases: [waAlias("A")], targets: [target("A", { phone: "+216 98 123 456" })] }),
@@ -137,7 +137,7 @@ test("Deux messages simultanés avec association : les deux vont à la fiche cho
 test("Révocation : sans association active, le message suivant redevient ambigu", async () => {
   let active = true
   const deps = {
-    withLocks: async <R>(_k: string[], run: (c: null) => Promise<R>) => run(null),
+    withLocks: async <TResult>(_k: string[], run: (c: null) => Promise<TResult>) => run(null),
     find: async () => [A, B],
     create: async () => "x",
     aliases: async () => ({ aliases: active ? [waAlias("A")] : [], targets: [target("A", { phone: "+216 98 123 456" })] }),

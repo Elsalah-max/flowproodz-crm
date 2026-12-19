@@ -1,6 +1,8 @@
 // Fiche entreprise de l'Agent : secteurs, questions générales et questions propres à chaque secteur.
 // Aucun code serveur ici : utilisé par le formulaire et par le serveur (résumé, complétude).
 
+import type { OfferRules } from "./offer-rules.ts"
+
 type L = { fr: string; en: string }
 export type Question = { key: string; label: L; hint?: L; required?: boolean; long?: boolean }
 
@@ -190,8 +192,6 @@ export const SECTOR_QUESTIONS: Record<Sector, Question[]> = {
   ],
   autre: [],
 }
-
-import type { OfferRules } from "./offer-rules.ts"
 
 export type Offer = { name: string; description: string; price: string } & OfferRules
 export type Faq = { q: string; a: string }

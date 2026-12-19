@@ -12,7 +12,7 @@ export const MODEL_FAST = "gpt-5-mini"
 export const MODEL_SMART = "gpt-5"
 
 /** Modèle unique autorisé pour les réponses de l'Agent en production Flowproodz. */
-export const PRODUCTION_LOCAL_MODEL = "qwen3:14b-32k"
+export const PRODUCTION_LOCAL_MODEL = "qwen3.5:9b-16k"
 
 /** Tarifs OpenAI en dollars par million de jetons (estimation à vérifier sur platform.openai.com/docs/pricing). OpenAI ne facture pas l'écriture du cache : cacheWrite reste à 0. */
 const PRICES: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {

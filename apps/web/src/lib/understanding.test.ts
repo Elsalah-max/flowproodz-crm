@@ -152,6 +152,14 @@ test("DÉCISION : lié au métier sans preuve, ou preuve introuvable → « je v
   assert.deepEqual(decideTopic({ ...topicBase, modelDeferred: true, topic: { category: "lie_au_metier", kind: "", evidence: "", subject: "" } }), { action: "answer" })
 })
 
+test("Une demande sur nos offres classée par erreur comme mauvais numéro arrive au propriétaire", () => {
+  const topic = { category: "non_commercial" as const, kind: "erreur_numero" as const, evidence: "", subject: "" }
+  for (const customerText of ["نحب نعرف العرض متاعكم", "Quels sont vos tarifs ?", "Do you have details about your offer?"]) {
+    assert.equal(decideTopic({ ...topicBase, topic, customerText }).action, "check_owner")
+  }
+  assert.equal(decideTopic({ ...topicBase, topic, customerText: "Je me suis trompé de numéro." }).action, "silent")
+})
+
 test("DÉCISION : produit non vendu → réponse polie qui cite les vraies offres ; non commercial → silence avec note", () => {
   const a = decideTopic({ ...topicBase, topic: { category: "produit_non_vendu", kind: "", evidence: "", subject: "tapis" } })
   assert.equal(a.action === "not_sold" && a.reply, "Désolé, nous ne proposons pas « tapis ». Chez Soleil Parfums, nous proposons : Parfums homme, Parfums femme.")
@@ -191,7 +199,9 @@ test("DÉCISION : un client EXISTANT n'est jamais ignoré ni renvoyé, même s'i
 test("PRODUIT « NON VENDU » MAIS DANS LA FICHE (trouvé au banc local avec Qwen : « nous ne proposons pas Circuit Turquie ») : le logiciel ne croit pas le modèle, l'Agent répond", () => {
   const t = { category: "produit_non_vendu" as const, kind: "" as const, evidence: "", subject: "Circuit Turquie 8 jours" }
   assert.deepEqual(decideTopic({ ...topicBase, topic: t, subjectInFiche: true }), { action: "answer" })
-  assert.equal(decideTopic({ ...topicBase, topic: t, subjectInFiche: false }).action, "not_sold")
+  assert.equal(decideTopic({ ...topicBase, customerText: "Avez-vous le circuit Turquie 8 jours ?", topic: t, subjectInFiche: false }).action, "not_sold")
+  assert.equal(decideTopic({ ...topicBase, topic: t, subjectInFiche: false }).action, "check_owner")
+  assert.equal(decideTopic({ ...topicBase, customerText: "نحب نعرف العرض متاعكم", topic: { ...t, subject: "WhatsApp — Karim Voyages" } }).action, "check_owner")
 })
 
 test("CANDIDATURE par mots-clés : reconnue en français, tunisien et arabe ; jamais « un appartement », « un poste de télévision », « une agence » ; jamais pour une agence de recrutement", () => {

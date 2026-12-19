@@ -776,9 +776,10 @@ function PricingForm({ client, onDone }: { client: ClientRow; onDone: () => void
   return (
     <form onSubmit={submit} className="grid min-w-0 gap-2 border-t pt-4" aria-labelledby="price-title">
       <p id="price-title" className="text-sm font-medium">{t("adm.price.title")}</p>
+      <p className="text-sm text-muted-foreground">{t("dash.agent.monthly", { n: client.plan === "ia" ? 600 : 69 })}</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <Field label={t("adm.price.price")} htmlFor="price-amount">
-          <Input id="price-amount" inputMode="decimal" placeholder="800" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
+          <Input id="price-amount" inputMode="decimal" placeholder="0" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
         </Field>
         <Field label={t("adm.price.period")} htmlFor="price-months">
           <SelectNative id="price-months" value={f.billingMonths} onChange={(v) => setF({ ...f, billingMonths: v })} options={MONTH_CHOICES.map((m) => ({ value: String(m), label: monthLabel(t, m) }))} />

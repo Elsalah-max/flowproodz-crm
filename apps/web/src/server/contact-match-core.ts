@@ -137,17 +137,17 @@ export function decideWithAliases(keys: MatchKeys, channel: string, candidates: 
 
 export type Resolution = { kind: "unique"; id: string; via?: "alias" } | { kind: "created"; id: string } | { kind: "ambiguous"; candidateIds: string[]; reason: string }
 
-export type ResolveDeps<C> = {
+export type ResolveDeps<TContext> = {
   /** Exécute `run` en tenant les verrous donnés (dans la base : une transaction avec des verrous consultatifs). */
-  withLocks: <R>(lockKeys: string[], run: (ctx: C) => Promise<R>) => Promise<R>
-  find: (ctx: C) => Promise<Candidate[]>
-  create: (ctx: C) => Promise<string>
+  withLocks: <TResult>(lockKeys: string[], run: (ctx: TContext) => Promise<TResult>) => Promise<TResult>
+  find: (ctx: TContext) => Promise<Candidate[]>
+  create: (ctx: TContext) => Promise<string>
   /** Associations durables actives pour les clés du message, et les fiches qu'elles désignent (même espace). Facultatif. */
-  aliases?: (ctx: C) => Promise<{ aliases: AliasHit[]; targets: AliasTarget[] }>
+  aliases?: (ctx: TContext) => Promise<{ aliases: AliasHit[]; targets: AliasTarget[] }>
 }
 
 /** Retrouve la fiche, ou la crée si aucune ne correspond, ou signale l'ambiguïté. Recherche et création sont sous le même verrou. */
-export async function resolveOrCreate<C>(orgId: string, keys: MatchKeys, deps: ResolveDeps<C>, channel?: string): Promise<Resolution> {
+export async function resolveOrCreate<TContext>(orgId: string, keys: MatchKeys, deps: ResolveDeps<TContext>, channel?: string): Promise<Resolution> {
   return deps.withLocks(lockKeysFor(orgId, keys), async (ctx) => {
     const candidates = await deps.find(ctx)
     const al = channel && deps.aliases ? await deps.aliases(ctx) : null

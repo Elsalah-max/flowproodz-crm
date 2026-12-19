@@ -15,6 +15,32 @@ const CHANNELS = ["E-mail", "WhatsApp", "Messenger", "Instagram", "Téléphone",
 
 export type InboundInput = { channel: string; name?: string; phone?: string; email?: string; text: string; subject?: string; externalId?: string; social?: { kind: "messenger" | "instagram"; id: string } }
 
+// Un même webhook peut être livré plusieurs fois, parfois en parallèle. La vérification
+// dans Meta/Kapso n'est pas suffisante : deux processus Flowproodz peuvent la franchir
+// avant que le premier INSERT ne soit visible. On déduplique donc à trois niveaux :
+// - verrou en mémoire (deux appels simultanés dans ce processus) ;
+// - lecture rapide (rejoué après un redémarrage) ;
+// - index unique PostgreSQL (deux instances du serveur).
+type InboundResult = { duplicate?: boolean; contactId: string | null; conversationId: string | null; contactCreated: boolean; needsReview: boolean }
+const inboundInFlight = new Map<string, Promise<InboundResult>>()
+
+const inboundKey = (orgId: string, channel: string, externalId: string) => `${orgId}:${channel}:${externalId}`
+
+async function alreadyReceived(orgId: string, externalId: string) {
+  const [row] = await db
+    .select({ conversationId: message.conversationId })
+    .from(message)
+    .innerJoin(conversation, eq(conversation.id, message.conversationId))
+    .where(and(eq(conversation.organizationId, orgId), eq(message.externalId, externalId), eq(message.fromCustomer, true)))
+    .limit(1)
+  return row?.conversationId ?? null
+}
+
+const isInboundDuplicate = (error: unknown) => {
+  const e = error as { code?: string; constraint?: string }
+  return e?.code === "23505" && e?.constraint === "message_inbound_external_id_uniq"
+}
+
 /**
  * Reçoit un message client venu d'un canal externe (WhatsApp, e-mail, outil connecté par l'API) :
  * retrouve ou crée le contact et range le message dans sa conversation de l'Inbox.
@@ -23,7 +49,7 @@ export type InboundInput = { channel: string; name?: string; phone?: string; ema
  * fiches (ou des clés contradictoires) sont possibles, le message n'est rattaché à AUCUNE fiche : il est conservé dans une conversation
  * sans contact, à rapprocher par un humain.
  */
-export async function receiveMessage(orgId: string, input: InboundInput) {
+async function receiveMessageOnce(orgId: string, input: InboundInput) {
   const channel = CHANNELS.find((c) => c.toLowerCase() === input.channel.trim().toLowerCase()) ?? "Autre"
   const email = input.email?.trim().toLowerCase() || null
   const phone = input.phone?.trim() || null
@@ -83,6 +109,42 @@ export async function receiveMessage(orgId: string, input: InboundInput) {
   // Un agent (Oryxos…) abonné à cet événement peut répondre aussitôt dans la conversation.
   emitEvent(orgId, "message.received", { conversationId: convId, contactId: c.id, contactName: author, channel, text: input.text, email, phone, contactCreated: created })
   return { contactId: c.id as string | null, conversationId: convId, contactCreated: created, needsReview: false }
+}
+
+/**
+ * Point d'entrée idempotent pour tous les webhooks entrants.
+ * Un doublon est ignoré avant le rapprochement du contact et ne relance donc
+ * ni l'Agent, ni les automatisations, ni une notification au propriétaire.
+ */
+export async function receiveMessage(orgId: string, input: InboundInput) {
+  const externalId = input.externalId?.trim()
+  if (!externalId) return receiveMessageOnce(orgId, input)
+
+  const channel = CHANNELS.find((c) => c.toLowerCase() === input.channel.trim().toLowerCase()) ?? "Autre"
+  const existingConversationId = await alreadyReceived(orgId, externalId)
+  if (existingConversationId) return { duplicate: true, contactId: null, conversationId: existingConversationId, contactCreated: false, needsReview: false }
+
+  const key = inboundKey(orgId, channel, externalId)
+  const running = inboundInFlight.get(key)
+  if (running) return running
+
+  const task = (async () => {
+    try {
+      return await receiveMessageOnce(orgId, input)
+    } catch (error) {
+      // Une autre instance a gagné la course sur l'index unique : le message est
+      // déjà rangé, il ne faut surtout pas relancer l'Agent.
+      if (isInboundDuplicate(error)) {
+        const conversationId = await alreadyReceived(orgId, externalId)
+        return { duplicate: true, contactId: null, conversationId, contactCreated: false, needsReview: false }
+      }
+      throw error
+    } finally {
+      inboundInFlight.delete(key)
+    }
+  })()
+  inboundInFlight.set(key, task)
+  return task
 }
 
 /**

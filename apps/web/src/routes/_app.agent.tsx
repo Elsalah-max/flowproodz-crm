@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
-import { ArrowLeftIcon, BotIcon, CheckIcon, FileTextIcon, GlobeIcon, GraduationCapIcon, ImageIcon, LockIcon, MessagesSquareIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
+import { BotIcon, CheckIcon, FileTextIcon, GlobeIcon, GraduationCapIcon, ImageIcon, LockIcon, MessagesSquareIcon, PlusIcon, SettingsIcon, SparklesIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { z } from "zod"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Textarea } from "@workspace/ui/components/textarea"
-import { EmptyState, Field, PageHeader } from "@/components/crm/kit"
+import { Field, PageHeader } from "@/components/crm/kit"
+import { LoadFailure } from "@/components/load-failure"
 import { toast } from "@/components/toast"
 import { useI18n } from "@/i18n"
 import type { TKey } from "@/i18n"
@@ -28,12 +29,15 @@ import type { Faq, MissingKey, Offer, Question, Sector } from "@/lib/agent-profi
 import { deleteAgentDocument, draftAgentSummary, getAgentProfile, saveAgentProfile, saveAgentSummary, scanAgentWebsite, uploadAgentDocument } from "@/server/agent"
 import { getAgentSettings, listAgentChats } from "@/server/agent-chat"
 import { AgentChat } from "@/components/agent/agent-chat"
+
+
 import { MediaLibrary } from "@/components/agent/media-library"
 import { PriceGridEditor } from "@/components/agent/price-grid-editor"
 import { sanitizeGrid } from "@/lib/price-grid"
 import { playbookFor } from "@/lib/sales-playbooks"
 import { listMedia } from "@/server/media-fns"
 import { AgentSettingsPanel } from "@/components/agent/agent-settings"
+import { AgentConfigStudio } from "@/components/agent/agent-config-studio"
 import { addOwnerAnswerToFaq, dismissFaqCandidate, getOwnerQuestions } from "@/server/faq-review"
 
 const STEPS = ["sector", "company", "business", "offers", "faq", "documents", "summary"] as const
@@ -48,27 +52,18 @@ const STEP_OF: Record<MissingKey, Step> = {
   summary: "summary",
 }
 
-const VIEWS = ["chat", "former", "biblio", "reglages"] as const
+const VIEWS = ["chat", "config", "former", "biblio", "reglages"] as const
 
 export const Route = createFileRoute("/_app/agent")({
   validateSearch: z.object({ etape: z.enum(STEPS).optional().catch(undefined), vue: z.enum(VIEWS).optional().catch(undefined), org: z.string().optional() }),
-  loaderDeps: ({ search }) => ({ org: search.org }),
+  loaderDeps: ({ search }) => ({ org: search.org, media: search.vue === "biblio" }),
   loader: async ({ deps }) => {
     const profile = await getAgentProfile({ data: { org: deps.org } })
     if (!profile.access || profile.adminFor) return { profile, settings: null, chats: [], library: null }
-    const [settings, chats, library] = await Promise.all([getAgentSettings(), listAgentChats(), listMedia()])
+    const [settings, chats, library] = await Promise.all([getAgentSettings(), listAgentChats(), deps.media ? listMedia() : null])
     return { profile, settings, chats, library }
   },
-  errorComponent: ({ error }) => (
-    <EmptyState
-      title={errorMessage(error)}
-      action={
-        <Button variant="outline" nativeButton={false} render={<Link to="/dashboard" />}>
-          <ArrowLeftIcon /> Flowproodz
-        </Button>
-      }
-    />
-  ),
+  errorComponent: LoadFailure,
   component: AgentPage,
 })
 
@@ -94,6 +89,7 @@ function AgentPage() {
   const view = search.vue ?? (trained ? "chat" : "former")
   const tabs = [
     ["chat", MessagesSquareIcon, t("agent.tab.chat")],
+    ["config", SparklesIcon, t("agent.tab.config")],
     ["former", GraduationCapIcon, t("agent.tab.train")],
     ["biblio", ImageIcon, t("agent.tab.library")],
     ["reglages", SettingsIcon, t("agent.tab.settings")],
@@ -118,6 +114,7 @@ function AgentPage() {
         ))}
       </div>
       {view === "chat" && <AgentChat chats={chats} keyReady={settings.keyReady} demo={profile.demo} demoLeft={settings.demoLeft} trained={trained} />}
+      {view === "config" && <AgentConfigStudio />}
       {view === "former" && <Setup />}
       {view === "biblio" && library?.access && <MediaLibrary items={library.items} canEdit={library.canEdit} maxFileBytes={library.maxFileBytes} />}
       {view === "reglages" && <AgentSettingsPanel settings={settings.settings} usage={settings.usage} canEdit={settings.canEdit} />}
@@ -642,7 +639,6 @@ function FaqCandidatesCard({ onChanged }: { onChanged: () => void }) {
   }
   useEffect(() => {
     void load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   if (!st || (!st.pending.length && !st.candidates.length)) return null
 

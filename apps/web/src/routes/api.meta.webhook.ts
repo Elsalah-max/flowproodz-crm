@@ -33,13 +33,12 @@ export const Route = createFileRoute("/api/meta/webhook")({
         } catch {
           return Response.json({ error: "JSON invalide" }, { status: 400 })
         }
-        try {
-          return Response.json({ ok: true, ...(await handleMetaWebhook(payload as Parameters<typeof handleMetaWebhook>[0])) })
-        } catch (e) {
-          console.error("[meta] webhook", e)
-          // Un 5xx demande à Meta de retenter une panne transitoire au lieu de perdre l'événement.
-          return Response.json({ error: "traitement temporairement indisponible" }, { status: 503 })
-        }
+        // Accuser réception immédiatement. La génération Qwen peut durer plus
+        // longtemps que le délai de retransmission de Meta ; attendre ici
+        // provoquait des livraisons identiques alors que la déduplication n'avait
+        // pas encore eu le temps de s'exécuter.
+        void handleMetaWebhook(payload as Parameters<typeof handleMetaWebhook>[0]).catch((e) => console.error("[meta] traitement webhook", e))
+        return Response.json({ ok: true, accepted: true })
       },
     },
   },
