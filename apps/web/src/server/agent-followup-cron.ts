@@ -1,7 +1,9 @@
-import { and, eq, lt, notInArray } from "drizzle-orm"
+import { and, eq, isNull, lt, notInArray } from "drizzle-orm"
 import { db } from "@/db"
 import { agentSettings, company, contact, deal, organization } from "@/db/schema"
 import { sendWhatsAppText } from "./meta-messaging"
+import { todayTunis } from "@/lib/subscription"
+import { reserveDailyOwnerNotice } from "./daily-owner-notice"
 
 // Tâche quotidienne : une seule alerte WhatsApp par espace, listant les opportunités actives
 // (pas Gagnée/Perdue) sans mise à jour depuis plus de SILENCE_DAYS jours — ni relance humaine
@@ -10,12 +12,12 @@ import { sendWhatsAppText } from "./meta-messaging"
 const SILENCE_DAYS = 35
 const MAX_ITEMS = 15
 
-export async function runDealSilenceWatch() {
+export async function runDealSilenceWatch(today = todayTunis(), send: typeof sendWhatsAppText = sendWhatsAppText) {
   const orgs = await db
     .select({ orgId: agentSettings.organizationId, ownerWhatsapp: agentSettings.ownerWhatsapp })
     .from(agentSettings)
     .innerJoin(organization, eq(organization.id, agentSettings.organizationId))
-    .where(and(eq(organization.isDemo, false)))
+    .where(and(eq(organization.isDemo, false), isNull(organization.suspendedAt)))
 
   let notified = 0
   for (const o of orgs) {
@@ -38,7 +40,12 @@ export async function runDealSilenceWatch() {
     })
     const text = `🔔 ${rows.length} opportunité${rows.length > 1 ? "s" : ""} en silence depuis plus de ${SILENCE_DAYS} jours :\n${lines.join("\n")}`
     try {
-      await sendWhatsAppText(o.orgId, o.ownerWhatsapp, text)
+      const notice = await reserveDailyOwnerNotice(o.orgId, "agent.deal-silence", today, `Alerte opportunités du ${today}`)
+      if (!notice) continue
+      // A transport timeout can occur after WhatsApp has accepted the alert.
+      // Keep the reservation on failure to avoid resending it automatically.
+      await send(o.orgId, o.ownerWhatsapp, text)
+      await notice.sent()
       notified++
     } catch (e) {
       console.error("[agent] alerte silence opportunités", e)

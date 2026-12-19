@@ -51,12 +51,19 @@ export function waNumber(phone: string) {
   return d
 }
 
-export class WhatsAppError extends Error {}
+export class WhatsAppError extends Error {
+  readonly rejected: boolean
+
+  constructor(reason: string, rejected = false) {
+    super(reason)
+    this.rejected = rejected
+  }
+}
 
 /** Envoie un message texte depuis le numéro WhatsApp Business de l'espace. Renvoie l'identifiant du message chez Meta. */
 export async function sendWhatsAppText(orgId: string, toPhone: string, text: string) {
   const conn = await whatsappConnection(orgId)
-  if (!conn) throw new WhatsAppError("WhatsApp n'est pas connecté : ouvrez Intégrations > WhatsApp.")
+  if (!conn) throw new WhatsAppError("WhatsApp n'est pas connecté : ouvrez Intégrations > WhatsApp.", true)
   const res = await fetch(`${conn.base}/${conn.phoneNumberId}/messages`, {
     method: "POST",
     headers: { ...conn.authHeaders, "content-type": "application/json" },
@@ -68,9 +75,9 @@ export async function sendWhatsAppText(orgId: string, toPhone: string, text: str
     const code = json.error?.code
     // 131047 : plus de 24 h depuis le dernier message du client, WhatsApp exige un modèle approuvé.
     if (code === 131047 || code === 131026)
-      throw new WhatsAppError("Plus de 24 h depuis le dernier message du client : WhatsApp n'autorise alors que des modèles de message approuvés. Utilisez « Ouvrir WhatsApp » ou attendez qu'il vous écrive.")
-    if (code === 190) throw new WhatsAppError("La connexion WhatsApp a expiré : reconnectez WhatsApp dans Intégrations.")
-    throw new WhatsAppError(`WhatsApp a refusé l'envoi${json.error?.message ? ` : ${json.error.message}` : ""}.`)
+      throw new WhatsAppError("Plus de 24 h depuis le dernier message du client : WhatsApp n'autorise alors que des modèles de message approuvés. Utilisez « Ouvrir WhatsApp » ou attendez qu'il vous écrive.", true)
+    if (code === 190) throw new WhatsAppError("La connexion WhatsApp a expiré : reconnectez WhatsApp dans Intégrations.", true)
+    throw new WhatsAppError(`WhatsApp a refusé l'envoi${json.error?.message ? ` : ${json.error.message}` : ""}.`, res.status >= 400 && res.status < 500)
   }
   return json.messages[0].id
 }
